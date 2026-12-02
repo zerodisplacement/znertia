@@ -1,2 +1,2 @@
 # znertia
-Debian+Hyprland based Linux
+Cool, Fun & Agentic Debian+Hyprland based Linux

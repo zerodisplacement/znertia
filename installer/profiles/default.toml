@@ -1,0 +1,31 @@
+# ZNERTIA installer default profile.
+#
+# These are portable policy values, not dependency facts. Disk and memory
+# thresholds are deliberately conservative and must be calibrated in the
+# disposable Debian 13 VM harness (milestone M10) before the first release.
+
+schema_version = 1
+
+[release]
+default_channel = "stable"
+channels = ["stable", "devs"]
+
+[system]
+supported_debian_versions = ["13"]
+supported_architectures = ["amd64"]
+min_free_gib = 10
+min_memory_mib = 2048
+reject_foreign_desktop = true
+
+[user]
+require_existing_user = true
+
+[network]
+probe_host = "deb.debian.org"
+probe_port = 443
+probe_timeout_seconds = 5.0
+
+[desktop]
+default_theme = "nord"
+default_font = "caskaydia-cove"
+session_id = "znertia"

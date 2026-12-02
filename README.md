@@ -11,6 +11,11 @@ manifest, and upstream runtime inventory are established here. No live desktop
 configuration has been copied into this repository yet. The working desktop on
 Dexter remains untouched and operational.
 
+**Installer stage:** the installer bootstrap, core libraries, and Stage A
+(read-only preflight) are implemented. Stages B-F, public release retrieval,
+and signing are not implemented. The installer is not yet usable on a fresh
+system. See [`docs/installer-architecture.md`](docs/installer-architecture.md).
+
 ## Platform baseline
 
 - Debian GNU/Linux 13 (trixie)
@@ -31,10 +36,12 @@ vendored.
 .
 ├── README.md
 ├── OWNERSHIP.md
+├── install.sh          public bootstrap entry point (local checkout mode)
+├── installer/          modular Python installer and Stage A preflight
 ├── .gitignore
 ├── bootstrap/          upstream runtimes, APT/Flatpak dependencies
 ├── deploy/             manifest-driven deployment design and tooling
-├── docs/               architecture, deployment, and migration documentation
+├── docs/               architecture, installer, deployment, and migration docs
 ├── src/                ZNERTIA-owned source, added in later import steps
 ├── tests/              validation and regression tests
 └── third_party/        notices and license records for upstream software
@@ -62,8 +69,13 @@ See [`OWNERSHIP.md`](OWNERSHIP.md) for the classification rules and
 ## Documentation
 
 - [`docs/architecture.md`](docs/architecture.md) — component model and path policy
+- [`docs/installer-architecture.md`](docs/installer-architecture.md) — installer modules, stages, privileges
+- [`docs/install.md`](docs/install.md) — current status and target user journey
 - [`docs/deployment.md`](docs/deployment.md) — clean install, upgrades, preservation
 - [`docs/migration.md`](docs/migration.md) — phased import and cutover plan
+- [`docs/releases.md`](docs/releases.md) — channels, signing, and public artifacts
+- [`docs/recovery.md`](docs/recovery.md) — journals, logs, exit codes, rollback
+- [`docs/testing.md`](docs/testing.md) — automated gates and VM acceptance plan
 - [`third_party/NOTICE.md`](third_party/NOTICE.md) — upstream software notices
 
 ## License

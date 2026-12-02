@@ -80,4 +80,17 @@ system-control
 - System-level infrastructure, including ZRAM and NetworkManager connection
   files, is outside the initial source migration.
 
+## Installer boundary
+
+The fresh-system installer is a separate component from the desktop source:
+
+- `install.sh` is a small public bootstrap that verifies and starts a release.
+- `installer/` orchestrates independent stages and owns the journal and lock.
+- `deploy/` will render and apply the deployment manifest during Stage D.
+- `src/` remains the only source for ZNERTIA-owned desktop files.
+
+The installer does not duplicate the deployment contract. It consumes
+`deploy/manifest.toml` and `bootstrap/upstream.toml` once the corresponding
+stages exist. See [`installer-architecture.md`](installer-architecture.md).
+
 See [`deployment.md`](deployment.md) and [`migration.md`](migration.md).

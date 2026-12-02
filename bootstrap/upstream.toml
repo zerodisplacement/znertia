@@ -1,0 +1,213 @@
+# ZNERTIA upstream and dependency manifest
+#
+# Declares what must exist on a ZNERTIA system. This file does not install or
+# fetch anything. Runtime artifacts are deliberately not committed.
+#
+# Before bootstrap can be considered reproducible, every runtime entry must
+# receive a source URL and SHA-256 checksum, and its upstream license must be
+# recorded under third_party/licenses/.
+
+schema_version = 1
+manifest_version = "0.1.0"
+project = "znertia"
+
+[policy]
+prefer_debian_packages = true
+allow_user_local_runtime = true
+require_checksums = true
+require_license_record = true
+no_root_in_tui = true
+record_effective_versions = true
+uninstall_not_automated = true
+
+[os]
+id = "debian"
+version = "13"
+codename = "trixie"
+session = "wayland"
+compositor = "hyprland"
+
+# Runtime packages expected from the Debian archive. Build/test-only packages
+# are intentionally excluded from this first manifest.
+[apt]
+runtime = [
+    "bluez",
+    "btop",
+    "fastfetch",
+    "flatpak",
+    "foot",
+    "grim",
+    "hyprland",
+    "hyprland-guiutils",
+    "hyprlock",
+    "hyprpolkitagent",
+    "hyprsunset",
+    "mako-notifier",
+    "nautilus",
+    "network-manager",
+    "pavucontrol",
+    "pipewire",
+    "pipewire-pulse",
+    "polkitd",
+    "power-profiles-daemon",
+    "slurp",
+    "swaybg",
+    "waybar",
+    "wireplumber",
+    "wl-clipboard",
+    "wofi",
+    "xdg-desktop-portal-gtk",
+    "xdg-desktop-portal-hyprland",
+]
+
+[apt.optional]
+packages = [
+    "gnome-calculator",
+    "gnome-disk-utility",
+    "imv",
+]
+
+[flatpak]
+required = []
+optional = []
+
+# User-local runtimes. These are upstream software, not ZNERTIA source.
+# Versions below are the effective versions observed during the Dexter audit.
+[[runtime]]
+name = "waybar"
+kind = "binary-release"
+version = "0.16.0"
+install_root = "~/.local/share/upstream/waybar"
+current_link = "~/.local/share/upstream/waybar/current"
+command = "waybar"
+source = "upstream-release"
+license = "MIT"
+checksum = "required-before-fetch"
+committed = false
+notes = "Effective desktop binary; Debian package is 0.12.0 and must not shadow it."
+
+[[runtime]]
+name = "foot"
+kind = "binary-release"
+version = "1.28.0"
+install_root = "~/.local/share/upstream/foot"
+current_link = "~/.local/share/upstream/foot/current"
+command = "foot"
+source = "upstream-release"
+license = "MIT"
+checksum = "required-before-fetch"
+committed = false
+
+[[runtime]]
+name = "mako"
+kind = "binary-release"
+version = "1.11.0"
+install_root = "~/.local/share/upstream/mako"
+current_link = "~/.local/share/upstream/mako/current"
+command = "mako"
+source = "upstream-release"
+license = "MIT"
+checksum = "required-before-fetch"
+committed = false
+
+[[runtime]]
+name = "swaybg"
+kind = "binary-release"
+version = "1.2.2"
+install_root = "~/.local/share/upstream/swaybg"
+current_link = "~/.local/share/upstream/swaybg/current"
+command = "swaybg"
+source = "upstream-release"
+license = "MIT"
+checksum = "required-before-fetch"
+committed = false
+
+[[runtime]]
+name = "walker"
+kind = "staged-runtime"
+version = "2.17.2"
+install_root = "~/.local/share/walker-runtime"
+current_link = "~/.local/bin/walker"
+command = "walker"
+source = "upstream-release"
+license = "upstream-license-record-required"
+checksum = "required-before-fetch"
+committed = false
+notes = "Launcher frontend and private GTK layer-shell libraries."
+
+[[runtime]]
+name = "elephant"
+kind = "staged-runtime"
+version = "2.22.1"
+install_root = "~/.local/share/walker-runtime"
+current_link = "~/.local/bin/elephant"
+command = "elephant"
+source = "upstream-release"
+license = "upstream-license-record-required"
+checksum = "required-before-fetch"
+committed = false
+notes = "Provider host; provider .so files are separate runtime artifacts."
+
+[[runtime]]
+name = "neovim"
+kind = "application-archive"
+version = "0.12.6"
+install_root = "~/.local/opt/nvim-linux-x86_64"
+current_link = "~/.local/opt/nvim-linux-x86_64/bin/nvim"
+command = "nvim"
+source = "upstream-release"
+license = "upstream-license-record-required"
+checksum = "required-before-fetch"
+committed = false
+
+[[font]]
+name = "CaskaydiaCove Nerd Font"
+kind = "font-bundle"
+version = "audit-pending"
+install_root = "~/.local/share/fonts/CaskaydiaCove"
+source = "upstream-release"
+license = "SIL Open Font License 1.1"
+checksum = "required-before-fetch"
+committed = false
+notes = "100 MB binary font set; registry metadata only in source."
+
+# Commands that must exist after bootstrap. A missing command is a deployment
+# blocker unless the manifest marks it optional.
+[commands]
+required = [
+    "hyprctl",
+    "walker",
+    "elephant",
+    "waybar",
+    "foot",
+    "mako",
+    "swaybg",
+    "grim",
+    "slurp",
+    "wl-copy",
+    "wpctl",
+    "powerprofilesctl",
+    "gsettings",
+    "python3",
+    "systemctl",
+]
+
+[commands.optional]
+names = [
+    "nvim",
+    "btop",
+    "fastfetch",
+    "imv",
+    "rsvg-convert",
+    "gdk-pixbuf-thumbnailer",
+]
+
+# Known version-skew hazards from the audit.
+[warnings]
+items = [
+    "Debian waybar 0.12.0 is installed but the effective desktop uses user-local 0.16.0.",
+    "Debian foot/mako/swaybg are installed but effective commands resolve through ~/.local/bin wrappers.",
+    "No /usr/bin/imv exists; only imv-wayland/imv-x11/imv-dir are present.",
+    "nmrs-tui exists under ~/.cargo/bin but is not on the default PATH.",
+    "No display manager or autologin mechanism was established during the audit.",
+]

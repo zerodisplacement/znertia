@@ -1,0 +1,131 @@
+# ---------------------------------------------------------------------------
+# ZNERTIA repository ignore rules
+#
+# Source only. Generated output, runtime state, backups, third-party binaries,
+# caches, logs, secrets, and machine-specific configuration are never committed.
+# ---------------------------------------------------------------------------
+
+# Derived theme output and generated integrations
+**/generated/
+**/state/
+**/backups/
+**/.backups/
+**/backup/
+**/*-backup/
+**/*-backups/
+**/test-results/
+**/*.bak
+**/*.bak.*
+**/*.orig
+**/*.rej
+
+# Python build/runtime residue
+**/__pycache__/
+**/*.py[cod]
+**/*.pyo
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.coverage
+**/htmlcov/
+**/site-packages/
+**/*.egg-info/
+**/dist/
+**/build/
+
+# Caches, logs, temporary files
+**/.cache/
+**/cache/
+**/logs/
+**/*.log
+**/*.swp
+**/*.swo
+**/.DS_Store
+**/Thumbs.db
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.kdbx
+**/*.token
+**/token.json
+**/secrets.*
+**/.netrc
+**/auth.json
+**/credentials
+**/credentials.*
+**/id_rsa*
+**/id_ed25519*
+**/known_hosts
+**/authorized_keys
+
+# Browser, keyring, desktop-session user data
+**/chromium/
+**/google-chrome/
+**/mozilla/
+**/firefox/
+**/dconf/
+**/keyrings/
+**/Trash/
+**/flatpak/
+**/NetworkManager/
+**/system-connections/
+**/*.nmconnection
+
+# Third-party runtimes, binaries, and archives
+**/upstream/
+**/walker-runtime/
+**/opt/nvim*/
+**/providers/*.so
+**/*.so
+**/*.so.*
+**/*.a
+**/*.o
+**/*.AppImage
+**/*.deb
+**/*.rpm
+**/*.flatpak
+**/*.tar
+**/*.tar.*
+**/*.tgz
+**/*.zip
+**/*.7z
+**/*.woff
+**/*.woff2
+
+# Third-party font binaries; keep font registry metadata.
+**/*.ttf
+**/*.otf
+**/CaskaydiaCove/
+
+# Local overlays and machine-specific overrides
+local/
+overlays/
+**/local/
+**/overlays/
+**/*.local
+**/*.local.toml
+**/profiles/local.toml
+**/hosts/
+**/mine/
+
+# Explicitly machine/system-specific material
+**/etc/network/
+**/etc/fstab
+**/etc/hostname
+**/etc/hosts
+**/etc/locale*
+**/etc/default/keyboard
+**/etc/default/console-setup
+**/etc/systemd/zram-generator.conf.d/
+**/etc/NetworkManager/
+
+# Editor/OS noise
+.vscode/
+.idea/
+*.code-workspace

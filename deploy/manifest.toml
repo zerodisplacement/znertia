@@ -1,0 +1,573 @@
+# ZNERTIA deployment manifest
+#
+# This file describes the intended source-to-live mapping and the ownership
+# policy for each component. It does not copy, deploy, or modify anything.
+# Paths use "~" for the deploying user's home directory. Runtime paths are
+# rendered to absolute paths at deploy time where the target format requires it.
+#
+# schema_version is intentionally simple so the first deployment tool can
+# consume it without a third-party TOML dependency.
+
+schema_version = 1
+manifest_version = "0.1.0"
+project = "znertia"
+description = "Source-of-truth and deployment contract for the ZNERTIA desktop"
+
+[policy]
+source_root = "src"
+generated_root = "~/.config/theme-system/generated"
+state_root = "~/.local/state"
+runtime_root = "~/.local/share"
+backup_before_write = true
+require_preflight = true
+preserve_unknown_files = true
+preserve_user_state = true
+atomic_writes = true
+allow_root_tui = false
+
+[classes.source]
+description = "Hand-maintained ZNERTIA code or configuration"
+versioned = true
+deploy = "render-or-copy"
+preserve_user_patch = true
+
+[classes.generated]
+description = "Derived output owned by a generator"
+versioned = false
+deploy = "regenerate"
+editable = false
+
+[classes.link]
+description = "Live symlink into generated output"
+versioned = false
+deploy = "symlink-after-target-verification"
+editable = false
+
+[classes.state]
+description = "Active choices, logs, caches, and runtime state"
+versioned = false
+deploy = "preserve"
+editable = true
+
+[classes.runtime]
+description = "Upstream binaries, fonts, provider libraries, staged runtimes"
+versioned = false
+deploy = "fetch-with-checksum"
+editable = false
+
+[classes.local]
+description = "Machine-specific overrides and user overlays"
+versioned = false
+deploy = "preserve-and-merge"
+editable = true
+
+[classes.ignore]
+description = "Unrelated user data or out-of-scope system configuration"
+versioned = false
+deploy = "never-touch"
+editable = false
+
+# --- Hyprland ---------------------------------------------------------------
+
+[[paths]]
+component = "hypr"
+live = "~/.config/hypr/hyprland.conf"
+repo = "src/hypr/hyprland.conf.template"
+class = "source"
+strategy = "render-copy"
+notes = "Render HOME/CONFIG_HOME and machine-specific values; keep generated colour source directive."
+
+[[paths]]
+component = "hypr"
+live = "~/.config/hypr/brightness-control.sh"
+repo = "src/hypr/brightness-control.sh"
+class = "source"
+strategy = "render-copy"
+notes = "Template the backlight device; do not assume a specific hardware device on every host."
+
+[[paths]]
+component = "hypr"
+live = "~/.config/hypr/hyprlock.conf"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/hyprlock/hyprlock.conf.template"
+target = "~/.config/theme-system/generated/hyprlock/hyprlock.conf"
+
+# --- Waybar -----------------------------------------------------------------
+
+[[paths]]
+component = "waybar"
+live = "~/.config/waybar/config.jsonc"
+repo = "src/waybar/config.jsonc.template"
+class = "source"
+strategy = "render-copy"
+notes = "Preserve module order, labels, click actions, and scroll actions."
+
+[[paths]]
+component = "waybar"
+live = "~/.config/waybar/scripts/network-status.sh"
+repo = "src/waybar/scripts/network-status.sh"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "waybar"
+live = "~/.config/waybar/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/waybar/style.css.template"
+target = "~/.config/theme-system/generated/waybar/style.css"
+
+[[paths]]
+component = "waybar"
+live = "~/.config/waybar/backup/"
+class = "state"
+strategy = "preserve"
+notes = "Historical rollback reference; never deploy or commit."
+
+[[paths]]
+component = "waybar"
+live = "~/.config/waybar/test-results/"
+class = "state"
+strategy = "preserve"
+notes = "Historical validation logs; never deploy or commit."
+
+# --- Walker -----------------------------------------------------------------
+
+[[paths]]
+component = "walker"
+live = "~/.config/walker/config.toml"
+repo = "src/walker/config.toml"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "walker"
+live = "~/.config/walker/themes/theme-system/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/walker/style.css.template"
+target = "~/.config/theme-system/generated/walker/style.css"
+
+# --- Elephant ---------------------------------------------------------------
+
+[[paths]]
+component = "elephant"
+live = "~/.config/elephant/desktopapplications.toml"
+repo = "src/elephant/desktopapplications.toml"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "elephant"
+live = "~/.config/elephant/menus/control-*.toml"
+repo = "src/elephant/menus/"
+class = "source"
+strategy = "render-copy"
+notes = "Handwritten menus. Render absolute icon/action roots; preserve keywords and submenu wiring."
+
+[[paths]]
+component = "elephant"
+live = "~/.config/elephant/menus/font-selector.toml"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/elephant/font-selector.toml.template"
+target = "~/.config/theme-system/generated/elephant/font-selector.toml"
+
+[[paths]]
+component = "elephant"
+live = "~/.config/elephant/menus/theme-system-wallpapers.toml"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/elephant/wallpaper-selector.toml.template"
+target = "~/.config/theme-system/generated/elephant/wallpaper-selector.toml"
+
+[[paths]]
+component = "elephant"
+live = "~/.config/elephant/providers/*.so"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Walker/Elephant provider libraries are third-party runtime artifacts."
+
+# --- System Control ---------------------------------------------------------
+
+[[paths]]
+component = "system-control"
+live = "~/.config/system-control/"
+repo = "src/system-control/"
+class = "source"
+strategy = "copy-tree"
+notes = "POSIX shell scripts and shared library; exclude action logs."
+
+[[paths]]
+component = "system-control"
+live = "~/.local/state/system-control/actions.log"
+class = "state"
+strategy = "preserve"
+notes = "Runtime action log; never commit."
+
+# --- Theme system -----------------------------------------------------------
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/bin/"
+repo = "src/theme-system/bin/"
+class = "source"
+strategy = "copy-tree"
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/themes/"
+repo = "src/theme-system/themes/"
+class = "source"
+strategy = "copy-tree"
+notes = "Colours, metadata, and ZNERTIA-owned wallpapers only."
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/templates/"
+repo = "src/theme-system/templates/"
+class = "source"
+strategy = "copy-tree"
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/fonts/fonts.toml"
+repo = "src/theme-system/fonts/fonts.toml"
+class = "source"
+strategy = "copy"
+notes = "Font registry metadata only; font binaries are runtime artifacts."
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/icons/"
+repo = "src/theme-system/icons/"
+class = "source"
+strategy = "copy-tree"
+notes = "Lucide/Feather assets plus registry, adapters, and icon renderer."
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/generated/"
+class = "generated"
+strategy = "regenerate"
+generated_by = "src/theme-system/bin/theme-engine.py"
+notes = "Disposable output; create before repairing dependent symlinks."
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/state/"
+class = "state"
+strategy = "preserve"
+notes = "Active theme, font, wallpaper, last-apply, and per-theme choices."
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/backups/"
+class = "state"
+strategy = "preserve"
+notes = "Rollback reference; never deploy or commit."
+
+[[paths]]
+component = "theme-system"
+live = "~/.config/theme-system/generated/wallpaper/current"
+class = "link"
+strategy = "symlink"
+target = "active theme wallpaper"
+notes = "Owned by theme-engine; do not replace with a repository symlink."
+
+# --- Generated application integrations -------------------------------------
+
+[[paths]]
+component = "foot"
+live = "~/.config/foot/foot.ini"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/foot/foot.ini.template"
+target = "~/.config/theme-system/generated/foot/foot.ini"
+
+[[paths]]
+component = "mako"
+live = "~/.config/mako/config"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/mako/config.template"
+target = "~/.config/theme-system/generated/mako/config"
+
+[[paths]]
+component = "gtk"
+live = "~/.config/gtk-3.0/gtk.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/gtk/gtk-3.css.template"
+target = "~/.config/theme-system/generated/gtk/gtk-3.css"
+
+[[paths]]
+component = "gtk"
+live = "~/.config/gtk-3.0/settings.ini"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/gtk/settings.ini.template"
+target = "~/.config/theme-system/generated/gtk/settings.ini"
+
+[[paths]]
+component = "gtk"
+live = "~/.config/gtk-4.0/gtk.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/gtk/gtk-4.css.template"
+target = "~/.config/theme-system/generated/gtk/gtk-4.css"
+
+[[paths]]
+component = "nvim"
+live = "~/.config/nvim/colors/theme-system.lua"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/nvim/theme-system.lua.template"
+target = "~/.config/theme-system/generated/nvim/theme-system.lua"
+
+[[paths]]
+component = "nvim"
+live = "~/.config/nvim/lua/plugins/theme-system.lua"
+repo = "src/nvim/lua/plugins/theme-system.lua"
+class = "source"
+strategy = "copy"
+notes = "Only the ZNERTIA theme integration is owned; the rest of LazyVim is user/upstream."
+
+[[paths]]
+component = "btop"
+live = "~/.config/btop/themes/"
+class = "link"
+strategy = "symlink"
+target = "~/.config/theme-system/generated/btop/"
+
+[[paths]]
+component = "wofi"
+live = "~/.config/wofi/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/wofi/style.css.template"
+target = "~/.config/theme-system/generated/wofi/style.css"
+notes = "Legacy compatibility only; no separate source ownership."
+
+# --- Installer --------------------------------------------------------------
+
+[[paths]]
+component = "installer"
+live = "~/.config/znertia-installer/bin/"
+repo = "src/installer/bin/"
+class = "source"
+strategy = "copy-tree"
+
+[[paths]]
+component = "installer"
+live = "~/.config/znertia-installer/lib/"
+repo = "src/installer/lib/"
+class = "source"
+strategy = "copy-tree"
+
+[[paths]]
+component = "installer"
+live = "~/.config/znertia-installer/tests/"
+repo = "src/installer/tests/"
+class = "source"
+strategy = "copy-tree"
+
+[[paths]]
+component = "installer"
+live = "~/.config/znertia-installer/.backups/"
+class = "state"
+strategy = "preserve"
+
+[[paths]]
+component = "installer"
+live = "~/.cache/znertia-installer/"
+class = "state"
+strategy = "preserve"
+
+[[paths]]
+component = "installer"
+live = "~/.local/state/znertia-installer/installer.log"
+class = "state"
+strategy = "preserve"
+
+# --- User services ----------------------------------------------------------
+
+[[paths]]
+component = "systemd-user"
+live = "~/.config/systemd/user/elephant.service"
+repo = "src/systemd/user/elephant.service"
+class = "source"
+strategy = "copy"
+notes = "Enablement symlinks are generated by systemctl, not committed."
+
+[[paths]]
+component = "systemd-user"
+live = "~/.config/systemd/user/walker.service"
+repo = "src/systemd/user/walker.service"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "systemd-user"
+live = "~/.config/systemd/user/theme-wallpaper.service"
+repo = "src/systemd/user/theme-wallpaper.service"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "systemd-user"
+live = "~/.config/systemd/user/*.wants/"
+class = "generated"
+strategy = "systemctl-enable"
+notes = "Created by systemctl --user enable; never version."
+
+# --- Launcher wrappers ------------------------------------------------------
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/foot"
+repo = "src/bin/foot.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/mako"
+repo = "src/bin/mako.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/swaybg"
+repo = "src/bin/swaybg.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/walker"
+repo = "src/bin/walker.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/waybar"
+repo = "src/bin/waybar.template"
+class = "source"
+strategy = "render-copy"
+
+# --- Runtime and local overlays --------------------------------------------
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/upstream/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Versioned upstream binaries with current symlinks; see bootstrap/upstream.toml."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/walker-runtime/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Walker/Elephant staged runtime and private GTK libraries."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/fonts/CaskaydiaCove/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Third-party font binaries; registry metadata only in source."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/opt/nvim-linux-x86_64/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+
+[[paths]]
+component = "local"
+live = "~/.config/znertia/local.toml"
+class = "local"
+strategy = "preserve-and-merge"
+notes = "Machine-specific overrides such as backlight device and locale."
+
+[[paths]]
+component = "local"
+live = "~/.local/share/znertia/overlays/"
+class = "local"
+strategy = "preserve-and-merge"
+notes = "User-added utilities, menus, themes, and wallpapers."
+
+# --- Explicitly ignored user/system material --------------------------------
+
+[[paths]]
+component = "ignore"
+live = "~/.cache/"
+class = "ignore"
+strategy = "never-touch"
+
+[[paths]]
+component = "ignore"
+live = "~/.config/chromium/"
+class = "ignore"
+strategy = "never-touch"
+
+[[paths]]
+component = "ignore"
+live = "~/.config/mozilla/"
+class = "ignore"
+strategy = "never-touch"
+
+[[paths]]
+component = "ignore"
+live = "~/.config/dconf/"
+class = "ignore"
+strategy = "never-touch"
+
+[[paths]]
+component = "ignore"
+live = "~/.local/share/flatpak/"
+class = "ignore"
+strategy = "never-touch"
+
+[[paths]]
+component = "ignore"
+live = "~/.local/share/keyrings/"
+class = "ignore"
+strategy = "never-touch"
+
+[[paths]]
+component = "ignore"
+live = "/etc/network/interfaces"
+class = "ignore"
+strategy = "never-touch"
+notes = "Machine-specific system networking; out of scope."
+
+[[paths]]
+component = "ignore"
+live = "/etc/fstab"
+class = "ignore"
+strategy = "never-touch"
+notes = "Machine-specific storage layout; out of scope."
+
+[[paths]]
+component = "ignore"
+live = "/etc/systemd/zram-generator.conf.d/10-znertia.conf"
+class = "ignore"
+strategy = "never-touch"
+notes = "System-level infrastructure; deferred to a separately approved phase."
+
+# --- Deployment invariants --------------------------------------------------
+
+[invariants]
+live_paths_unchanged = true
+no_live_copy_in_git = true
+unknown_files_are_conflicts = true
+state_survives_upgrade = true
+generated_before_links = true
+services_restart_only_when_affected = true
+rollback_required_on_failure = true

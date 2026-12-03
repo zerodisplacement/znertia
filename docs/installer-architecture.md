@@ -7,15 +7,14 @@
 | `install.sh` bootstrap | Implemented for local checkouts; public release retrieval fails closed |
 | Installer core (CLI, logging, runner, privileges, journal, lock) | Implemented |
 | Stage A - preflight | Implemented with unit tests |
-| Stage B - system preparation | Not implemented |
-| Stage C - runtime installation | Not implemented |
-| Stage D - ZNERTIA deployment | Not implemented |
-| Stage E - first-login preparation | Not implemented |
-| Stage F - validation and completion | Not implemented |
+| Stage B - system preparation | Implemented (APT simulation, narrow `sudo`, backports) |
+| Stage C - runtime installation | Implemented (verified download, extraction, versioned runtimes) |
+| Stage D - ZNERTIA deployment | Implemented (planning, conflicts, backups, rollback) |
+| Stage E - first-login preparation | Implemented (enable user units, no live starts) |
+| Stage F - validation and completion | Implemented (commands, plan, drift, theme validate) |
 | Public release channel and signing | Design only |
-
-This build is deliberately read-only. It does not install packages, write system
-files, deploy desktop configuration, or start services.
+| Display manager / autologin | Not implemented |
+| Disposable Debian 13 VM acceptance | Not performed |
 
 ## Entry point
 
@@ -48,11 +47,16 @@ installer/
 ├── __init__.py
 ├── __main__.py
 ├── cli.py                  arguments, profiles, logging setup
-├── orchestrator.py         stage registry and run boundary
+├── orchestrator.py         A-F stage execution, journal, lock, dry-run
 ├── state.py                install journal and exclusive lock
 ├── stages/
-│   ├── __init__.py         stage registry; only Stage A is implemented
-│   └── preflight.py        Stage A checks and report
+│   ├── __init__.py         stage registry for A-F
+│   ├── preflight.py        Stage A checks and report
+│   ├── system.py           Stage B package simulation/install/backports
+│   ├── runtime.py          Stage C verified user-local runtimes and fonts
+│   ├── deploy.py           Stage D adapter over the deploy engine
+│   ├── login.py            Stage E user unit enablement
+│   └── validate.py         Stage F commands, plan, drift, theme validation
 ├── lib/
 │   ├── config.py           profile loading
 │   ├── errors.py           typed failures and stable exit codes
@@ -60,42 +64,47 @@ installer/
 │   ├── hardware.py         read-only host detection
 │   ├── log.py              console and persistent log
 │   ├── privileges.py       target user and sudo detection
-│   └── runner.py           argument-vector subprocess execution
+│   ├── runner.py           argument-vector subprocess execution
+│   └── upstream.py         bootstrap/upstream.toml parsing and validation
 └── profiles/
     └── default.toml        portable policy defaults
-```
 
-Deployment tooling is intentionally absent from this milestone. Stage D will
-live under `deploy/` and consume the existing `deploy/manifest.toml`.
+deploy/
+├── manifest.py             deploy/manifest.toml parsing
+├── render.py               token resolution and template rendering
+├── plan.py                 planning, conflicts, runtime wildcards
+├── engine.py               atomic apply, backups, ownership state, rollback
+└── local.py                ~/.config/znertia/local.toml overrides
+```
 
 ## Stage contract
 
-Every stage will expose four operations:
+Stages are plain modules with a `run_*` function that returns a typed report.
+The orchestrator owns ordering, the lock, and the journal; stages do not start or
+finish the journal themselves.
 
 ```python
-class Stage:
-    key: str
-    requires: tuple[str, ...]
-
-    def check(self, ctx) -> CheckResult: ...
-    def plan(self, ctx) -> Plan: ...
-    def apply(self, ctx, plan) -> StageResult: ...
-    def verify(self, ctx) -> VerificationResult: ...
+run_preflight(...) -> PreflightReport
+run_system(...)    -> SystemReport
+run_runtime(...)   -> RuntimeReport
+run_deploy(...)    -> DeployReport
+run_login(...)     -> LoginReport
+run_validation(...) -> ValidationReport
 ```
 
-A stage is not complete until `verify()` succeeds and the journal is updated
-atomically. Stage A implements `check` and `verify` as a single read-only
-evaluation because it makes no changes.
+A stage is complete only after its work succeeds and its report is journaled
+atomically. Stage A and Stage F are read-only. Stage D applies through the deploy
+engine, which rolls the transaction back if any write fails.
 
 ## Sequence and dependency graph
 
 ```text
 install.sh
   └── A. Preflight (read-only)
-        └── B. System preparation (root via sudo)
+        └── B. System preparation (root via narrow sudo)
               └── C. Runtime installation (user)
                     └── D. ZNERTIA deployment (user)
-                          └── E. First-login preparation (root + user)
+                          └── E. First-login preparation (user)
                                 └── F. Validation (read-only)
 ```
 
@@ -114,6 +123,56 @@ Stage gates:
 activation (`theme-engine.py set`, `gsettings`, live service restarts) belongs
 to a first-login user service, not to Stage D.
 
+## Runtime installation model
+
+`bootstrap/upstream.toml` is the single inventory. Stage B reads the `[apt]`
+section; Stage C reads `[[runtime]]` and `[[font]]`.
+
+- Every runtime or font entry must declare both a source URL and a SHA-256
+  digest. Placeholder checksums are valid TOML but make the entry
+  unverifiable.
+- If any needed entry is unverifiable, Stage C fails closed **before any
+  download**. It never fetches unverifiable code.
+- Downloads are written to a `.part` file, hashed while streaming, and renamed
+  only after the digest matches.
+- Archives are extracted into a staging directory with path-traversal checks,
+  then moved atomically into a versioned directory.
+- `single-binary` runtimes are renamed to their command name and marked
+  executable. `provider` artifacts are installed as `.so` files with mode
+  `0644`. `binary-release` runtimes use `bin/<command>`.
+- Font bundles are extracted under `~/.local/share/fonts` and `fc-cache -f`
+  runs once.
+- A rerun detects the installed version directory and `current` link and skips
+  the download.
+
+## Package preparation model
+
+- Stage B checks each declared package with `dpkg-query` before doing anything.
+- If a package is pending and `[apt.backports]` is declared, it installs one
+  idempotent source file at `/etc/apt/sources.list.d/znertia-backports.list`
+  using `sudo install -m 0644`. It refuses to rewrite an existing file that does
+  not enable the required suite.
+- Package metadata is refreshed, the install is simulated with
+  `apt-get -s`, and only then is the real install run.
+- Success is verified per package with `dpkg-query`; a claimed success with a
+  missing package is a `PackageError`.
+
+## Deployment model
+
+Stage D resolves tokens from the target home, environment, and
+`~/.config/znertia/local.toml`, then hands the plan to `deploy/engine.py`.
+
+- Sources, generated output, links, and service operations are planned first.
+- Unknown live files that would be overwritten are conflicts (exit `50`) unless
+  the path is already owned in `deploy-state.json`.
+- Every changed file is backed up under the state directory before it is
+  replaced.
+- Writes are atomic (temporary file in the same directory, then `os.replace`).
+- Ownership state records what ZNERTIA created so a later upgrade can tell its
+  own files from user files.
+- If an apply fails, the engine restores the backup set and reports a rollback
+  failure (exit `90`) if restoration also fails.
+
 ## Privilege model
 
 The orchestrator runs as the invoking user. It never runs the whole install as
@@ -123,9 +182,9 @@ root.
 |---|---|---|
 | Preflight, prompts, release download | User | Normal process |
 | APT update/install and dpkg repair | Root | Narrow `sudo` argument vectors |
-| `/etc/greetd`, session entries | Root | Staged file plus `sudo install -D` |
+| Backports source file | Root | `sudo install -m 0644` |
 | User config, runtimes, fonts, theme engine | Target user | User process |
-| User unit enablement | Target user | `systemctl --user` or enablement symlinks |
+| User unit enablement | Target user | `systemctl --user` |
 | Logs and journals | Appropriate owner | Explicit paths only |
 
 Rules:
@@ -166,6 +225,9 @@ Default state paths:
 ~/.local/state/znertia/install-state.json
 ~/.local/state/znertia/install.log
 ~/.local/state/znertia/install.lock
+~/.local/state/znertia/deploy-state.json
+~/.local/state/znertia/deploy.lock
+~/.local/state/znertia/backups/
 ```
 
 The journal is written atomically with mode 0600 and records install ID,
@@ -174,8 +236,9 @@ lock is an exclusive non-blocking `flock`; it is released automatically if the
 process dies. The lock file remains on disk after release to avoid an unlink
 race.
 
-The current build does not create a journal because it makes no installation
-changes. The journal implementation is present and tested for later stages.
+`run_install` creates the journal, records each stage as `planned`, `complete`,
+`failed`, or `skipped`, and finishes with an overall result. `--dry-run` journals
+the plan without writing system or home files.
 
 Stable exit codes:
 
@@ -196,10 +259,9 @@ Stable exit codes:
 ## Safety invariants
 
 - Preflight is read-only outside the installer's own log.
-- No package operation, system file write, or desktop deployment exists in this
-  build.
-- No downloaded code is executed.
+- Package operations only run after a simulation and use narrow `sudo` vectors.
+- No unverifiable download is fetched or executed.
 - No credential, token, MAC address, serial number, or telemetry is collected.
-- Machine facts are kept out of Git. A future local profile will live at
-  `~/.config/znertia/local.toml` and is already ignored.
+- Machine facts are kept out of Git. Local overrides live at
+  `~/.config/znertia/local.toml` and are ignored.
 - The private source repository is never exposed to end users.

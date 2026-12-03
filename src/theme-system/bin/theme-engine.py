@@ -794,11 +794,13 @@ def validate_rendered(rendered: dict[str, str]) -> None:
     }
     for name, text in rendered.items():
         if name == "foot/foot.ini":
-            # Foot 1.28 renamed [colors] to [colors-dark] and moved the cursor
-            # colours into that section as `cursor=<text> <cursor>`.
-            validate_ini(text, name, {"colors-dark", "csd"})
-            if "cursor=" not in text:
-                raise ThemeError(f"{name}: colors-dark.cursor is required by foot 1.28")
+            # Debian 13 ships foot 1.21: [colors] plus a separate [cursor]
+            # section with `color=<text> <cursor>`. (foot 1.28 renamed
+            # [colors] to [colors-dark] and folded cursor in, but we ship
+            # the Debian package.)
+            validate_ini(text, name, {"colors", "csd"})
+            if "color=" not in text.split("[cursor]", 1)[-1]:
+                raise ThemeError(f"{name}: [cursor] color=<text> <cursor> is required")
             continue
         validators[name](text)
     external_validate_foot(rendered["foot/foot.ini"])
@@ -1365,6 +1367,10 @@ def cmd_prepare(theme: str | None) -> int:
     selected = theme or read_theme_id() or "nord"
     rendered = render_all(selected)
     write_generated(rendered)
+    # Icon validation resolves live Elephant menu paths. Point those links at
+    # the generated files now so a first install validates against real menus
+    # instead of a half-deployed tree. Stage D would create the same links.
+    install_symlinks()
     render_icons(selected)
     atomic_symlink(WALLPAPER_LINK, active_wallpaper_path(selected))
     print(f"Prepared generated files for '{selected}' (state unchanged).")

@@ -8,7 +8,7 @@
 # recorded under third_party/licenses/.
 
 schema_version = 1
-manifest_version = "0.1.0"
+manifest_version = "0.2.0"
 project = "znertia"
 
 [policy]
@@ -33,8 +33,10 @@ compositor = "hyprland"
 runtime = [
     "bluez",
     "btop",
+    "ca-certificates",
     "fastfetch",
     "flatpak",
+    "fontconfig",
     "foot",
     "grim",
     "hyprland",
@@ -42,14 +44,19 @@ runtime = [
     "hyprlock",
     "hyprpolkitagent",
     "hyprsunset",
+    "libglib2.0-bin",
+    "libgtk4-layer-shell0",
+    "librsvg2-bin",
     "mako-notifier",
     "nautilus",
+    "neovim",
     "network-manager",
     "pavucontrol",
     "pipewire",
     "pipewire-pulse",
     "polkitd",
     "power-profiles-daemon",
+    "python3",
     "slurp",
     "swaybg",
     "waybar",
@@ -67,109 +74,106 @@ packages = [
     "imv",
 ]
 
+# Packages that Debian only ships in trixie-backports. Stage B installs one
+# idempotent source file before refreshing the package index.
+[apt.backports]
+suite = "trixie-backports"
+packages = [
+    "hyprland",
+    "hyprland-guiutils",
+    "hyprlock",
+    "hyprpolkitagent",
+    "hyprsunset",
+]
+
 [flatpak]
 required = []
 optional = []
 
 # User-local runtimes. These are upstream software, not ZNERTIA source.
-# Versions below are the effective versions observed during the Dexter audit.
-[[runtime]]
-name = "waybar"
-kind = "binary-release"
-version = "0.16.0"
-install_root = "~/.local/share/upstream/waybar"
-current_link = "~/.local/share/upstream/waybar/current"
-command = "waybar"
-source = "upstream-release"
-license = "MIT"
-checksum = "required-before-fetch"
-committed = false
-notes = "Effective desktop binary; Debian package is 0.12.0 and must not shadow it."
-
-[[runtime]]
-name = "foot"
-kind = "binary-release"
-version = "1.28.0"
-install_root = "~/.local/share/upstream/foot"
-current_link = "~/.local/share/upstream/foot/current"
-command = "foot"
-source = "upstream-release"
-license = "MIT"
-checksum = "required-before-fetch"
-committed = false
-
-[[runtime]]
-name = "mako"
-kind = "binary-release"
-version = "1.11.0"
-install_root = "~/.local/share/upstream/mako"
-current_link = "~/.local/share/upstream/mako/current"
-command = "mako"
-source = "upstream-release"
-license = "MIT"
-checksum = "required-before-fetch"
-committed = false
-
-[[runtime]]
-name = "swaybg"
-kind = "binary-release"
-version = "1.2.2"
-install_root = "~/.local/share/upstream/swaybg"
-current_link = "~/.local/share/upstream/swaybg/current"
-command = "swaybg"
-source = "upstream-release"
-license = "MIT"
-checksum = "required-before-fetch"
-committed = false
+# Every entry below is pinned to a release asset whose SHA-256 was verified.
+# Debian packages cover Waybar, foot, mako, swaybg, and Neovim; the audited
+# newer versions remain available through a future local overlay.
 
 [[runtime]]
 name = "walker"
-kind = "staged-runtime"
+kind = "single-binary"
 version = "2.17.2"
 install_root = "~/.local/share/walker-runtime"
-current_link = "~/.local/bin/walker"
+current_link = "~/.local/share/walker-runtime/current"
 command = "walker"
+binary = "walker"
 source = "upstream-release"
-license = "upstream-license-record-required"
-checksum = "required-before-fetch"
+license = "GPL-3.0-only"
+url = "https://github.com/abenz1267/walker/releases/download/v2.17.2/walker-v2.17.2-x86_64-unknown-linux-gnu.tar.gz"
+sha256 = "57e68d1f9f14782f1ae0f1c704509749a545a92531b8788b76b16bc29fcc5c19"
+checksum = "57e68d1f9f14782f1ae0f1c704509749a545a92531b8788b76b16bc29fcc5c19"
+archive = "walker-v2.17.2-x86_64-unknown-linux-gnu.tar.gz"
 committed = false
-notes = "Launcher frontend and private GTK layer-shell libraries."
+notes = "Launcher frontend; uses the Debian libgtk4-layer-shell0 runtime."
 
 [[runtime]]
 name = "elephant"
-kind = "staged-runtime"
+kind = "single-binary"
 version = "2.22.1"
-install_root = "~/.local/share/walker-runtime"
-current_link = "~/.local/bin/elephant"
+install_root = "~/.local/share/elephant"
+current_link = "~/.local/share/elephant/current"
 command = "elephant"
+binary = "elephant-linux-amd64"
 source = "upstream-release"
-license = "upstream-license-record-required"
-checksum = "required-before-fetch"
+license = "GPL-3.0-only"
+url = "https://github.com/abenz1267/elephant/releases/download/v2.22.1/elephant-linux-amd64.tar.gz"
+sha256 = "53098cd67fbd0eb256d02594b06ef6817031ed93e93911126bea9904b33ad775"
+checksum = "53098cd67fbd0eb256d02594b06ef6817031ed93e93911126bea9904b33ad775"
+archive = "elephant-linux-amd64.tar.gz"
 committed = false
 notes = "Provider host; provider .so files are separate runtime artifacts."
 
 [[runtime]]
-name = "neovim"
-kind = "application-archive"
-version = "0.12.6"
-install_root = "~/.local/opt/nvim-linux-x86_64"
-current_link = "~/.local/opt/nvim-linux-x86_64/bin/nvim"
-command = "nvim"
+name = "elephant-menus"
+kind = "provider"
+version = "2.22.1"
+install_root = "~/.config/elephant/providers"
+current_link = "~/.config/elephant/providers/menus.so"
+command = "menus.so"
+binary = "menus-linux-amd64.so"
 source = "upstream-release"
-license = "upstream-license-record-required"
-checksum = "required-before-fetch"
+license = "GPL-3.0-only"
+url = "https://github.com/abenz1267/elephant/releases/download/v2.22.1/menus-linux-amd64.tar.gz"
+sha256 = "1c0542ca22a3bf580f5d0e39d8b964622f58b45bb4aeb8b1feb9a319490f15a6"
+checksum = "1c0542ca22a3bf580f5d0e39d8b964622f58b45bb4aeb8b1feb9a319490f15a6"
+archive = "menus-linux-amd64.tar.gz"
+committed = false
+
+[[runtime]]
+name = "elephant-desktopapplications"
+kind = "provider"
+version = "2.22.1"
+install_root = "~/.config/elephant/providers"
+current_link = "~/.config/elephant/providers/desktopapplications.so"
+command = "desktopapplications.so"
+binary = "desktopapplications-linux-amd64.so"
+source = "upstream-release"
+license = "GPL-3.0-only"
+url = "https://github.com/abenz1267/elephant/releases/download/v2.22.1/desktopapplications-linux-amd64.tar.gz"
+sha256 = "a185897cae065c036a2b2a5beac08201e0a233ad51587b9a553428434225c75a"
+checksum = "a185897cae065c036a2b2a5beac08201e0a233ad51587b9a553428434225c75a"
+archive = "desktopapplications-linux-amd64.tar.gz"
 committed = false
 
 [[font]]
 name = "CaskaydiaCove Nerd Font"
 kind = "font-bundle"
-version = "audit-pending"
+version = "3.5.1"
 install_root = "~/.local/share/fonts/CaskaydiaCove"
 source = "upstream-release"
 license = "SIL Open Font License 1.1"
-checksum = "required-before-fetch"
+url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/CascadiaCode.tar.xz"
+sha256 = "ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa8369"
+checksum = "ae598e9401e2846aa3ee364513715de0490b844a4b54f0768991f45f23aa8369"
+archive = "CascadiaCode.tar.xz"
 committed = false
-notes = "100 MB binary font set; registry metadata only in source."
+notes = "CaskaydiaCove Nerd Font family; Stage C refreshes the user font cache."
 
 # Commands that must exist after bootstrap. A missing command is a deployment
 # blocker unless the manifest marks it optional.
@@ -205,9 +209,9 @@ names = [
 # Known version-skew hazards from the audit.
 [warnings]
 items = [
-    "Debian waybar 0.12.0 is installed but the effective desktop uses user-local 0.16.0.",
-    "Debian foot/mako/swaybg are installed but effective commands resolve through ~/.local/bin wrappers.",
-    "No /usr/bin/imv exists; only imv-wayland/imv-x11/imv-dir are present.",
-    "nmrs-tui exists under ~/.cargo/bin but is not on the default PATH.",
-    "No display manager or autologin mechanism was established during the audit.",
+    "Debian waybar 0.12.0 is used on a clean system; the audited desktop used 0.16.0.",
+    "Debian foot, mako, and swaybg are used instead of the audited user-local builds.",
+    "nmrs-tui exists under ~/.cargo/bin on the audited host; it is not installed by this manifest.",
+    "bluetui is referenced by the Waybar Bluetooth click action but is not installed by this manifest.",
+    "No display manager or autologin mechanism is configured; start Hyprland from the TTY for now.",
 ]

@@ -437,41 +437,10 @@ strategy = "systemctl-enable"
 notes = "Created by systemctl --user enable; never version."
 
 # --- Launcher wrappers ------------------------------------------------------
-
-[[paths]]
-component = "wrappers"
-live = "~/.local/bin/foot"
-repo = "src/bin/foot.template"
-class = "source"
-strategy = "render-copy"
-
-[[paths]]
-component = "wrappers"
-live = "~/.local/bin/footclient"
-repo = "src/bin/footclient.template"
-class = "source"
-strategy = "render-copy"
-
-[[paths]]
-component = "wrappers"
-live = "~/.local/bin/mako"
-repo = "src/bin/mako.template"
-class = "source"
-strategy = "render-copy"
-
-[[paths]]
-component = "wrappers"
-live = "~/.local/bin/makoctl"
-repo = "src/bin/makoctl.template"
-class = "source"
-strategy = "render-copy"
-
-[[paths]]
-component = "wrappers"
-live = "~/.local/bin/swaybg"
-repo = "src/bin/swaybg.template"
-class = "source"
-strategy = "render-copy"
+#
+# Waybar, foot, mako, swaybg, and Neovim come from Debian packages on a clean
+# system. Only the user-local Walker/Elephant runtimes need wrappers so the
+# versioned runtime directories stay replaceable.
 
 [[paths]]
 component = "wrappers"
@@ -482,8 +451,8 @@ strategy = "render-copy"
 
 [[paths]]
 component = "wrappers"
-live = "~/.local/bin/waybar"
-repo = "src/bin/waybar.template"
+live = "~/.local/bin/elephant"
+repo = "src/bin/elephant.template"
 class = "source"
 strategy = "render-copy"
 
@@ -491,17 +460,17 @@ strategy = "render-copy"
 
 [[paths]]
 component = "runtime"
-live = "~/.local/share/upstream/"
-class = "runtime"
-strategy = "fetch-with-checksum"
-notes = "Versioned upstream binaries with current symlinks; see bootstrap/upstream.toml."
-
-[[paths]]
-component = "runtime"
 live = "~/.local/share/walker-runtime/"
 class = "runtime"
 strategy = "fetch-with-checksum"
-notes = "Walker/Elephant staged runtime and private GTK libraries."
+notes = "Walker launch frontend; one versioned directory plus a current link."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/elephant/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Elephant provider host; providers are separate files below ~/.config."
 
 [[paths]]
 component = "runtime"
@@ -509,12 +478,6 @@ live = "~/.local/share/fonts/CaskaydiaCove/"
 class = "runtime"
 strategy = "fetch-with-checksum"
 notes = "Third-party font binaries; registry metadata only in source."
-
-[[paths]]
-component = "runtime"
-live = "~/.local/opt/nvim-linux-x86_64/"
-class = "runtime"
-strategy = "fetch-with-checksum"
 
 [[paths]]
 component = "local"

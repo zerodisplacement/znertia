@@ -7,6 +7,7 @@ Intended layout:
 
 ```text
 src/
+├── branding/             ZNERTIA wordmark + Plymouth theme source
 ├── hypr/                 Hyprland config and custom utilities
 ├── waybar/               Waybar config and scripts
 ├── walker/               Walker configuration

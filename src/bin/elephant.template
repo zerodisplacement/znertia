@@ -1,0 +1,4 @@
+#!/bin/sh
+# User-local Elephant provider host. The runtime is replaced by changing the
+# versioned directory behind ~/.local/share/elephant/current.
+exec "{{HOME}}/.local/share/elephant/current/elephant" "$@"

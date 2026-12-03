@@ -1,3 +1,4 @@
 #!/bin/sh
-# User-local launcher: adds the privately extracted gtk4-layer-shell runtime.
-LD_LIBRARY_PATH="{{HOME}}/.local/share/walker-runtime/libs/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH}" exec "{{HOME}}/.local/bin/walker.bin" "$@"
+# User-local Walker launcher. The runtime is replaced by changing the
+# versioned directory behind ~/.local/share/walker-runtime/current.
+exec "{{HOME}}/.local/share/walker-runtime/current/walker" "$@"

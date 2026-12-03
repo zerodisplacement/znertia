@@ -56,15 +56,13 @@ class MainTests(unittest.TestCase):
         self.assertEqual(code, 0)
         text = output.getvalue()
         self.assertIn("Stage A", text)
+        self.assertIn("Stage F", text)
         self.assertIn("implemented", text)
-        self.assertIn("not implemented", text)
 
-    def test_install_is_refused(self) -> None:
-        output = io.StringIO()
-        with redirect_stderr(output):
-            code = main(["--install"])
-        self.assertEqual(code, 2)
-        self.assertIn("not implemented", output.getvalue())
+    def test_install_flag_is_accepted_by_parser(self) -> None:
+        args = build_parser().parse_args(["--install", "--dry-run"])
+        self.assertTrue(args.install)
+        self.assertTrue(args.dry_run)
 
     def test_conflicting_modes_are_refused(self) -> None:
         output = io.StringIO()

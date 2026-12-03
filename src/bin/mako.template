@@ -1,3 +1,0 @@
-#!/bin/sh
-# User-local mako: upstream 1.11.0, with Debian /usr/bin/mako preserved for rollback.
-exec {{HOME}}/.local/share/upstream/mako/current/bin/mako "$@"

@@ -6,29 +6,38 @@ Cool, Fun & Agentic Debian + Hyprland based Linux.
 
 This repository is the source of truth for the ZNERTIA desktop implementation.
 
-**Foundation stage:** the repository structure, ownership model, deployment
-manifest, and upstream runtime inventory are established here. No live desktop
-configuration has been copied into this repository yet. The working desktop on
-Dexter remains untouched and operational.
+**Desktop source:** the theme system, Hyprland, Waybar, Walker, Elephant,
+System Control, systemd user units, wallpapers, and app integrations are
+imported under `src/` with machine-specific values templated. Generated state,
+caches, backups, and upstream binaries are not committed.
 
-**Installer stage:** the installer bootstrap, core libraries, and Stage A
-(read-only preflight) are implemented. Stages B-F, public release retrieval,
-and signing are not implemented. The installer is not yet usable on a fresh
-system. See [`docs/installer-architecture.md`](docs/installer-architecture.md).
+**Installer stage:** Stages A-F are implemented behind the existing
+orchestrator: preflight, Debian package preparation, verified user-local
+runtime installation, manifest-driven deployment, user-service enablement, and
+read-only validation. The deploy engine supports planning, conflicts, backups,
+atomic writes, ownership state, idempotency, verification, and automatic
+transaction rollback.
+
+**Not yet release-ready:** the full install has not been run on a disposable
+Debian 13 VM in this environment, and no display manager or autologin is
+configured yet. A fresh system is expected to boot to a TTY and start Hyprland
+manually. Do not present this as a bootable product until the VM acceptance
+test in [`docs/testing.md`](docs/testing.md) passes. See
+[`docs/installer-architecture.md`](docs/installer-architecture.md).
 
 ## Platform baseline
 
-- Debian GNU/Linux 13 (trixie)
-- Hyprland 0.55.2
+- Debian GNU/Linux 13 (trixie), `amd64`
+- Hyprland from Debian (backports; currently 0.55.2)
 - Wayland session, no display manager assumed
 - Python 3.13 for the theme engine and installer
-- User-local upstream runtimes for Waybar, foot, mako, swaybg, Walker, and
-  Elephant
-- Neovim and CaskaydiaCove Nerd Font installed outside the repository
+- Debian packages for Waybar, foot, mako, swaybg, and Neovim
+- User-local Walker, Elephant, Elephant providers, and CaskaydiaCove Nerd Font
 
 Versions and installation channels are tracked in
-[`bootstrap/upstream.toml`](bootstrap/upstream.toml). They are declared, not
-vendored.
+[`bootstrap/upstream.toml`](bootstrap/upstream.toml). Runtime artifacts are
+declared and verified, not vendored.
+
 
 ## Repository layout
 
@@ -37,19 +46,19 @@ vendored.
 ├── README.md
 ├── OWNERSHIP.md
 ├── install.sh          public bootstrap entry point (local checkout mode)
-├── installer/          modular Python installer and Stage A preflight
+├── installer/          modular Python installer (Stages A-F)
 ├── .gitignore
 ├── bootstrap/          upstream runtimes, APT/Flatpak dependencies
-├── deploy/             manifest-driven deployment design and tooling
+├── deploy/             manifest-driven deployment engine and tooling
 ├── docs/               architecture, installer, deployment, and migration docs
-├── src/                ZNERTIA-owned source, added in later import steps
+├── src/                ZNERTIA-owned desktop source and templates
 ├── tests/              validation and regression tests
 └── third_party/        notices and license records for upstream software
 ```
 
-`src/` is intentionally empty of desktop configurations at this stage. It will
-receive source-only imports in later tasks, after path sanitisation and
-ownership review.
+`src/` holds portable desktop source. Machine-specific values are rendered from
+tokens (`{{HOME}}`, `{{LOCALE}}`, `{{KEYBOARD_LAYOUT}}`) at deploy time, so the
+repository never contains a live home path.
 
 ## Safety rules
 

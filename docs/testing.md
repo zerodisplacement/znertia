@@ -8,10 +8,11 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The suite uses only the Python standard library. It does not require root, does
-not install packages, and does not touch the live desktop.
+The current suite contains 186 tests. It uses only the Python standard library.
+It does not require root, does not install real packages, and does not touch the
+live desktop. Installer tests create temporary homes and fake runners.
 
-Covered in this milestone:
+Covered:
 
 - installer profile parsing and rejection of invalid profiles;
 - OS-release, memory, architecture, session, GPU, backlight, battery, package
@@ -22,8 +23,25 @@ Covered in this milestone:
 - install journal atomicity and stage tracking;
 - exclusive install lock behavior;
 - preflight pass and failure paths;
-- CLI parsing, channel validation, and stage-plan reporting;
+- CLI parsing, channel validation, `--install` wiring, and stage-plan
+  reporting;
 - deploy and upstream manifest schema/invariant validation;
+- manifest-driven planning, rendering, links, conflicts, and unknown-file
+  preservation;
+- deployment apply, backups, ownership state, verification, idempotency, and
+  rollback on injected failure;
+- Stage B package simulation, narrow sudo vectors, backports source handling,
+  and installed-package verification;
+- Stage C verified download, checksum failure, traversal-safe extraction,
+  single-binary renaming and executable mode, provider `.so` installation,
+  font-bundle extraction and `fc-cache`, fail-closed unresolved entries, and
+  rerun idempotency;
+- Stage D conflict/integrity/validation/rollback exit mapping;
+- Stage E unit discovery, enablement, and dry-run behavior;
+- Stage F required/optional command checks, deploy drift detection, and theme
+  validation failure;
+- orchestrator A-F ordering, journal states, lock handling, dry-run, and
+  failure paths;
 - `install.sh` POSIX syntax and argument handling.
 
 ## Static gates
@@ -32,6 +50,7 @@ Covered in this milestone:
 sh -n install.sh
 python3 -m compileall -q installer deploy tests
 python3 -m unittest discover -s tests -t . -v
+git diff --check
 ```
 
 Optional when available:
@@ -42,56 +61,59 @@ shellcheck install.sh
 
 ## Mocked system tests
 
-Future stages must be tested with a controlled `PATH` containing fakes for:
+Installer stage tests use a fake `dpkg-query`, `apt-get`, `systemctl`,
+`fc-cache`, and `theme-engine.py` through `tests/installer/fakes.py`. They
+assert:
 
-- `apt-get`
-- `dpkg-query`
-- `systemctl`
-- `curl`
-- `minisign`
-- `theme-engine.py` where appropriate
-
-Assertions must include:
-
-- no destructive command is issued;
-- no package operation happens without a simulation first;
+- `dpkg-query` and `apt-get -s` run before any real install;
+- privileged commands use an explicit `sudo` argument vector;
 - no root command runs outside the allowlist;
-- no persistent write happens before preflight confirmation;
-- failure injection at every stage;
-- no secret is printed.
+- no download happens when a runtime entry is unverifiable;
+- a checksum mismatch aborts before extraction;
+- failure injection at each stage maps to the documented exit code;
+- no live `$HOME` is written and no secret is printed.
+
+The real runtime assets (Walker, Elephant, providers, CaskaydiaCove) were
+downloaded once during development and their SHA-256 digests confirmed against
+`bootstrap/upstream.toml`. That verification is not part of the offline unit
+suite.
 
 ## Disposable Debian 13 VM matrix
 
 The first real installation must happen in a disposable VM, never on the
-development desktop.
+development desktop. This has **not** been performed in the current
+environment: no VM tooling or `/dev/kvm` is available.
 
-| Case | Expectation |
-|---|---|
-| Debian 13, standard utilities only, no desktop | Install succeeds; reboot enters ZNERTIA |
-| Existing GNOME/KDE/XFCE desktop | Preflight rejects with a clear explanation |
-| Existing ZNERTIA install | Rerun enters repair/upgrade mode |
-| Installer interrupted at each stage | `--resume` completes without duplication |
-| Bad signature | Abort before extraction |
-| Bad checksum | Abort before extraction |
-| Network lost during download | Abort with a recoverable message |
-| Rerun after success | No destructive changes, empty package plan |
-| Reboot and graphical login | greetd/tuigreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings |
+| Case | Expectation | Status |
+|---|---|---|
+| Debian 13, standard utilities only, no desktop | Install succeeds; reboot reaches a usable Hyprland session | Not run |
+| Existing GNOME/KDE/XFCE desktop | Preflight rejects with a clear explanation | Unit-tested only |
+| Existing ZNERTIA install | Rerun converges without destructive changes | Unit-tested only |
+| Bad signature | Abort before extraction | Public channel not implemented |
+| Bad checksum | Abort before extraction | Unit-tested |
+| Network lost during download | Abort with a recoverable message | Unit-tested via fakes |
+| Rerun after success | No destructive changes, empty package plan | Unit-tested |
+| Reboot and graphical login | greetd/tuigreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Not implemented |
 
 ## Acceptance test
 
 1. Create a fresh Debian 13 VM with Standard system utilities only.
 2. Create a normal user with `sudo`.
-3. Download the public `install.sh`, inspect it, and run it as the user.
+3. Clone the repository (or, after release, download the public `install.sh`),
+   inspect it, and run it as the user.
 4. Confirm the preflight summary.
 5. Let the installer finish and show a success summary.
 6. Reboot.
-7. Log in through the graphical login and verify the desktop components.
-8. Run the installer again and compare file hashes, symlink targets, unit
+7. Start the session from the TTY (`Hyprland`) until a display manager is
+   configured.
+8. Verify Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, and
+   keybindings.
+9. Run the installer again and compare file hashes, symlink targets, unit
    enablement, package plan, runtime links, theme state, logs, and backups.
-9. Confirm the validator reports no missing required dependency.
+10. Confirm the validator reports no missing required dependency.
 
 This acceptance test has **not** been run yet. Until it passes, the installer is
-not release-ready.
+not release-ready and must not be described as a bootable product.
 
 ## Safety
 

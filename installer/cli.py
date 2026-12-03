@@ -23,8 +23,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
         description=(
-            "ZNERTIA fresh-system installer. This build implements Stage A "
-            "(read-only preflight) only."
+            "ZNERTIA fresh-system installer. Runs preflight by default; "
+            "--install runs the package, runtime, deployment, service, and "
+            "validation stages."
         ),
     )
     parser.add_argument(
@@ -40,12 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="alias for --preflight-only",
+        help="simulate installation (or preflight when --install is absent)",
     )
     parser.add_argument(
         "--install",
         action="store_true",
-        help="run installation stages (not implemented in this build)",
+        help="run installation stages A-F",
     )
     parser.add_argument(
         "--yes",
@@ -138,14 +139,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return int(ExitCode.USAGE)
 
-    if args.install:
-        print(
-            f"{PROGRAM}: installation stages are not implemented in this build; "
-            "run with --preflight-only",
-            file=sys.stderr,
-        )
-        return int(ExitCode.USAGE)
-
     if args.plan:
         for line in summarise_plan():
             print(line)
@@ -181,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
             state_dir=state_dir,
             json_output=args.json,
         )
-        return run(ctx, install=False)
+        return run(ctx, install=args.install, dry_run=args.dry_run)
     except InstallerError as error:
         _print_error(error, verbose=args.verbose)
         return int(error.exit_code)

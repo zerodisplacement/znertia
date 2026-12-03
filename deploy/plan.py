@@ -222,6 +222,23 @@ class Planner:
             return
         if entry.cls == "runtime":
             live = expand_path(entry.live, self.home)
+            if "*" in live.name:
+                matches = sorted(live.parent.glob(live.name))
+                if not matches:
+                    plan.warnings.append(
+                        f"runtime artifact is not installed yet: {live} "
+                        "(Stage C must provide it)"
+                    )
+                for match in matches:
+                    plan.operations.append(
+                        Operation(
+                            action=Action.UNCHANGED,
+                            live=match,
+                            entry=entry,
+                            reason="runtime artifact; deploy never fetches it",
+                        )
+                    )
+                return
             exists = live.exists()
             if not exists:
                 plan.warnings.append(

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=znertia
+Description=ZNERTIA retro-computing boot splash (black background, centered wordmark, minimal loading indicator)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/znertia
+ScriptFile=/usr/share/plymouth/themes/znertia/znertia.script

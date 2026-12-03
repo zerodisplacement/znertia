@@ -85,12 +85,13 @@ system-control
 The fresh-system installer is a separate component from the desktop source:
 
 - `install.sh` is a small public bootstrap that verifies and starts a release.
-- `installer/` orchestrates independent stages and owns the journal and lock.
-- `deploy/` will render and apply the deployment manifest during Stage D.
+- `installer/` orchestrates independent stages A-F and owns the journal and lock.
+- `deploy/` renders, plans, verifies, and applies the deployment manifest during
+  Stage D, with backups and automatic rollback.
 - `src/` remains the only source for ZNERTIA-owned desktop files.
 
 The installer does not duplicate the deployment contract. It consumes
-`deploy/manifest.toml` and `bootstrap/upstream.toml` once the corresponding
-stages exist. See [`installer-architecture.md`](installer-architecture.md).
+`deploy/manifest.toml` and `bootstrap/upstream.toml`. See
+[`installer-architecture.md`](installer-architecture.md).
 
 See [`deployment.md`](deployment.md) and [`migration.md`](migration.md).

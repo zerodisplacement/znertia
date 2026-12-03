@@ -131,6 +131,27 @@ def _load_state(path: Path) -> dict[str, Any]:
     return data
 
 
+def load_state(path: Path) -> dict[str, Any]:
+    """Read deployment state for a later idempotent run.
+
+    An absent state file is a valid first deploy and returns an empty mapping.
+    A malformed state file is fatal: silently forgetting ownership could turn a
+    managed update into an unowned conflict or, worse, an overwrite.
+    """
+
+    return _load_state(path)
+
+
+def owned_mappings(
+    state: Mapping[str, Any],
+) -> tuple[dict[str, str], dict[str, str]]:
+    files = state.get("files", {})
+    links = state.get("links", {})
+    if not isinstance(files, dict) or not isinstance(links, dict):
+        raise DeployError("deployment state has malformed files/links ownership")
+    return dict(files), dict(links)
+
+
 def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 

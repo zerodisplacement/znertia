@@ -1,0 +1,88 @@
+// ZNERTIA Plymouth theme ("znertia").
+//
+// Black background. Centered ZNERTIA wordmark. One minimal loading indicator
+// (a thin progress bar) beneath the wordmark. No unnecessary animation or
+// visual clutter. Clean hand-off to the graphical login on quit.
+//
+// Plymouth script module. See plymouth-script(1) for the language.
+
+// --- Black background -------------------------------------------------------
+Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
+Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
+
+// --- Layout -----------------------------------------------------------------
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+
+// Centered wordmark, scaled down only if it would exceed 70% of screen width.
+logo_image = Image("znertia-wordmark.png");
+logo_width = logo_image.GetWidth();
+logo_height = logo_image.GetHeight();
+
+scale = 1.0;
+max_logo_width = screen_width * 0.7;
+if (logo_width > max_logo_width) {
+    scale = max_logo_width / logo_width;
+}
+scaled_width = logo_width * scale;
+scaled_height = logo_height * scale;
+
+logo = Sprite(logo_image.Scale(scaled_width, scaled_height));
+logo_x = (screen_width - scaled_width) / 2.0;
+// Slightly above center to leave room for the loading indicator beneath.
+logo_y = (screen_height - scaled_height) / 2.0 - 24.0;
+logo.SetPosition(logo_x, logo_y, 10);
+
+// --- Minimal loading indicator: a thin progress bar beneath the wordmark ----
+bar_width = scaled_width * 0.5;
+if (bar_width > 320.0) { bar_width = 320.0; }
+if (bar_width < 120.0) { bar_width = 120.0; }
+bar_height = 3.0;
+bar_x = (screen_width - bar_width) / 2.0;
+bar_y = logo_y + scaled_height + 28.0;
+
+track_image = Image("bar-track.png");
+fill_image = Image("bar-fill.png");
+
+track = Sprite(track_image.Scale(bar_width, bar_height));
+track.SetPosition(bar_x, bar_y, 11);
+
+fill = Sprite(fill_image.Scale(1.0, bar_height));
+fill.SetPosition(bar_x, bar_y, 12);
+
+// --- Static layout; no unnecessary animation --------------------------------
+Plymouth.SetRefreshFunction(
+    fun () {
+        // Nothing to redraw; frame contents persist.
+    }
+);
+
+// Plymouth calls back as fun (duration, progress); progress is 0.0..1.0.
+Plymouth.SetBootProgressFunction(
+    fun (duration, progress) {
+        p = progress;
+        if (p < 0.0) { p = 0.0; }
+        if (p > 1.0) { p = 1.0; }
+        w = bar_width * p;
+        if (w < 1.0) { w = 1.0; }
+        fill.SetImage(fill_image.Scale(w, bar_height));
+        fill.SetPosition(bar_x, bar_y, 12);
+    }
+);
+
+// --- No status text or clutter; keep frame black and clean ------------------
+Plymouth.SetDisplayNormalFunction(fun () { });
+Plymouth.SetDisplayPasswordFunction(fun (prompt, bullets) { });
+Plymouth.SetDisplayQuestionFunction(fun (prompt, entry) { });
+Plymouth.SetDisplayMessageFunction(fun (message) { });
+Plymouth.SetHideMessageFunction(fun (message) { });
+Plymouth.SetUpdateStatusFunction(fun (status) { });
+Plymouth.SetRootMountedFunction(fun () { });
+
+// --- Clean transition when the graphical login starts -----------------------
+// No teardown animation; leave a clean black frame and release resources.
+Plymouth.SetQuitFunction(
+    fun () {
+        // nothing
+    }
+);

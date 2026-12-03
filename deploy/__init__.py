@@ -7,7 +7,14 @@ never runs any part of the installation as root.
 
 from __future__ import annotations
 
-from .engine import ApplyResult, DeployEngine, DeployError, RollbackError
+from .engine import (
+    ApplyResult,
+    DeployEngine,
+    DeployError,
+    RollbackError,
+    load_state,
+    owned_mappings,
+)
 from .local import LocalProfileError, load_local_tokens, merge_tokens
 from .manifest import Manifest, ManifestError, PathEntry, load_manifest
 from .plan import Action, Operation, Plan, Planner, PlanConflict
@@ -31,6 +38,8 @@ __all__ = [
     "build_tokens",
     "load_local_tokens",
     "load_manifest",
+    "load_state",
     "merge_tokens",
+    "owned_mappings",
     "render_text",
 ]

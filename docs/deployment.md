@@ -61,8 +61,8 @@ The full mapping is in [`../deploy/manifest.toml`](../deploy/manifest.toml).
 11. Create or repair live symlinks.
 12. Install wrappers and user units.
 13. `systemctl --user daemon-reload`.
-14. Enable required units.
-15. Restart only affected units.
+14. Enable required units (no live starts during a TTY install).
+15. Restart only affected units when re-running in a live session.
 16. Run the verification suite.
 
 ## Upgrade
@@ -81,15 +81,19 @@ The full mapping is in [`../deploy/manifest.toml`](../deploy/manifest.toml).
 
 ## Dependency handling
 
-- APT runtime packages and user-local runtimes are declared separately.
+- APT runtime packages and user-local runtimes are declared separately in
+  `bootstrap/upstream.toml`.
 - Build/test-only packages are not runtime dependencies.
-- Effective command resolution matters: `~/.local/bin` wrappers intentionally
-  shadow Debian packages for Waybar, foot, mako, and swaybg.
-- Runtime directories are versioned in place:
-  `~/.local/share/upstream/<component>/<version>` with a `current` link;
-  Walker/Elephant use `~/.local/share/walker-runtime/`.
-- The installer TUI must not run as root. Privileged package operations are
-  separate and explicitly confirmed.
+- Waybar, foot, mako, swaybg, and Neovim come from Debian packages on a clean
+  system; Walker, Elephant, Elephant providers, and CaskaydiaCove are
+  user-local.
+- User-local runtimes are versioned in place:
+  `~/.local/share/walker-runtime/<version>`,
+  `~/.local/share/elephant/<version>`, and
+  `~/.config/elephant/providers/*.so`, each with the declared `current` link
+  where applicable. Stage C installs them; Stage D never fetches.
+- The installer must not run as root. Privileged package operations use a
+  separate, narrow `sudo` argument vector.
 
 ## User customisation
 

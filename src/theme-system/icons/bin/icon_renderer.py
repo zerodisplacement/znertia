@@ -398,21 +398,36 @@ def render_theme(theme: str) -> list[pathlib.Path]:
             digests[icon_id] = hashlib.sha256(data).hexdigest()
 
     manifest = _load_manifest()
-    manifest["themes"][theme] = {
-        "generated_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+    previous_theme = manifest["themes"].get(theme)
+    content = {
         "icon_count": len(digests),
         "icons": digests,
         "svg_digests": svg_digests,
     }
-    manifest.update(
-        {
-            "updated_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-            "upstream": "lucide",
-            "upstream_version": version,
-            "upstream_commit": registry["meta"]["upstream_commit"],
-            "current": theme,
-        }
+    top = {
+        "current": theme,
+        "upstream": "lucide",
+        "upstream_version": version,
+        "upstream_commit": registry["meta"]["upstream_commit"],
+    }
+    now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+    content_unchanged = isinstance(previous_theme, dict) and all(
+        previous_theme.get(key) == value for key, value in content.items()
     )
+    top_unchanged = all(manifest.get(key) == value for key, value in top.items())
+
+    if content_unchanged:
+        # Keep the original generated_at so a rerun is byte-identical.
+        manifest["themes"][theme] = previous_theme
+    else:
+        manifest["themes"][theme] = {"generated_at": now, **content}
+    manifest.update(top)
+    if not (content_unchanged and top_unchanged):
+        manifest["updated_at"] = now
+    else:
+        manifest.setdefault("updated_at", now)
+
     atomic_write_text(
         GENERATED_ROOT / "manifest.json", json.dumps(manifest, indent=2) + "\n"
     )

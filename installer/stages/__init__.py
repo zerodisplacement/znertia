@@ -1,7 +1,7 @@
 """Installer stage registry.
 
-Only Stage A is implemented in this build. Later stages are listed so the CLI
-can show the real plan without pretending the work exists.
+The stages are listed in execution order. ``implemented`` is a factual flag:
+the CLI must never present an unimplemented stage as ready.
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ class StageSpec:
 
 STAGES: tuple[StageSpec, ...] = (
     StageSpec("preflight", "Stage A - Preflight", True),
-    StageSpec("system", "Stage B - System preparation", False),
-    StageSpec("runtime", "Stage C - Runtime installation", False),
-    StageSpec("deploy", "Stage D - ZNERTIA deployment", False),
-    StageSpec("login", "Stage E - First-login preparation", False),
-    StageSpec("validate", "Stage F - Validation and completion", False),
+    StageSpec("system", "Stage B - System preparation", True),
+    StageSpec("runtime", "Stage C - Runtime installation", True),
+    StageSpec("deploy", "Stage D - ZNERTIA deployment", True),
+    StageSpec("login", "Stage E - First-login preparation", True),
+    StageSpec("validate", "Stage F - Validation and completion", True),
 )

@@ -27,6 +27,7 @@ narrow sudo.
 
 from __future__ import annotations
 
+import os
 import shutil
 import tempfile
 from dataclasses import dataclass, field
@@ -39,6 +40,13 @@ from .privileges import Privileges
 from .runner import CommandNotFound, CommandResult, Runner, RunnerError
 
 PLYMOUTH_THEME_NAME = "znertia"
+# Debian ships these tools in /usr/sbin, which is not on a non-root user's
+# PATH. `sudo` itself resolves /usr/sbin, but read-only probes must not rely
+# on that, and explicit paths are used when present (Debian 13 verified).
+PLYMOUTH_TOOL = "plymouth-set-default-theme"
+PLYMOUTH_TOOL_SBIN = "/usr/sbin/plymouth-set-default-theme"
+UPDATE_INITRAMFS_TOOL = "update-initramfs"
+UPDATE_INITRAMFS_TOOL_SBIN = "/usr/sbin/update-initramfs"
 DEFAULT_THEMES_DIR = Path("/usr/share/plymouth/themes")
 THEME_SOURCE_RELPATH = Path("src") / "branding" / "plymouth" / PLYMOUTH_THEME_NAME
 PLYMOUTH_PACKAGES = ("plymouth", "plymouth-themes")
@@ -122,9 +130,50 @@ def _privileged(
         )
 
 
-def _current_theme(runner: Runner) -> str | None:
+def _runner_path(runner: Runner) -> str:
+    env = getattr(runner, "env", None) or {}
+    return env.get("PATH", os.environ.get("PATH", "")) or os.environ.get("PATH", "")
+
+
+def _which_on_path(runner: Runner, name: str) -> str | None:
     try:
-        result = runner.run(["plymouth-set-default-theme"], timeout=10.0)
+        found = shutil.which(name, path=_runner_path(runner))
+    except OSError:
+        found = None
+    if found:
+        return found
+    try:
+        if runner.which(name):
+            return name
+    except Exception:  # noqa: BLE001 - detection is best-effort
+        return None
+    return None
+
+
+def _plymouth_tool(runner: Runner) -> str:
+    """Resolve `plymouth-set-default-theme`, preferring Debian's /usr/sbin."""
+
+    if _which_on_path(runner, PLYMOUTH_TOOL):
+        return PLYMOUTH_TOOL
+    if os.path.isfile(PLYMOUTH_TOOL_SBIN):
+        return PLYMOUTH_TOOL_SBIN
+    return PLYMOUTH_TOOL
+
+
+def _update_initramfs_tool(runner: Runner) -> str:
+    """Resolve `update-initramfs`, preferring Debian's /usr/sbin."""
+
+    if _which_on_path(runner, UPDATE_INITRAMFS_TOOL):
+        return UPDATE_INITRAMFS_TOOL
+    if os.path.isfile(UPDATE_INITRAMFS_TOOL_SBIN):
+        return UPDATE_INITRAMFS_TOOL_SBIN
+    return UPDATE_INITRAMFS_TOOL
+
+
+def _current_theme(runner: Runner) -> str | None:
+    tool = _plymouth_tool(runner)
+    try:
+        result = runner.run([tool], timeout=10.0)
     except (CommandNotFound, RunnerError, OSError):
         return None
     if not result.ok:
@@ -149,7 +198,7 @@ def _restore_theme(
 ) -> None:
     if not previous:
         return
-    result = _privileged(runner, privileges, ["plymouth-set-default-theme", previous])
+    result = _privileged(runner, privileges, [_plymouth_tool(runner), previous])
     if result.ok:
         logger.info(f"plymouth: restored previous theme '{previous}'")
     else:
@@ -164,7 +213,9 @@ def _rebuild_initramfs(
 ) -> bool:
     """Rebuild initramfs safely. Never touches boot loader configuration."""
 
-    result = _privileged(runner, privileges, ["update-initramfs", "-u", "-k", "all"], timeout=1200.0)
+    result = _privileged(
+        runner, privileges, [_update_initramfs_tool(runner), "-u", "-k", "all"], timeout=1200.0
+    )
     if result.ok:
         return True
     logger.warn(
@@ -329,7 +380,7 @@ def apply_znertia_plymouth(
 
         # 3. Select the ZNERTIA theme (uses Plymouth's own tool; does not edit GRUB).
         select = _privileged(
-            runner, privileges, ["plymouth-set-default-theme", PLYMOUTH_THEME_NAME]
+            runner, privileges, [_plymouth_tool(runner), PLYMOUTH_THEME_NAME]
         )
         if not select.ok:
             _warn(report, logger, f"could not select theme: {select.first_error_line}")

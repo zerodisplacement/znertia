@@ -295,5 +295,64 @@ class PlymouthThemeSourceTests(unittest.TestCase):
         self.assertNotIn("grub", text.lower())
 
 
+class ToolResolutionTests(unittest.TestCase):
+    def test_plymouth_tool_name(self) -> None:
+        from installer.lib.plymouth import PLYMOUTH_TOOL, _plymouth_tool
+
+        runner = FakeRunner(lambda argv: result(argv))
+        self.assertEqual(_plymouth_tool(runner), PLYMOUTH_TOOL)  # type: ignore[arg-type]
+
+    def test_update_initramfs_tool_name(self) -> None:
+        from installer.lib.plymouth import UPDATE_INITRAMFS_TOOL, _update_initramfs_tool
+
+        runner = FakeRunner(lambda argv: result(argv))
+        self.assertEqual(_update_initramfs_tool(runner), UPDATE_INITRAMFS_TOOL)  # type: ignore[arg-type]
+
+    def test_sbin_fallback_when_not_on_path(self) -> None:
+        from unittest import mock
+
+        from installer.lib import plymouth as plymouth_mod
+
+        runner = FakeRunner(lambda argv: result(argv))
+        runner.which_map["plymouth-set-default-theme"] = None
+        runner.which_map["update-initramfs"] = None
+        with mock.patch.object(plymouth_mod.shutil, "which", return_value=None):
+            with mock.patch.object(plymouth_mod.os.path, "isfile", return_value=True):
+                self.assertEqual(
+                    plymouth_mod._plymouth_tool(runner),  # type: ignore[arg-type]
+                    plymouth_mod.PLYMOUTH_TOOL_SBIN,
+                )
+                self.assertEqual(
+                    plymouth_mod._update_initramfs_tool(runner),  # type: ignore[arg-type]
+                    plymouth_mod.UPDATE_INITRAMFS_TOOL_SBIN,
+                )
+
+    def test_uses_resolved_tool_under_sudo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(Path(tmp) / "repo")
+            state = {"sel": "spinner"}
+
+            def handler(argv):
+                cmd = list(argv)
+                if cmd[0] == "dpkg-query":
+                    return result(argv, stdout="install ok installed\n")
+                if cmd == ["plymouth-set-default-theme"]:
+                    return result(argv, stdout=state["sel"] + "\n")
+                if cmd[:2] == ["sudo", "plymouth-set-default-theme"] and len(cmd) >= 3:
+                    state["sel"] = cmd[2]
+                return result(argv)
+
+            runner = FakeRunner(handler)
+            report = apply_znertia_plymouth(
+                repo_root=repo, runner=runner,  # type: ignore[arg-type]
+                privileges=privileges(), logger=quiet(), themes_dir=Path(tmp) / "themes",
+            )
+            self.assertTrue(report.applied, report.warnings)
+            # no GRUB; narrow sudo; no shell
+            joined = " ".join(" ".join(c) for c in runner.commands).lower()
+            self.assertNotIn("grub", joined)
+            self.assertFalse(any(c[0] == "sudo" and c[1].startswith("sh") for c in runner.commands))
+
+
 if __name__ == "__main__":
     unittest.main()

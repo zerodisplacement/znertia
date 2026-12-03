@@ -1,0 +1,11 @@
+#!/bin/sh
+# Super + Space: application launcher (Walker's native desktopapplications provider).
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+# Escape is consumed only while this launcher is visible, so Walker never sees
+# it as a close key and the provider switch back to the menu stays instant.
+hyprctl dispatch submap walker-launcher >/dev/null 2>&1 || true
+"$SCRIPT_DIR/walker-submap-watcher" >/dev/null 2>&1 &
+open_walker_provider launcher desktopapplications Applications --width 460 --height 460

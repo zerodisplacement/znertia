@@ -1,0 +1,291 @@
+# Theme system runtime
+
+A lightweight, reversible theme system for this Hyprland desktop. It renders two dark palettes into application-specific configs and wires them into the running desktop without a heavyweight theme manager.
+
+Nord uses the official Nord palette. Everforest uses the Omarchy v4.5.0 Everforest palette, mapped into the same semantic schema.
+
+## Design
+
+- **Source of truth:** `themes/<id>/colors.toml`, `themes/<id>/wallpapers/**`, `fonts/fonts.toml` and `templates/**`.
+- **Derived output:** `generated/**`. Never edit these files by hand.
+- **Live config links:** existing app config paths are symlinks into `generated/**`, or a small managed `source` line for Hyprland.
+- **State:** `state/current-theme`, `state/font`, `state/last-apply.json`, `state/wallpaper.json`, `state/wallpapers.json` (per-theme wallpaper choices).
+- **Engine:** `bin/theme-engine.py` (Python 3.13 standard library only).
+- **Selector:** `bin/open-theme-selector` → Walker's native `menus:theme-selector` menu; `bin/theme-selector` is a compatibility wrapper.
+
+No palette schema change was needed. Both themes keep the original 19 semantic colour keys and identical metadata schema.
+
+## Directory layout
+
+```text
+~/.config/theme-system/
+├── themes/
+│   ├── nord/
+│   │   ├── colors.toml
+│   │   └── wallpapers/            # theme-owned images, no external paths
+│   └── everforest/
+│       ├── colors.toml
+│       └── wallpapers/
+├── fonts/
+│   └── fonts.toml                  # single authoritative font registry
+├── templates/
+│   ├── elephant/font-selector.toml.template
+│   ├── elephant/wallpaper-selector.toml.template
+│   ├── hyprland/colors.conf.template
+│   ├── waybar/style.css.template
+│   ├── walker/style.css.template
+│   ├── wofi/style.css.template
+│   ├── wofi/selector-config.template
+│   ├── foot/foot.ini.template
+│   ├── mako/config.template
+│   ├── nvim/theme-system.lua.template
+│   └── gtk/
+│       ├── gtk-3.css.template
+│       ├── gtk-4.css.template
+│       ├── settings.ini.template
+│       └── nautilus-integration.md
+├── generated/
+│   ├── elephant/font-selector.toml
+│   ├── elephant/wallpaper-selector.toml
+│   ├── wallpaper/current -> themes/<active>/wallpapers/<choice>
+│   ├── hyprland/colors.conf
+│   ├── waybar/style.css
+│   ├── walker/style.css
+│   ├── wofi/style.css
+│   ├── wofi/selector-config
+│   ├── foot/foot.ini
+│   ├── mako/config
+│   ├── nvim/theme-system.lua
+│   └── gtk/{gtk-3.css,gtk-4.css,settings.ini}
+├── bin/
+│   ├── theme-engine.py
+│   └── theme-selector
+├── state/
+│   ├── current-theme
+│   ├── font
+│   ├── last-apply.json
+│   ├── wallpaper.json
+│   └── wallpapers.json
+├── backups/
+│   ├── pre-runtime-<timestamp>/
+│   ├── pre-runtime-apply-<timestamp>/
+│   ├── pre-silenthill-<timestamp>/
+│   └── <timestamp>/                 # one per apply
+├── CHECKSUMS.sha256
+├── MANIFEST.md
+└── README.md
+```
+
+## Palette sources
+
+| Theme | Source | Variant | Wallpaper |
+|---|---|---|---|
+| Nord | https://www.nordtheme.com/docs/colors-and-palettes | dark / default | `themes/nord/wallpapers/Mountains.jpeg` |
+| Everforest | https://github.com/omacom/omarchy/blob/v4.5.0/themes/everforest/colors.toml | dark | `themes/everforest/wallpapers/Silent-Hill-2.jpg` |
+
+Everforest mapping notes:
+
+- Omarchy `background` → `background.primary`
+- Omarchy `lighter_background` → `background.secondary`
+- Omarchy `selection` → `background.tertiary` and `selection.background`
+- Omarchy `foreground` → `foreground.primary`
+- Omarchy `light_foreground` → `foreground.secondary` and `foreground.muted` for readable secondary text
+- Omarchy `muted` (`#475258`) → `border.inactive`
+- Omarchy `accent` (`#7FBBB3`) → `accent.primary`, `status.info`, `border.active`
+- Omarchy `cyan` (`#83C092`) → `accent.secondary`
+- Omarchy `green`, `yellow`, `red` → `status.success`, `status.warning`, `status.error`
+- Omarchy `dark_foreground` (`#4F585E`) → `surface.elevated`
+
+No colours were invented.
+
+## Semantic schema
+
+Both palettes use the same 19 keys:
+
+```text
+background.primary/secondary/tertiary
+foreground.primary/secondary/muted
+accent.primary/secondary
+status.success/warning/error/info
+border.active/inactive
+selection.background/foreground
+surface.primary/secondary/elevated
+```
+
+All values are `#RRGGBB`. Metadata is validated too: `id`, `name`, `variant`, `contrast`, `source`, `wallpaper`, `notes`.
+
+## Placeholder convention
+
+Templates use only these token forms:
+
+```text
+{{ palette.<group>.<key> }}
+{{ palette.<group>.<key>.rgb }}        -> RRGGBB without '#'
+{{ palette.<group>.<key>.rgba(0.88) }} -> rgba(r, g, b, 0.88)
+```
+
+The renderer resolves tokens by explicit lookup. It never uses `eval` or executes template content. Any unresolved or malformed placeholder aborts rendering.
+
+## Keyboard shortcuts and menu frontend
+
+```text
+SUPER + SPACE       application launcher (Walker desktopapplications)
+SUPER + ALT + SPACE System Control Center (Walker menus:control-center)
+SUPER + CTRL + T    theme selector (Walker menus:theme-selector)
+SUPER + L           lock screen (Hyprlock)
+BATTERY ICON        power profile menu (Walker menus:control-power-profiles)
+ESCAPE (launcher)   System Control Center; otherwise passed through normally
+```
+
+The battery icon opens a compact Walker menu for **Performance**, **Balanced** and **Power Saver** with text aligned to the left. It is intentionally not listed in `System Control`. The menu delegates to `~/.config/system-control/bin/power-profile`, which drives `power-profiles-daemon`; the active profile is marked by its async status. The picker does not change the theme palette.
+
+The theme selector is a native Elephant menu displayed by Walker. `bin/theme-selector` remains as a compatibility wrapper and delegates to `~/.config/system-control/bin/open-theme-selector`; it no longer invokes Wofi. The active theme is marked `active` by a read-only status command, Enter applies the highlighted theme, and Escape closes without applying anything.
+
+The typography selector lives at `Walker → System Control → Style → Font`. Its Elephant menu is generated from `fonts/fonts.toml`, and selection delegates to `control-center-action font:<id>` → `theme-engine.py font-set <id>`. The menu contains no font configuration of its own.
+
+The wallpaper selector lives at `Walker → System Control → Style → Wallpapers`. Its Elephant menu is regenerated on every theme switch and lists **only the active theme's** `themes/<id>/wallpapers/**`, so Nord shows Nord images and Everforest shows Everforest images. Selection delegates to `control-center-action wallpaper:<theme>:<file>` → `theme-engine.py wallpaper-set <theme> <file>` and applies instantly. Switch theme first to browse that theme's images. The palette is never changed by this menu.
+
+Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/style.css`. The stylesheet is rendered from the same palette and active font registry as every other integration. Walker 2.17 does not watch CSS files: `font-set` restarts only `walker.service` so the new typography is live on the next menu activation. A theme switch re-renders the stylesheet but does not restart Walker.
+
+## Engine commands
+
+```bash
+~/.config/theme-system/bin/theme-engine.py validate
+~/.config/theme-system/bin/theme-engine.py dry-run nord
+~/.config/theme-system/bin/theme-engine.py dry-run everforest
+~/.config/theme-system/bin/theme-engine.py current
+~/.config/theme-system/bin/theme-engine.py set nord
+~/.config/theme-system/bin/theme-engine.py set everforest
+~/.config/theme-system/bin/theme-engine.py prepare everforest  # render only, no state change
+~/.config/theme-system/bin/theme-engine.py rollback           # undo the last apply
+~/.config/theme-system/bin/theme-engine.py font-list          # registered font ids/labels
+~/.config/theme-system/bin/theme-engine.py font-current      # active font id
+~/.config/theme-system/bin/theme-engine.py font-status caskaydia-cove
+~/.config/theme-system/bin/theme-engine.py font-set caskaydia-cove
+~/.config/theme-system/bin/theme-engine.py wallpapers              # list curated images (* = choice)
+~/.config/theme-system/bin/theme-engine.py wallpaper-current       # resolved active image
+~/.config/theme-system/bin/theme-engine.py wallpaper-set nord Lake.png
+```
+
+`set` uses an explicit allowlist, validates TOML/schema/hex values, renders all templates, rejects unresolved placeholders, writes generated files atomically, creates a timestamped backup, installs live links, applies settings, reloads supported apps, and saves state. If any step fails, it restores the backup and refreshes apps best-effort.
+
+## Application integration
+
+| Target | Mechanism | Live behaviour |
+|---|---|---|
+| Hyprland | Managed `source = .../generated/hyprland/colors.conf` appended once to `hyprland.conf`; `hyprctl reload config-only` | Active/inactive borders and shadow update immediately. All other settings remain in the main config. |
+| Hyprlock | `~/.config/hypr/hyprlock.conf` symlink to `generated/hyprlock/hyprlock.conf`; rendered by theme-engine from active palette, the stable `generated/wallpaper/current` link and font | Lock screen uses the active wallpaper with a translucent blur, a compact frosted password block, "Enter Password" prompt, and palette-driven accent/fail/capslock states. Wallpaper swaps do not rewrite this config. |
+| Waybar | `~/.config/waybar/style.css` symlink; config has `reload_style_on_change: true`; Waybar restarted safely | Background, text, workspaces, tooltips, borders and module states use the palette. `config.jsonc` now uses Lucide image modules for utility icons; native module behaviour is preserved. |
+| Walker | `~/.config/walker/themes/theme-system/style.css` symlink; `config.toml` sets `theme = "theme-system"` | Launcher, control center, theme selector and the generated wallpaper selector use palette background, surface, foreground, selection, accent and border values. A thin, solid accent edge line and soft glow on the main box follow the active palette. CSS is reloaded on activation. |
+| Wofi | `~/.config/wofi/style.css` symlink | Retained only as a rollback/legacy artifact; no active menu binding uses Wofi. |
+| Foot | `~/.config/foot/foot.ini` symlink | New terminals use the palette. Existing terminals are not restarted. Validated with `foot -C`. |
+| Mako | `~/.config/mako/config` symlink; `makoctl reload` | Background, text and accent border update immediately. Notification behaviour is preserved. |
+| GTK 3 | `~/.config/gtk-3.0/gtk.css` and `settings.ini` symlinks | New GTK 3 apps read the CSS; running apps may need a restart. |
+| GTK 4 | `~/.config/gtk-4.0/gtk.css` symlink | Window-scoped libadwaita custom properties and palette-derived `color-mix()` tints. New GTK 4 apps read them at startup. |
+| Nautilus | Explicit `window.nautilus-window` rules plus `gtk-theme=Adwaita-dark`, `color-scheme=prefer-dark` | Window, header bar, sidebar, file view, rows, selection, buttons, entries, popovers, dialogs and tooltips follow the palette. Relaunch Nautilus after a switch. Nautilus is never force-closed. |
+| Neovim | `~/.config/nvim/colors/theme-system.lua` symlink to `generated/nvim/theme-system.lua`; LazyVim sets `colorscheme = "theme-system"` | Core syntax, treesitter, LSP diagnostics and UI highlights use the active palette. A 1s watcher re-sources the generated colorscheme in running Neovim instances after a theme switch. |
+| Icons | `icons/` registry + renderer; `generated/icons/current` symlink | Lucide interface icons are tinted from the same palette during `set`/`prepare`/rollback. Native application artwork is not affected. See `icons/README.md`. |
+
+### Typography
+
+`fonts/fonts.toml` is the only place font families, CSS stacks and the shared size are defined. `theme-engine.py` resolves them into template tokens (`font.family`, `font.mono`, `font.css`, `font.mono-css`, `font.pango`, `font.mono-pango`, `font.foot`) so no component config hardcodes a family. The generated `font-selector` Elephant menu is also rendered from this registry; adding a font requires one registry entry and `theme-engine.py prepare`, not menu edits.
+
+| Target | Source of font | Refresh on `font-set` |
+|---|---|---|
+| Foot | `[main] font={{ font.foot }}` (Mono variant, fontconfig pattern) | New windows only; foot 1.28 cannot change family in an existing window. |
+| Waybar | `font.css` in generated CSS | Native `SIGUSR2` bar reset. |
+| Walker | `font.mono-css` in generated CSS | `walker.service` restart (Walker 2.17 has no CSS file monitor). |
+| GTK 3 / GTK 4 / Nautilus | `font.css`, `gtk-font-name={{ font.pango }}` and gsettings `font-name` / `document-font-name` / `monospace-font-name` | gsettings is live; user CSS is read at app startup, so relaunch running GTK apps for CSS-only details. |
+| Mako | `font={{ font.pango }}` | `makoctl reload`. |
+| Wofi | `font.mono-css` (legacy rollback artifact) | Not active. |
+
+Font selection is stored in `state/font` and applied without touching theme, wallpaper, Hyprland or icon state. Both Nord and Everforest render from the active font, so theme switching preserves it.
+
+Preserved GNOME interface settings: `icon-theme`, `cursor-theme`, font antialiasing/hinting/rgba-order.
+
+## Wallpaper
+
+Backend: `swaybg 1.2.2` (user-local upstream build, selected via `~/.local/bin/swaybg`; Debian `1.2.1-1` retained for rollback). Each theme owns its images in `themes/<id>/wallpapers/`; `colors.toml` stores a **theme-relative** path, so moving or renaming files in `~/Downloads` can never break the system. Files in Downloads were copied, never removed.
+
+| Theme | Curated images | Default |
+|---|---|---|
+| Nord | `Mountains.jpeg`, `Lake.png`, `Earth.png` | `Mountains.jpeg` |
+| Everforest | `Silent-Hill-2.jpg`, `Tree-Tops.jpg` | `Silent-Hill-2.jpg` |
+
+`state/wallpapers.json` remembers one choice per theme. Switching theme applies that theme's remembered image; `wallpaper-set` on the active theme applies instantly (~0.4s), while `wallpaper-set` on an inactive theme only records the preference.
+
+All consumers use the stable `generated/wallpaper/current` symlink: swaybg, both GNOME background URI keys and Hyprlock. Flipping that symlink is the only wallpaper mutation, so generated configs stay byte-identical and theme switches remain sub-second. `state/wallpaper.json` records the resolved image separately for status output. swaybg is owned by `theme-wallpaper.service`, so it lives in its own cgroup and survives menu-provider restarts; the engine tracks that PID and only terminates processes launched with a curated image or the stable link. Historical `~/Downloads` paths are kept in a frozen legacy list solely to recognise pre-migration swaybg processes.
+
+Elephant loads static TOML menus once at service startup, so a switch that changes the active-theme wallpaper selector schedules a short delayed restart of `elephant.service`. The restart happens after the menu action exits, preventing systemd from killing the action and its wallpaper process; Walker reconnects to the fresh provider automatically. The Wallpapers menu therefore shows the new theme's images instead of keeping the previous theme's entry list. Wallpaper-only selections do not trigger a menu restart.
+
+The image itself is not recoloured: no image-processing dependency was installed. The Everforest look comes from the Omarchy palette applied across the UI.
+
+## Backups and rollback
+
+Every apply creates `backups/<timestamp>/` containing exact copies/symlink targets of changed files, previous generated files and state, managed gsettings values, and previous wallpaper state. Font applies are included: `state/font` and the three managed font gsettings are backed up and restored. `font-set` also updates the rollback pointer, so `rollback` undoes the most recent theme **or** font apply. Named `backups/pre-font-integration-<timestamp>/` snapshots were taken before this font work.
+
+Pre-runtime snapshots:
+
+- `backups/pre-runtime-<timestamp>/` — foundation before runtime code was added.
+- `backups/pre-runtime-apply-<timestamp>/` — live configs and gsettings before the first apply.
+- `backups/pre-silenthill-<timestamp>/` — project files before the Everforest/Silent Hill visual changes.
+
+### Undo the last apply
+
+```bash
+~/.config/theme-system/bin/theme-engine.py rollback
+```
+
+### Return to either theme at any time
+
+Press `SUPER + CTRL + T`, or run `theme-engine.py set nord|everforest`.
+
+### Full removal back to the original pre-runtime state
+
+Run these from a Hyprland session:
+
+```bash
+# Undo every recorded apply, newest first.
+while ~/.config/theme-system/bin/theme-engine.py current >/dev/null 2>&1; do
+    ~/.config/theme-system/bin/theme-engine.py rollback
+done
+
+# Restore the pre-runtime live snapshot (adjust timestamp if needed).
+SNAP="$HOME/.config/theme-system/backups/pre-runtime-apply-20261122-162813"
+cp -a "$SNAP/files/hyprland.conf" "$HOME/.config/hypr/hyprland.conf"
+cp -a "$SNAP/files/waybar-style.css" "$HOME/.config/waybar/style.css"
+cp -a "$SNAP/files/wofi-style.css" "$HOME/.config/wofi/style.css"
+
+# Restore managed gsettings values.
+gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita'
+gsettings set org.gnome.desktop.interface color-scheme 'default'
+gsettings set org.gnome.desktop.background picture-uri 'file:///usr/share/backgrounds/gnome/adwaita-l.jpg'
+gsettings set org.gnome.desktop.background picture-uri-dark 'file:///usr/share/backgrounds/gnome/adwaita-d.jpg'
+
+# Reload affected services.
+hyprctl reload config-only
+makoctl reload
+pkill -x waybar
+setsid waybar >/dev/null 2>&1 &
+
+# Remove the project.
+rm -rf "$HOME/.config/theme-system"
+```
+
+No other application configuration needs restoration. Do not use the older `hyprland.conf.bak.*` files; they belong to unrelated earlier changes.
+
+## Known limitations
+
+- GTK 4/libadwaita can still ignore experimental CSS; this project uses documented custom properties and ordinary GTK CSS only.
+- GTK 4 user CSS is read at process startup. Running GTK applications, including Nautilus, need a relaunch after a theme switch to show the new palette.
+- Existing Foot windows keep their original colours and font family until reopened; foot 1.28 has no live family switch.
+- GTK user CSS is read at process startup; running GTK applications need a relaunch for CSS-only font details even though gsettings font keys update live.
+- Walker 2.17 has no CSS file monitor; `font-set` restarts `walker.service`, which closes any open Walker window.
+- Elephant caches the list of menu files at service startup. A newly registered font that creates a new menu file still requires `systemctl --user restart elephant.service` once; the theme engine now handles that restart only for the wallpaper selector it rewrites.
+- The selectors mark the active value with a plain-text status suffix; selected values remain plain ids.
+- Screenshots were captured from the running session; pixel-level visual comparison is not automated in this environment.
+- The Silent Hill 2 image is displayed unmodified; no recolouring was applied.
+
+## Checksums
+
+`CHECKSUMS.sha256` lists SHA-256 hashes for all project files except itself. `MANIFEST.md` has the complete inventory.

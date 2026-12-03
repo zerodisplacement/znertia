@@ -1,0 +1,209 @@
+#!/bin/sh
+# Dispatch actions selected in the System Control Center menus.
+# Destructive power actions require an explicit --confirm flag from a confirm submenu.
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+confirmed=0
+if [ "${1:-}" = '--confirm' ]; then
+    confirmed=1
+    shift
+fi
+action=${1:-}
+
+open_text_file() {
+    path=$1
+    if [ ! -f "$path" ]; then
+        log_action "open unavailable: $path"
+        return 0
+    fi
+    editor=$(editor_command)
+    if command_in_path foot; then
+        exec foot -e "$editor" "$path"
+    fi
+    log_action "no terminal available to open $path"
+}
+
+open_link() {
+    url=$1
+    if command_in_path xdg-open; then
+        exec xdg-open "$url"
+    fi
+    log_action "xdg-open unavailable for $url"
+}
+
+screenshot() {
+    mode=$1
+    if ! command_in_path grim || ! command_in_path wl-copy; then
+        log_action 'screenshot unavailable: grim/wl-copy missing'
+        return 0
+    fi
+    mkdir -p "$HOME/Pictures"
+    output="$HOME/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png"
+    if [ "$mode" = region ]; then
+        command_in_path slurp || {
+            log_action 'region screenshot unavailable: slurp missing'
+            return 0
+        }
+        geometry=$(slurp) || return 0
+        [ -n "$geometry" ] || return 0
+        grim -g "$geometry" "$output" || return 0
+    else
+        grim "$output" || return 0
+    fi
+    wl-copy <"$output" || true
+    log_action "screenshot saved: $output"
+}
+
+power_action() {
+    op=$1
+    if [ "$confirmed" -ne 1 ]; then
+        log_action "refused $op without confirmation"
+        return 0
+    fi
+    answer=$(power_can "$op" || true)
+    if [ "$answer" != 'yes' ]; then
+        log_action "refused $op: logind said ${answer:-unknown}"
+        return 0
+    fi
+
+    # systemd 257 removed the power verbs from loginctl. systemctl is the
+    # supported user-session entry point and still routes through logind,
+    # including its polkit checks and inhibitor handling.
+    case "$op" in
+        suspend) verb=suspend ;;
+        restart) verb=reboot ;;
+        shutdown) verb=poweroff ;;
+        *) log_action "unknown power action: $op"; return 0 ;;
+    esac
+
+    if ! command_in_path systemctl; then
+        log_action "power action unavailable: systemctl missing (needed for $verb)"
+        return 0
+    fi
+
+    log_action "power action: $op (systemctl $verb)"
+    exec systemctl "$verb"
+}
+
+case "$action" in
+    launcher)
+        exec "$SCRIPT_DIR/open-launcher"
+        ;;
+    install-packages)
+        launcher="$HOME/.config/znertia-installer/bin/znertia-installer-window"
+        if [ ! -x "$launcher" ]; then
+            log_action "software installer unavailable: $launcher"
+            exit 0
+        fi
+        log_action 'software installer: launch'
+        exec "$launcher"
+        ;;
+    theme-selector)
+        exec "$SCRIPT_DIR/open-theme-selector"
+        ;;
+    control-center)
+        exec "$SCRIPT_DIR/open-control-center"
+        ;;
+    theme:nord|theme:everforest)
+        exec "$THEME_ENGINE" set "${action#theme:}"
+        ;;
+    wallpaper:*)
+        rest=${action#wallpaper:}
+        theme=${rest%%:*}
+        name=${rest#*:}
+        exec "$THEME_ENGINE" wallpaper-set "$theme" "$name"
+        ;;
+    theme-system-wallpapers)
+        # Navigation-only value from the Style submenu.
+        exit 0
+        ;;
+    font-selector)
+        exec "$SCRIPT_DIR/open-font-selector"
+        ;;
+    font:*)
+        exec "$THEME_ENGINE" font-set "${action#font:}"
+        ;;
+    power-profile:*)
+        exec "$SCRIPT_DIR/power-profile" set "${action#power-profile:}"
+        ;;
+    lock)
+        if command_in_path hyprlock; then
+            log_action 'lock: hyprlock'
+            exec hyprlock
+        fi
+        for locker in swaylock slock; do
+            if command_in_path "$locker"; then
+                log_action "lock: $locker"
+                exec "$locker"
+            fi
+        done
+        log_action 'lock unavailable: no lock screen configured'
+        ;;
+    nightlight-toggle)
+        nightlight_toggle
+        ;;
+    screenshot-full)
+        screenshot full
+        ;;
+    screenshot-region)
+        screenshot region
+        ;;
+    screen-record)
+        log_action 'screen recording not wired: no supported recorder configured'
+        ;;
+    system-info)
+        if command_in_path fastfetch && command_in_path foot; then
+            config="$HOME/.config/fastfetch/config.jsonc"
+            if [ -f "$config" ]; then
+                exec foot -a system-info -w 960x605 -e sh -c 'fastfetch --config "$HOME/.config/fastfetch/config.jsonc"; printf "\nPress Enter to close..."; read -r _'
+            fi
+            exec foot -a system-info -w 960x605 -e sh -c 'fastfetch; printf "\nPress Enter to close..."; read -r _'
+        fi
+        log_action 'system information unavailable: fastfetch/foot missing'
+        ;;
+    config:hyprland)
+        open_text_file "$HOME/.config/hypr/hyprland.conf"
+        ;;
+    config:theme)
+        current=$("$THEME_ENGINE" current 2>/dev/null || printf 'nord')
+        open_text_file "$THEME_SYSTEM_ROOT/themes/$current/colors.toml"
+        ;;
+    config:walker)
+        open_text_file "$HOME/.config/walker/config.toml"
+        ;;
+    config:elephant)
+        open_text_file "$HOME/.config/elephant/menus/control-center.toml"
+        ;;
+    doc:theme-system)
+        open_text_file "$THEME_SYSTEM_ROOT/README.md"
+        ;;
+    doc:migration)
+        open_text_file "$SYSTEM_CONTROL_ROOT/README.md"
+        ;;
+    url:walker)
+        open_link 'https://walkerlauncher.com/'
+        ;;
+    url:hyprland)
+        open_link 'https://wiki.hyprland.org/'
+        ;;
+    url:theme)
+        open_link 'https://www.nordtheme.com/docs/colors-and-palettes'
+        ;;
+    power:suspend)
+        power_action suspend
+        ;;
+    power:restart)
+        power_action restart
+        ;;
+    power:shutdown)
+        power_action shutdown
+        ;;
+    approval-notice|noop|'')
+        log_action "no action for: ${action:-none}"
+        ;;
+    *)
+        log_action "unhandled action: $action"
+        ;;
+esac

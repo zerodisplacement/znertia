@@ -1,0 +1,22 @@
+name = "control-confirm-shutdown"
+name_pretty = "Confirm shutdown"
+description = "Explicit confirmation for shutdown"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.warning.png"
+parent = "control-system"
+fixed_order = true
+hide_from_providerlist = true
+action = "$HOME/.config/system-control/bin/control-center-action --confirm %VALUE%"
+
+[[entries]]
+text = "Cancel"
+subtext = "Back to System"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["cancel", "back"]
+submenu = "control-system"
+value = "control-system"
+
+[[entries]]
+text = "Confirm shutdown"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.shutdown.png"
+keywords = ["yes", "confirm", "poweroff"]
+value = "power:shutdown"

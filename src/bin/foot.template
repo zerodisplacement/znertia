@@ -1,0 +1,6 @@
+#!/bin/sh
+# User-local foot: upstream 1.28.0, with Debian /usr/bin/foot preserved for rollback.
+# TERMINFO points at this prefix's generated terminfo so TERM=foot matches 1.28.0.
+TERMINFO={{HOME}}/.local/share/upstream/foot/current/share/terminfo
+export TERMINFO
+exec {{HOME}}/.local/share/upstream/foot/current/bin/foot "$@"

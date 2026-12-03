@@ -1,0 +1,41 @@
+[metadata]
+id = "everforest"
+name = "Everforest"
+variant = "dark"
+contrast = "medium"
+source = "https://github.com/omacom/omarchy/blob/v4.5.0/themes/everforest/colors.toml"
+wallpaper = "wallpapers/Silent-Hill-2.jpg"
+notes = "Uses Omarchy v4.5.0 Everforest colours mapped to the shared semantic schema. Muted foreground uses Omarchy light_foreground for readable secondary text; Omarchy muted #475258 is used as inactive border."
+
+[palette.background]
+primary = "#2D353B"
+secondary = "#343F44"
+tertiary = "#3D484D"
+
+[palette.foreground]
+primary = "#D3C6AA"
+secondary = "#9DA9A0"
+muted = "#9DA9A0"
+
+[palette.accent]
+primary = "#7FBBB3"
+secondary = "#83C092"
+
+[palette.status]
+success = "#A7C080"
+warning = "#DBBC7F"
+error = "#E67E80"
+info = "#7FBBB3"
+
+[palette.border]
+active = "#7FBBB3"
+inactive = "#475258"
+
+[palette.selection]
+background = "#3D484D"
+foreground = "#D3C6AA"
+
+[palette.surface]
+primary = "#343F44"
+secondary = "#3D484D"
+elevated = "#4F585E"

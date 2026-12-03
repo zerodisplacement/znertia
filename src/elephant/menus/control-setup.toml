@@ -1,0 +1,50 @@
+name = "control-setup"
+name_pretty = "Setup"
+description = "System information and existing configuration files"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.setup.png"
+parent = "control-center"
+fixed_order = true
+hide_from_providerlist = true
+action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+
+[[entries]]
+text = "System information"
+subtext = "fastfetch in a terminal"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.info.png"
+keywords = ["system", "info", "hardware", "fastfetch"]
+value = "system-info"
+
+[[entries]]
+text = "Hyprland configuration"
+subtext = "Open the existing config in the terminal editor"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+keywords = ["hyprland", "config", "editor", "keybindings"]
+value = "config:hyprland"
+
+[[entries]]
+text = "Input settings"
+subtext = "Open the Hyprland input section's config file"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.keyboard.png"
+keywords = ["input", "keyboard", "touchpad", "config"]
+value = "config:hyprland"
+
+[[entries]]
+text = "Theme palette"
+subtext = "Open the active palette definition"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+keywords = ["theme", "palette", "colors", "toml"]
+value = "config:theme"
+
+[[entries]]
+text = "Walker configuration"
+subtext = "Open Walker's config file"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+keywords = ["walker", "config", "menu"]
+value = "config:walker"
+
+[[entries]]
+text = "Control Center menus"
+subtext = "Open the Elephant menu definitions"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+keywords = ["elephant", "menu", "config", "toml"]
+value = "config:elephant"

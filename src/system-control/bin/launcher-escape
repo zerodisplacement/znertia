@@ -1,0 +1,14 @@
+#!/bin/sh
+# Non-consuming Hyprland Escape handler. Only switches the application launcher
+# straight back to the System Control Center; every other Escape is untouched.
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+[ "$(walker_mode)" = launcher ] || exit 0
+
+# Leave the launcher-only submap before switching. Walker keeps its layer open
+# because Escape was consumed here, so the provider switch happens in place.
+hyprctl dispatch submap reset >/dev/null 2>&1 || true
+set_walker_mode control-center
+exec "$SCRIPT_DIR/open-control-center"

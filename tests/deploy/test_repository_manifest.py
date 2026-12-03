@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from deploy.engine import ordered
+from deploy.manifest import load_manifest
+from deploy.plan import Action, Planner
+from deploy.render import build_tokens
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
+
+
+class RepositoryManifestPlanTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.manifest = load_manifest(MANIFEST)
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.home = Path(cls.tmp.name) / "home"
+        cls.home.mkdir()
+        cls.tokens = build_tokens(
+            cls.home,
+            env={
+                "HOME": str(cls.home),
+                "XDG_CONFIG_HOME": str(cls.home / ".config"),
+                "LANG": "C.UTF-8",
+                "USER": "fixture",
+            },
+            root=cls.home,
+        )
+        cls.plan = Planner(
+            cls.manifest,
+            repo_root=REPO_ROOT,
+            home=cls.home,
+            tokens=cls.tokens,
+        ).plan()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def test_every_source_exists_and_plan_is_unconflicted(self) -> None:
+        self.assertFalse(self.plan.fatal)
+        self.assertFalse(self.plan.conflicts)
+        self.assertFalse(self.plan.missing_sources)
+        self.assertGreater(len(self.plan.operations), 100)
+
+    def test_all_declared_source_files_exist(self) -> None:
+        for entry in self.manifest.paths:
+            if entry.cls != "source":
+                continue
+            with self.subTest(live=entry.live):
+                path = REPO_ROOT / str(entry.repo)
+                self.assertTrue(path.exists(), path)
+
+    def test_rendered_copies_have_no_unresolved_tokens(self) -> None:
+        for operation in self.plan.operations:
+            if operation.entry.strategy != "render-copy":
+                continue
+            with self.subTest(live=operation.live):
+                self.assertIsNotNone(operation.content)
+                text = (operation.content or b"").decode("utf-8")
+                self.assertNotIn("{{", text)
+
+    def test_excluded_artifacts_are_not_planned(self) -> None:
+        for operation in self.plan.operations:
+            if operation.entry.cls != "source":
+                continue
+            parts = operation.live.parts
+            with self.subTest(live=operation.live):
+                self.assertNotIn("__pycache__", parts)
+                self.assertFalse(operation.live.name.endswith(".pyc"))
+                self.assertFalse(operation.live.name.endswith(".so"))
+                self.assertNotIn(operation.live.suffix, {".ttf", ".otf"})
+
+    def test_systemd_wants_is_a_service_operation(self) -> None:
+        operation = next(
+            op
+            for op in self.plan.operations
+            if op.live == self.home / ".config/systemd/user/*.wants"
+        )
+        self.assertIs(operation.action, Action.SERVICE)
+
+    def test_generated_operations_precede_links(self) -> None:
+        ops = ordered(self.plan)
+        generated = [op for op in ops if op.action is Action.GENERATE]
+        links = [op for op in ops if op.entry.cls == "link"]
+        self.assertTrue(generated)
+        self.assertTrue(links)
+        last_generated = max(ops.index(op) for op in generated)
+        first_link = min(ops.index(op) for op in links)
+        self.assertLess(last_generated, first_link)
+
+    def test_theme_engine_and_wrappers_are_declared(self) -> None:
+        lives = {str(op.live) for op in self.plan.operations}
+        self.assertIn(str(self.home / ".config/theme-system/bin/theme-engine.py"), lives)
+        self.assertIn(str(self.home / ".local/bin/walker"), lives)
+        self.assertIn(str(self.home / ".local/bin/waybar"), lives)
+        self.assertIn(str(self.home / ".config/system-control/bin/open-launcher"), lives)
+
+    def test_runtime_entries_are_not_deployed_as_files(self) -> None:
+        for operation in self.plan.operations:
+            if operation.entry.cls != "runtime":
+                continue
+            self.assertIn(operation.action, {Action.RUNTIME, Action.UNCHANGED})
+
+
+if __name__ == "__main__":
+    unittest.main()

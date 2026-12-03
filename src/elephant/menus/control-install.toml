@@ -1,0 +1,37 @@
+name = "control-install"
+name_pretty = "Install"
+description = "Reserved for approval-gated installation actions"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.install.png"
+parent = "control-center"
+fixed_order = true
+hide_from_providerlist = true
+action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+
+[[entries]]
+text = "Packages"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.package.install.png"
+keywords = ["packages", "apt", "flatpak", "install", "software"]
+value = "install-packages"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action install-packages"
+
+[[entries]]
+text = "Web applications"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.open-external.png"
+keywords = ["webapp", "install", "browser"]
+async = "$HOME/.config/system-control/bin/control-center-status approval"
+value = "approval-notice"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action approval-notice"
+
+[[entries]]
+text = "Development tools"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.terminal.png"
+keywords = ["developer", "tools", "install"]
+async = "$HOME/.config/system-control/bin/control-center-status approval"
+value = "approval-notice"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action approval-notice"

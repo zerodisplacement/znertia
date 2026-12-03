@@ -1,0 +1,5 @@
+#!/bin/sh
+# Compatibility entry point for the theme selector.
+# The active selector is Walker's native "theme-selector" Elephant menu.
+set -eu
+exec "${XDG_CONFIG_HOME:-$HOME/.config}/system-control/bin/open-theme-selector"

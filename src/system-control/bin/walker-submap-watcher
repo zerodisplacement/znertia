@@ -1,0 +1,23 @@
+#!/bin/sh
+# Reset the launcher-only Escape submap when the application launcher is no
+# longer on screen. This does not participate in switching Walker providers.
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+reset_submap() {
+    hyprctl dispatch submap reset >/dev/null 2>&1 || true
+}
+
+# Let Walker appear before deciding the launcher has gone away.
+i=0
+while [ "$i" -lt 20 ] && ! walker_is_visible; do
+    sleep 0.05
+    i=$((i + 1))
+done
+
+while [ "$(walker_mode)" = launcher ] && walker_is_visible; do
+    sleep 0.05
+done
+
+reset_submap

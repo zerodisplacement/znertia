@@ -1,0 +1,115 @@
+#!/bin/sh
+# Control the system power profile through power-profiles-daemon.
+# Profiles are applied by the daemon through intel_pstate/ACPI; this script only
+# validates and forwards the request, so the menu data cannot inject commands.
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+PROFILES='performance balanced power-saver'
+
+profile_label() {
+    case "$1" in
+        performance) printf 'Performance' ;;
+        balanced) printf 'Balanced' ;;
+        power-saver) printf 'Power Saver' ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+profile_valid() {
+    case " $PROFILES " in
+        *" $1 "*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+current_profile() {
+    command_in_path powerprofilesctl || return 1
+    powerprofilesctl get 2>/dev/null
+}
+
+profile_status() {
+    id=$1
+    if ! profile_valid "$id"; then
+        printf 'Unavailable\n'
+        return 0
+    fi
+    if ! command_in_path powerprofilesctl; then
+        printf '%s - unavailable\n' "$(profile_label "$id")"
+        return 0
+    fi
+    current=$(current_profile || true)
+    if [ -z "$current" ]; then
+        printf '%s - unavailable\n' "$(profile_label "$id")"
+    elif [ "$current" = "$id" ]; then
+        printf '%s - active\n' "$(profile_label "$id")"
+    else
+        printf '%s\n' "$(profile_label "$id")"
+    fi
+}
+
+case "${1:-}" in
+    current)
+        current_profile
+        ;;
+    init)
+        # Called once at session start. Reading the current value makes the
+        # D-Bus-activated daemon start and reapply its stored profile.
+        if ! command_in_path powerprofilesctl; then
+            log_action 'power profile: powerprofilesctl unavailable'
+            exit 0
+        fi
+        profile=$(current_profile || true)
+        if [ -n "$profile" ]; then
+            log_action "power profile: restored $profile"
+        else
+            log_action 'power profile: daemon unavailable at session start'
+        fi
+        ;;
+    set)
+        profile=${2:-}
+        if ! profile_valid "$profile"; then
+            log_action "power profile: refused invalid profile '${profile}'"
+            exit 2
+        fi
+        if ! command_in_path powerprofilesctl; then
+            log_action 'power profile: powerprofilesctl unavailable'
+            exit 1
+        fi
+        if ! powerprofilesctl set "$profile" >/dev/null 2>&1; then
+            log_action "power profile: failed to set $profile"
+            exit 1
+        fi
+        # The daemon applies profiles synchronously, but allow a short settle
+        # window so a transient read cannot turn a successful switch into a
+        # false failure.
+        current=$(current_profile || true)
+        i=0
+        while [ "$i" -lt 20 ] && [ "$current" != "$profile" ]; do
+            sleep 0.05
+            current=$(current_profile || true)
+            i=$((i + 1))
+        done
+        if [ "$current" != "$profile" ]; then
+            log_action "power profile: set $profile but daemon reports '${current:-unknown}'"
+            exit 1
+        fi
+        log_action "power profile: set $profile"
+        ;;
+    status)
+        profile_status "${2:-}"
+        ;;
+    state)
+        current=$(current_profile || true)
+        if [ -z "$current" ]; then
+            printf 'Power profile - unavailable\n'
+        else
+            printf 'Power profile - %s\n' "$(profile_label "$current")"
+        fi
+        ;;
+    *)
+        printf 'usage: %s {current|init|set <profile>|status <profile>|state}\n' "$0" >&2
+        exit 2
+        ;;
+esac

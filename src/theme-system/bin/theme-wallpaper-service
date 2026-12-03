@@ -1,0 +1,63 @@
+#!/bin/sh
+# Start swaybg for the wallpaper recorded by theme-engine.
+# Kept as a thin wrapper so the systemd unit has a stable ExecStart while the
+# active wallpaper path remains owned by theme-system/state/wallpaper.json.
+
+set -eu
+
+STATE="$HOME/.config/theme-system/state/wallpaper.json"
+GRAPHICAL_ENV="$HOME/.config/system-control/bin/graphical-env"
+
+path=$(python3 - "$STATE" <<'PY'
+import json
+import pathlib
+import sys
+
+state = pathlib.Path(sys.argv[1])
+try:
+    data = json.loads(state.read_text(encoding="utf-8"))
+except Exception as exc:
+    raise SystemExit(f"theme-wallpaper: cannot read {state}: {exc}")
+path = str(data.get("path", ""))
+if not path:
+    raise SystemExit(f"theme-wallpaper: no wallpaper path in {state}")
+print(path)
+PY
+)
+
+if [ ! -f "$path" ]; then
+    echo "theme-wallpaper: wallpaper not found: $path" >&2
+    exit 1
+fi
+
+# exec keeps this PID, so record it for theme-engine's managed-process check.
+python3 - "$STATE" "$$" <<'PY'
+import json
+import os
+import pathlib
+import sys
+import tempfile
+
+state = pathlib.Path(sys.argv[1])
+pid = int(sys.argv[2])
+try:
+    data = json.loads(state.read_text(encoding="utf-8"))
+except Exception as exc:
+    raise SystemExit(f"theme-wallpaper: cannot read {state}: {exc}")
+data["pid"] = pid
+fd, tmp_name = tempfile.mkstemp(prefix=f".{state.name}.", suffix=".tmp", dir=state.parent)
+tmp = pathlib.Path(tmp_name)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+        fh.write("\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, state)
+except Exception:
+    tmp.unlink(missing_ok=True)
+    raise
+PY
+
+exec "$GRAPHICAL_ENV" swaybg -i "$path" -m fill

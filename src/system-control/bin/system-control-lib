@@ -1,0 +1,244 @@
+# Shared helpers for the small System Control Center scripts.
+# Sourced by POSIX sh scripts; not executable on its own.
+
+SYSTEM_CONTROL_ROOT="$HOME/.config/system-control"
+THEME_SYSTEM_ROOT="$HOME/.config/theme-system"
+THEME_ENGINE="$THEME_SYSTEM_ROOT/bin/theme-engine.py"
+ACTION_LOG="$HOME/.local/state/system-control/actions.log"
+WALKER_STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/system-control-walker"
+WALKER_MODE_FILE="$WALKER_STATE_DIR/mode"
+WALKER_PENDING_FILE="$WALKER_STATE_DIR/pending"
+
+command_in_path() {
+    command -v "$1" >/dev/null 2>&1
+}
+
+log_action() {
+    mkdir -p "$(dirname "$ACTION_LOG")"
+    printf '%s %s\n' "$(date -Is)" "$*" >>"$ACTION_LOG"
+}
+
+require_walker() {
+    if ! command_in_path walker; then
+        echo "system-control: walker is not installed; install Walker and Elephant first" >&2
+        return 127
+    fi
+    if ! command_in_path elephant; then
+        echo "system-control: elephant is not installed; Walker providers require it" >&2
+        return 127
+    fi
+}
+
+walker_is_visible() {
+    hyprctl -j layers 2>/dev/null | grep -q '"namespace": *"walker"'
+}
+
+walker_mode() {
+    if [ ! -f "$WALKER_MODE_FILE" ]; then
+        printf 'none\n'
+        return 0
+    fi
+    sed -n '1s/ .*//p' "$WALKER_MODE_FILE"
+}
+
+walker_mode_age() {
+    if [ ! -f "$WALKER_MODE_FILE" ]; then
+        printf '9999\n'
+        return 0
+    fi
+
+    stamp=$(sed -n '1s/^[^ ]* //p' "$WALKER_MODE_FILE")
+    case "$stamp" in
+        ''|*[!0-9]*) printf '9999\n'; return 0 ;;
+    esac
+
+    now=$(date +%s)
+    age=$((now - stamp))
+    [ "$age" -lt 0 ] && age=0
+    printf '%s\n' "$age"
+}
+
+set_walker_mode() {
+    mkdir -p "$WALKER_STATE_DIR"
+    printf '%s %s\n' "$1" "$(date +%s)" >"$WALKER_MODE_FILE"
+    rm -f "$WALKER_PENDING_FILE"
+}
+
+# Kept for compatibility with existing helper scripts. Provider switches now
+# happen in place, so this is intentionally not used by the launcher flows.
+close_walker() {
+    walker_is_visible || return 0
+
+    walker -q >/dev/null 2>&1 || true
+
+    i=0
+    while [ "$i" -lt 40 ] && walker_is_visible; do
+        sleep 0.05
+        i=$((i + 1))
+    done
+}
+
+open_walker_provider() {
+    mode=$1
+    provider=$2
+    placeholder=$3
+    shift 3
+
+    require_walker
+    set_walker_mode "$mode"
+
+    # Walker switches providers in place. Avoiding a quit/relaunch here keeps
+    # menu -> launcher -> menu transitions instant.
+    exec walker --provider "$provider" --placeholder "$placeholder" \
+        --nohints --hideqa "$@"
+}
+
+# Night Light is one user-session hyprsunset process. A private environment
+# marker identifies the instance owned by this menu, so an unrelated
+# hyprsunset client is never treated as our state and is never terminated.
+NIGHTLIGHT_TEMPERATURE=4500
+NIGHTLIGHT_MARKER='ZNERTIA_SYSTEM_CONTROL_NIGHTLIGHT=1'
+
+nightlight_supported() {
+    command_in_path hyprsunset
+}
+
+nightlight_pid_is_managed() {
+    pid=$1
+    [ -d "/proc/$pid" ] || return 1
+    [ -r "/proc/$pid/environ" ] || return 1
+    tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | grep -Fxq "$NIGHTLIGHT_MARKER" || return 1
+
+    exe=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
+    case "$exe" in
+        */hyprsunset) ;;
+        *) return 1 ;;
+    esac
+
+    cmdline=$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null || true)
+    case " $cmdline " in
+        *" -t 4500 "*) ;;
+        *) return 1 ;;
+    esac
+    return 0
+}
+
+nightlight_pids() {
+    pids=
+    for proc in /proc/[0-9]*; do
+        [ -d "$proc" ] || continue
+        pid=${proc#/proc/}
+        if nightlight_pid_is_managed "$pid" 2>/dev/null; then
+            pids="$pids${pids:+ }$pid"
+        fi
+    done
+    printf '%s\n' "$pids"
+}
+
+nightlight_start() {
+    if [ -n "$(nightlight_pids)" ]; then
+        log_action "night light: already on at ${NIGHTLIGHT_TEMPERATURE} K"
+        return 0
+    fi
+    if ! nightlight_supported; then
+        log_action 'night light: hyprsunset unavailable'
+        return 0
+    fi
+
+    setsid env "$NIGHTLIGHT_MARKER" hyprsunset -t "$NIGHTLIGHT_TEMPERATURE" >/dev/null 2>&1 &
+
+    pids=
+    i=0
+    while [ "$i" -lt 20 ]; do
+        pids=$(nightlight_pids)
+        [ -n "$pids" ] && break
+        sleep 0.05
+        i=$((i + 1))
+    done
+
+    if [ -n "$pids" ]; then
+        log_action "night light: on (${NIGHTLIGHT_TEMPERATURE} K, pid $pids)"
+    else
+        log_action "night light: failed to start hyprsunset at ${NIGHTLIGHT_TEMPERATURE} K"
+    fi
+}
+
+nightlight_stop() {
+    pids=$(nightlight_pids)
+    if [ -z "$pids" ]; then
+        log_action 'night light: off (no managed process)'
+        return 0
+    fi
+
+    for pid in $pids; do
+        kill -TERM "$pid" 2>/dev/null || true
+    done
+
+    remaining=$pids
+    i=0
+    while [ "$i" -lt 20 ] && [ -n "$remaining" ]; do
+        remaining=$(nightlight_pids)
+        [ -z "$remaining" ] && break
+        sleep 0.05
+        i=$((i + 1))
+    done
+
+    if [ -n "$remaining" ]; then
+        for pid in $remaining; do
+            kill -KILL "$pid" 2>/dev/null || true
+        done
+        remaining=$(nightlight_pids)
+    fi
+
+    if [ -z "$remaining" ]; then
+        log_action "night light: off (stopped $pids)"
+    else
+        log_action "night light: stop incomplete (pids $remaining)"
+    fi
+}
+
+nightlight_toggle() {
+    if [ -n "$(nightlight_pids)" ]; then
+        nightlight_stop
+    else
+        nightlight_start
+    fi
+}
+
+nightlight_status_text() {
+    if ! nightlight_supported; then
+        printf 'Night Light - unavailable (hyprsunset missing)\n'
+    elif [ -n "$(nightlight_pids)" ]; then
+        printf 'Night Light - ON (%s K)\n' "$NIGHTLIGHT_TEMPERATURE"
+    else
+        printf 'Night Light - OFF\n'
+    fi
+}
+
+power_method() {
+    case "$1" in
+        suspend) printf 'CanSuspend\n' ;;
+        restart) printf 'CanReboot\n' ;;
+        shutdown) printf 'CanPowerOff\n' ;;
+        *) return 1 ;;
+    esac
+}
+
+power_can() {
+    method=$(power_method "$1") || return 1
+    busctl call org.freedesktop.login1 /org/freedesktop/login1 \
+        org.freedesktop.login1.Manager "$method" 2>/dev/null |
+        sed -n 's/^s "\(.*\)"$/\1/p'
+}
+
+editor_command() {
+    if [ -n "${VISUAL:-}" ] && [ "${VISUAL%% *}" = "$VISUAL" ]; then
+        printf '%s\n' "$VISUAL"
+    elif [ -n "${EDITOR:-}" ] && [ "${EDITOR%% *}" = "$EDITOR" ]; then
+        printf '%s\n' "$EDITOR"
+    elif command_in_path nvim; then
+        printf 'nvim\n'
+    else
+        printf 'vi\n'
+    fi
+}

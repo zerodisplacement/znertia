@@ -1,0 +1,3 @@
+#!/bin/sh
+# Resolve a semantic icon id to the active theme's generated PNG.
+exec "${XDG_CONFIG_HOME:-$HOME/.config}/theme-system/icons/bin/iconctl" resolve "$@"

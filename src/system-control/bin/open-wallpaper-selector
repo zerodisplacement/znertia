@@ -1,0 +1,6 @@
+#!/bin/sh
+# Super + Ctrl + Shift + T: wallpaper selector (Walker native Elephant menu).
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+open_walker_provider theme-system-wallpapers menus:theme-system-wallpapers Wallpapers

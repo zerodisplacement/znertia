@@ -1,0 +1,28 @@
+name = "control-wallpaper"
+name_pretty = "Wallpaper"
+description = "Existing theme-to-wallpaper associations"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.wallpaper.png"
+parent = "control-style"
+fixed_order = true
+hide_from_providerlist = true
+action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+
+[[entries]]
+text = "Nord wallpaper"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.wallpaper.png"
+keywords = ["nord", "mountains", "background"]
+async = "$HOME/.config/system-control/bin/control-center-status wallpaper nord"
+value = "theme:nord"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action theme:nord"
+
+[[entries]]
+text = "Everforest wallpaper"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.wallpaper.png"
+keywords = ["everforest", "silent hill", "background"]
+async = "$HOME/.config/system-control/bin/control-center-status wallpaper everforest"
+value = "theme:everforest"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action theme:everforest"

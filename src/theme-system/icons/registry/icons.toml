@@ -1,0 +1,278 @@
+# Central semantic icon registry for the user desktop.
+# Assets are official Lucide SVGs; generated PNGs are theme-derived adapters.
+# Stable IDs are the public API. Do not reference asset filenames directly.
+
+[meta]
+schema = 1
+family = "lucide"
+upstream_version = "1.80.0"
+upstream_commit = "164efbaf879fb29f55d88047efd49fc7725f53ab"
+source = "https://github.com/lucide-icons/lucide"
+license = "ISC"
+viewbox = "0 0 24 24"
+stroke_width = 2
+
+# ---------------------------------------------------------------------------
+# Waybar utility/status icons (foreground role keeps the bar text language).
+# ---------------------------------------------------------------------------
+
+[icons."waybar.launcher"]
+asset = "menus/square-letter-z.svg"
+role = "foreground"
+
+[icons."waybar.expand"]
+asset = "actions/chevron-left.svg"
+role = "muted"
+
+[icons."waybar.network.wifi"]
+asset = "system/wifi.svg"
+role = "foreground"
+
+[icons."waybar.network.ethernet"]
+asset = "system/ethernet-port.svg"
+role = "foreground"
+
+[icons."waybar.network.disconnected"]
+asset = "system/wifi-off.svg"
+role = "muted"
+
+[icons."waybar.network"]
+asset = "system/wifi.svg"
+role = "foreground"
+states = { wifi = "waybar.network.wifi", ethernet = "waybar.network.ethernet", disconnected = "waybar.network.disconnected" }
+
+[icons."waybar.audio"]
+asset = "system/volume-2.svg"
+role = "foreground"
+
+[icons."waybar.audio.muted"]
+asset = "system/volume-x.svg"
+role = "error"
+
+[icons."waybar.battery"]
+asset = "system/battery.svg"
+role = "foreground"
+
+[icons."waybar.battery.charging"]
+asset = "system/battery-charging.svg"
+role = "success"
+
+[icons."waybar.battery.full"]
+asset = "system/battery-full.svg"
+role = "foreground"
+
+[icons."waybar.battery.low"]
+asset = "system/battery-low.svg"
+role = "warning"
+
+[icons."waybar.cpu"]
+asset = "system/cpu.svg"
+role = "foreground"
+
+[icons."waybar.memory"]
+asset = "system/memory-stick.svg"
+role = "foreground"
+
+[icons."waybar.brightness"]
+asset = "system/sun.svg"
+role = "foreground"
+
+[icons."waybar.storage"]
+asset = "system/hard-drive.svg"
+role = "foreground"
+
+[icons."waybar.bluetooth"]
+asset = "system/bluetooth.svg"
+role = "foreground"
+
+[icons."waybar.bluetooth.disabled"]
+asset = "system/bluetooth-off.svg"
+role = "muted"
+
+[icons."waybar.bluetooth.connected"]
+asset = "system/bluetooth-connected.svg"
+role = "foreground"
+
+[icons."waybar.power"]
+asset = "actions/power.svg"
+role = "foreground"
+
+# ---------------------------------------------------------------------------
+# Walker / Elephant custom menus (accent role matches .item-image CSS).
+# Native application artwork from the desktopapplications provider is untouched.
+# ---------------------------------------------------------------------------
+
+[icons."menu.system"]
+asset = "menus/settings.svg"
+role = "accent"
+
+[icons."menu.apps"]
+asset = "menus/layout-grid.svg"
+role = "accent"
+
+[icons."menu.trigger"]
+asset = "menus/zap.svg"
+role = "accent"
+
+[icons."menu.style"]
+asset = "menus/palette.svg"
+role = "accent"
+
+[icons."menu.font"]
+asset = "menus/type.svg"
+role = "accent"
+
+[icons."menu.setup"]
+asset = "menus/wrench.svg"
+role = "accent"
+
+[icons."menu.install"]
+asset = "actions/download.svg"
+role = "accent"
+
+[icons."menu.remove"]
+asset = "actions/trash.svg"
+role = "warning"
+
+[icons."menu.update"]
+asset = "actions/refresh-cw.svg"
+role = "accent"
+
+[icons."menu.learn"]
+asset = "menus/book-open.svg"
+role = "accent"
+
+[icons."menu.about"]
+asset = "actions/info.svg"
+role = "muted"
+
+[icons."menu.system.power"]
+asset = "actions/power.svg"
+role = "accent"
+
+[icons."menu.power"]
+asset = "system/gauge.svg"
+role = "accent"
+
+[icons."power.performance"]
+asset = "menus/zap.svg"
+role = "warning"
+
+[icons."power.balanced"]
+asset = "actions/scale.svg"
+role = "info"
+
+[icons."power.power-saver"]
+asset = "menus/leaf.svg"
+role = "success"
+
+[icons."menu.theme"]
+asset = "menus/palette.svg"
+role = "accent"
+
+[icons."menu.wallpaper"]
+asset = "menus/image.svg"
+role = "accent"
+
+[icons."menu.system.info"]
+asset = "menus/monitor.svg"
+role = "foreground"
+
+[icons."action.cancel"]
+asset = "actions/chevron-left.svg"
+role = "muted"
+
+[icons."action.warning"]
+asset = "actions/triangle-exclamation-point.svg"
+role = "warning"
+
+[icons."action.restart"]
+asset = "actions/rotate-ccw.svg"
+role = "warning"
+
+[icons."action.shutdown"]
+asset = "actions/power.svg"
+role = "error"
+
+[icons."action.suspend"]
+asset = "actions/moon.svg"
+role = "muted"
+
+[icons."action.lock"]
+asset = "actions/lock.svg"
+role = "accent"
+
+[icons."action.logout"]
+asset = "actions/log-out.svg"
+role = "accent"
+
+[icons."action.terminal"]
+asset = "actions/terminal.svg"
+role = "foreground"
+
+[icons."action.keyboard"]
+asset = "actions/keyboard.svg"
+role = "foreground"
+
+[icons."action.config"]
+asset = "actions/file-text.svg"
+role = "muted"
+
+[icons."action.open-external"]
+asset = "actions/external-link.svg"
+role = "muted"
+
+[icons."action.package"]
+asset = "actions/package.svg"
+role = "muted"
+
+[icons."action.package.install"]
+asset = "actions/package-plus.svg"
+role = "success"
+
+[icons."action.night-light"]
+asset = "menus/moon.svg"
+role = "accent"
+
+[icons."action.screenshot"]
+asset = "menus/camera.svg"
+role = "accent"
+
+[icons."action.record"]
+asset = "menus/circle-dot.svg"
+role = "error"
+
+# Generic fallbacks for legacy freedesktop names still present in menus.
+# Context-specific choices are declared in adapters/walker/menu-map.toml.
+[aliases]
+"applications-system" = "menu.system"
+"applications-grid" = "menu.apps"
+"preferences-system" = "menu.setup"
+"applications-graphics" = "menu.style"
+"system-software-install" = "menu.install"
+"system-software-uninstall" = "menu.remove"
+"system-software-update" = "menu.update"
+"help-contents" = "menu.learn"
+"help-about" = "menu.about"
+"system-shutdown" = "action.shutdown"
+"dialog-warning" = "action.warning"
+"go-previous" = "action.cancel"
+"system-reboot" = "action.restart"
+"system-suspend" = "action.suspend"
+"system-lock-screen" = "action.lock"
+"package-x-generic" = "action.package"
+"preferences-desktop-theme" = "menu.theme"
+"preferences-desktop-font" = "menu.font"
+"preferences-desktop-wallpaper" = "menu.wallpaper"
+"weather-clear-night" = "action.night-light"
+"camera-photo" = "action.screenshot"
+"media-record" = "action.record"
+"text-x-readme" = "action.config"
+"web-browser" = "action.open-external"
+"computer" = "menu.system.info"
+"text-editor" = "action.config"
+"input-keyboard" = "action.keyboard"
+"text-x-generic" = "action.config"
+"applications-webbrowsers" = "action.open-external"
+"applications-development" = "action.terminal"
+"edit-delete" = "menu.remove"

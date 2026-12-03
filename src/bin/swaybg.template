@@ -1,0 +1,3 @@
+#!/bin/sh
+# User-local swaybg: upstream 1.2.2, with Debian /usr/bin/swaybg preserved for rollback.
+exec {{HOME}}/.local/share/upstream/swaybg/current/bin/swaybg "$@"

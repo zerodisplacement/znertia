@@ -1,0 +1,303 @@
+# Maps each Elephant custom menu/entry to a stable registry icon ID.
+# Paths are intentionally not stored here; apply-menu-icons resolves them.
+
+[[menus]]
+file = "control-center.toml"
+icon = "menu.system"
+
+[[menus.entries]]
+text = "Apps"
+icon = "menu.apps"
+
+[[menus.entries]]
+text = "Trigger"
+icon = "menu.trigger"
+
+[[menus.entries]]
+text = "Power"
+icon = "menu.power"
+
+[[menus.entries]]
+text = "Style"
+icon = "menu.style"
+
+[[menus.entries]]
+text = "Packages"
+icon = "action.package"
+
+[[menus.entries]]
+text = "Setup"
+icon = "menu.setup"
+
+[[menus.entries]]
+text = "Install"
+icon = "menu.install"
+
+[[menus.entries]]
+text = "Remove"
+icon = "menu.remove"
+
+[[menus.entries]]
+text = "Update"
+icon = "menu.update"
+
+[[menus.entries]]
+text = "Learn"
+icon = "menu.learn"
+
+[[menus.entries]]
+text = "About"
+icon = "menu.about"
+
+[[menus.entries]]
+text = "System"
+icon = "menu.system.power"
+
+[[menus]]
+file = "control-apps.toml"
+icon = "menu.apps"
+
+[[menus.entries]]
+text = "Application launcher"
+icon = "menu.apps"
+
+[[menus]]
+file = "control-trigger.toml"
+icon = "menu.trigger"
+
+[[menus.entries]]
+text = "Night Light"
+icon = "action.night-light"
+
+[[menus.entries]]
+text = "Screenshot (full screen)"
+icon = "action.screenshot"
+
+[[menus.entries]]
+text = "Screenshot (region)"
+icon = "action.screenshot"
+
+[[menus.entries]]
+text = "Screen recording"
+icon = "action.record"
+
+[[menus]]
+file = "control-power-profiles.toml"
+icon = "menu.power"
+
+[[menus.entries]]
+text = "Performance"
+icon = "power.performance"
+
+[[menus.entries]]
+text = "Balanced"
+icon = "power.balanced"
+
+[[menus.entries]]
+text = "Power Saver"
+icon = "power.power-saver"
+
+[[menus]]
+file = "control-style.toml"
+icon = "menu.style"
+
+[[menus.entries]]
+text = "Themes"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "Font"
+icon = "menu.font"
+
+[[menus.entries]]
+text = "Wallpapers"
+icon = "menu.wallpaper"
+
+[[menus]]
+file = "control-setup.toml"
+icon = "menu.setup"
+
+[[menus.entries]]
+text = "System information"
+icon = "menu.system.info"
+
+[[menus.entries]]
+text = "Hyprland configuration"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Input settings"
+icon = "action.keyboard"
+
+[[menus.entries]]
+text = "Theme palette"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "Walker configuration"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Control Center menus"
+icon = "action.config"
+
+[[menus]]
+file = "control-install.toml"
+icon = "menu.install"
+
+[[menus.entries]]
+text = "Packages"
+icon = "action.package.install"
+
+[[menus.entries]]
+text = "Web applications"
+icon = "action.open-external"
+
+[[menus.entries]]
+text = "Development tools"
+icon = "action.terminal"
+
+[[menus]]
+file = "control-remove.toml"
+icon = "menu.remove"
+
+[[menus.entries]]
+text = "Packages"
+icon = "menu.remove"
+
+[[menus.entries]]
+text = "Unused configuration"
+icon = "action.config"
+
+[[menus]]
+file = "control-update.toml"
+icon = "menu.update"
+
+[[menus.entries]]
+text = "System packages"
+icon = "menu.update"
+
+[[menus.entries]]
+text = "Desktop themes"
+icon = "menu.theme"
+
+[[menus]]
+file = "control-learn.toml"
+icon = "menu.learn"
+
+[[menus.entries]]
+text = "Theme system guide"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Walker documentation"
+icon = "action.open-external"
+
+[[menus.entries]]
+text = "Hyprland documentation"
+icon = "action.open-external"
+
+[[menus.entries]]
+text = "Nord palette reference"
+icon = "action.open-external"
+
+[[menus.entries]]
+text = "Migration notes"
+icon = "action.config"
+
+[[menus]]
+file = "control-about.toml"
+icon = "menu.about"
+
+[[menus.entries]]
+text = "About this desktop"
+icon = "menu.about"
+
+[[menus.entries]]
+text = "Theme and wallpaper state"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "System information"
+icon = "menu.system.info"
+
+[[menus]]
+file = "control-system.toml"
+icon = "menu.system.power"
+
+[[menus.entries]]
+text = "Lock"
+icon = "action.lock"
+
+[[menus.entries]]
+text = "Lock screen"
+icon = "action.lock"
+
+[[menus.entries]]
+text = "Sleep"
+icon = "action.suspend"
+
+[[menus.entries]]
+text = "Suspend"
+icon = "action.suspend"
+
+[[menus.entries]]
+text = "Restart"
+icon = "action.restart"
+
+[[menus.entries]]
+text = "Shutdown"
+icon = "action.shutdown"
+
+[[menus]]
+file = "control-confirm-restart.toml"
+icon = "action.warning"
+
+[[menus.entries]]
+text = "Cancel"
+icon = "action.cancel"
+
+[[menus.entries]]
+text = "Confirm restart"
+icon = "action.restart"
+
+[[menus]]
+file = "control-confirm-shutdown.toml"
+icon = "action.warning"
+
+[[menus.entries]]
+text = "Cancel"
+icon = "action.cancel"
+
+[[menus.entries]]
+text = "Confirm shutdown"
+icon = "action.shutdown"
+
+[[menus]]
+file = "control-confirm-suspend.toml"
+icon = "action.warning"
+
+[[menus.entries]]
+text = "Cancel"
+icon = "action.cancel"
+
+[[menus.entries]]
+text = "Confirm suspend"
+icon = "action.suspend"
+
+[[menus]]
+file = "theme-system-wallpapers.toml"
+icon = "menu.wallpaper"
+dynamic_entries = true
+
+[[menus]]
+file = "theme-selector.toml"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "Nord"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "Everforest"
+icon = "menu.theme"

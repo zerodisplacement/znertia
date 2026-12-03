@@ -1,0 +1,3 @@
+#!/bin/sh
+# User-local makoctl: upstream 1.11.0, with Debian /usr/bin/makoctl preserved for rollback.
+exec {{HOME}}/.local/share/upstream/mako/current/bin/makoctl "$@"

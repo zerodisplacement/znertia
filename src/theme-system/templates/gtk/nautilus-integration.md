@@ -1,0 +1,52 @@
+# Nautilus / GTK integration notes
+
+Nautilus 48 is a GTK 4 application linked against `libadwaita-1`. It does not consume a palette TOML file directly, so this project applies colour through three mechanisms:
+
+1. `generated/gtk/gtk-3.css` → `~/.config/gtk-3.0/gtk.css`
+2. `generated/gtk/gtk-4.css` → `~/.config/gtk-4.0/gtk.css`
+3. gsettings:
+   - `org.gnome.desktop.interface gtk-theme` → `Adwaita-dark`
+   - `org.gnome.desktop.interface color-scheme` → `prefer-dark`
+
+`generated/gtk/settings.ini` is also linked to `~/.config/gtk-3.0/settings.ini` for GTK 3 applications that read it at startup.
+
+## Why the GTK4 stylesheet is explicit
+
+Libadwaita renders Nautilus surfaces using CSS custom properties such as `--window-bg-color`, `--headerbar-bg-color`, `--sidebar-bg-color` and `--accent-bg-color`. On this GTK 4.18 / libadwaita 1.7 stack, relying only on `@define-color` aliases was not enough to produce a visible palette change.
+
+`templates/gtk/gtk-4.css.template` therefore does three things:
+
+1. Declares libadwaita colour names with literal palette values.
+2. Redeclares the CSS custom properties on both `:root` and `window`, using literal values and palette-derived `color-mix()` tints.
+3. Adds explicit `window.nautilus-window` rules for the window, header bar, sidebar, file view, rows, selection, buttons, entries, popovers, dialogs and tooltips.
+
+The `color-mix()` tints are derived only from existing semantic palette tokens. No new colour values are invented. They give each theme a distinct surface family:
+
+| Surface | Nord | Everforest |
+|---|---|---|
+| Window | `#3E4A54` slate blue | `#3B4B49` earthy green |
+| Header bar | `#4C5A67` steel blue | `#445954` forest green |
+| Sidebar | `#4A5B6B` deep blue | `#43585A` muted teal |
+| Accent | `#88C0D0` frost blue | `#7FBBB3` Everforest teal |
+
+No palette schema change was needed. Both themes keep the same 19 semantic keys.
+
+## Preserved settings
+
+The following interface values are intentionally left unchanged:
+
+- `icon-theme`
+- `cursor-theme`
+- font antialiasing / hinting / rgba-order
+
+They are recorded in each apply backup for audit and rollback. The `font-name`, `document-font-name` and `monospace-font-name` keys are now managed from the central `fonts/fonts.toml` registry (via `theme-engine.py font-set`), not preserved as-is; their previous values are still captured in every backup. `gtk-theme` and `color-scheme` are intentionally identical for both themes because both palettes are dark; libadwaita ignores `gtk-theme` for palette purposes and `color-scheme` only controls light/dark mode.
+
+## Live vs next-launch behaviour
+
+- gsettings dark-mode and font keys are normally picked up by libadwaita applications without a restart.
+- GTK 4 user CSS is read when a GTK 4 process starts. An already-running Nautilus keeps the stylesheet it loaded at startup.
+- After a theme or font switch, relaunch Nautilus to see the new palette and CSS-level typography details. This system never force-closes Nautilus or Foot.
+
+## libadwaita limitations
+
+GTK 4/libadwaita can ignore experimental or non-standard CSS. This stylesheet uses documented custom properties and ordinary GTK CSS properties only. Icon and cursor appearance come from the selected icon/cursor themes, not from the palette TOML values.

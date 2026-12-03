@@ -1,0 +1,5 @@
+#!/bin/sh
+# User-local footclient: upstream 1.28.0, paired with ~/.local/bin/foot.
+TERMINFO={{HOME}}/.local/share/upstream/foot/current/share/terminfo
+export TERMINFO
+exec {{HOME}}/.local/share/upstream/foot/current/bin/footclient "$@"

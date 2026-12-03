@@ -1,0 +1,3 @@
+#!/bin/sh
+# Rewrite Elephant custom-menu icon fields from the central registry.
+exec "${XDG_CONFIG_HOME:-$HOME/.config}/theme-system/icons/bin/iconctl" apply-menus "$@"

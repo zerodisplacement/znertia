@@ -1,0 +1,48 @@
+name = "control-trigger"
+name_pretty = "Trigger"
+description = "Display and capture shortcuts"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.trigger.png"
+parent = "control-center"
+fixed_order = true
+hide_from_providerlist = true
+action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+
+[[entries]]
+text = "Night Light"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.night-light.png"
+keywords = ["night", "light", "blue", "warm", "toggle", "temperature", "hyprsunset"]
+async = "$HOME/.config/system-control/bin/control-center-status nightlight"
+value = "nightlight-toggle"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action nightlight-toggle"
+
+[[entries]]
+text = "Screenshot (full screen)"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "capture", "grim"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot"
+value = "screenshot-full"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-full"
+
+[[entries]]
+text = "Screenshot (region)"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "selection", "slurp"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot"
+value = "screenshot-region"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-region"
+
+[[entries]]
+text = "Screen recording"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.record.png"
+keywords = ["record", "video", "screen"]
+async = "$HOME/.config/system-control/bin/control-center-status recorder"
+value = "screen-record"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screen-record"

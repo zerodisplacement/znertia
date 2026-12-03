@@ -1,0 +1,9 @@
+#!/bin/sh
+# Super + Alt + Space: System Control Center (Walker native Elephant menu).
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+require_walker
+set_walker_mode control-center
+exec walker --provider menus:control-center --placeholder "System Control" \
+  --width 460 --height 460 --nohints --hideqa

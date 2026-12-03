@@ -1,0 +1,6 @@
+#!/bin/sh
+# Style > Font: desktop typography selector (Walker native Elephant menu).
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+open_walker_provider font-selector menus:font-selector Font

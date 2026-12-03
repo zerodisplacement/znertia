@@ -1,0 +1,124 @@
+# Walker configuration for the Zero Displacement desktop.
+# Walker is the only interactive menu frontend. Elephant supplies providers.
+# Managed theme CSS is linked at ~/.config/walker/themes/theme-system/style.css.
+
+force_keyboard_focus = false
+close_when_open = true
+click_to_close = true
+single_click_activation = true
+selection_wrap = true
+global_argument_delimiter = "#"
+exact_search_prefix = "'"
+theme = "theme-system"
+disable_mouse = false
+debug = false
+page_jump_items = 10
+hide_action_hints = true
+hide_action_hints_dmenu = true
+hide_return_action = true
+hide_quick_activation = true
+keybind_symbols = false
+resume_last_query = false
+actions_as_menu = false
+autoplay_videos = false
+ext_background_effect_blur = false
+
+[shell]
+exclusive_zone = -1
+layer = "overlay"
+anchor_top = true
+anchor_bottom = true
+anchor_left = true
+anchor_right = true
+
+[placeholders]
+"default" = { input = "Search", list = "No results" }
+"desktopapplications" = { input = "Applications", list = "No applications found" }
+"menus:control-center" = { input = "System Control", list = "No actions available" }
+"menus:control-power-profiles" = { input = "Power Profile", list = "No profiles available" }
+"menus:theme-selector" = { input = "Theme", list = "No themes available" }
+"menus:font-selector" = { input = "Font", list = "No fonts available" }
+"menus:control-wallpaper" = { input = "Wallpaper", list = "No wallpapers available" }
+
+# Keep these providers on the normal single-column list. This also makes
+# Walker reset its list columns if a provider is ever switched in place.
+[columns]
+"desktopapplications" = 1
+"menus:control-center" = 1
+"menus:control-power-profiles" = 1
+"menus:theme-selector" = 1
+"menus:font-selector" = 1
+
+[keybinds]
+close = ["Escape"]
+next = ["Down"]
+previous = ["Up"]
+left = ["Left"]
+right = ["Right"]
+down = ["Down"]
+up = ["Up"]
+page_down = ["Page_Down"]
+page_up = ["Page_Up"]
+toggle_exact = ["ctrl e"]
+show_actions = ["alt j"]
+quick_activate = []
+
+[providers]
+default = ["desktopapplications", "menus", "calc"]
+empty = ["desktopapplications"]
+max_results = 50
+
+[providers.max_results_provider]
+desktopapplications = 30
+menus = 30
+
+[[providers.prefixes]]
+prefix = ";"
+provider = "providerlist"
+
+[[providers.prefixes]]
+prefix = ">"
+provider = "runner"
+
+[[providers.prefixes]]
+prefix = "/"
+provider = "files"
+
+[[providers.prefixes]]
+prefix = "="
+provider = "calc"
+
+[[providers.prefixes]]
+prefix = "@"
+provider = "websearch"
+
+[[providers.prefixes]]
+prefix = "?"
+provider = "menus:control-center"
+
+[providers.actions]
+fallback = [
+  { action = "menus:open", label = "open", after = "Nothing" },
+  { action = "menus:default", label = "run", bind = "Return", after = "Close" },
+]
+
+# Escape-to-back is scoped to menus that actually declare a parent. A global
+# fallback binding goes stale after returning to a root menu and can send
+# Escape to "menus:" instead of closing Walker.
+"menus:control-about" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-apps" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-confirm-restart" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-confirm-shutdown" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-confirm-suspend" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-install" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-learn" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-remove" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-setup" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-style" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-system" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-trigger" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-update" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-wallpaper" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:theme-system-wallpapers" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:theme-selector" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:font-selector" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]

@@ -1,0 +1,128 @@
+// Waybar configuration — slim, minimal, theme-system compatible.
+// Interface icons come from the central Lucide registry via image modules.
+// Workspace states are expressed by CSS; no glyph replaces a real icon.
+{
+  "layer": "top",
+  "position": "top",
+  "height": 32,
+  "spacing": 0,
+  "margin-top": 0,
+  "margin-left": 0,
+  "margin-right": 0,
+  "reload_style_on_change": true,
+
+  "modules-left": ["image#launcher", "custom/sep", "hyprland/workspaces"],
+  "modules-center": ["clock"],
+  "modules-right": [
+    "image#network",
+    "custom/sep-right",
+    "image#bluetooth",
+    "custom/sep-right",
+    "image#audio",
+    "custom/sep-right",
+    "image#cpu",
+    "custom/sep-right",
+    "image#battery"
+  ],
+
+  "image#launcher": {
+    "path": "{{HOME}}/.config/theme-system/generated/icons/current/waybar.launcher.png",
+    "size": 16,
+    "tooltip": true,
+    "tooltip-format": "Application launcher (Super + Space)\nRight-click: terminal",
+    "on-click": "{{HOME}}/.config/system-control/bin/open-control-center",
+    "on-click-right": "foot"
+  },
+
+  "custom/sep": {
+    "format": "|",
+    "tooltip": false
+  },
+
+  "custom/sep-right": {
+    "format": "|",
+    "tooltip": false
+  },
+
+  "hyprland/workspaces": {
+    "on-click": "activate",
+    "format": "{icon}",
+    "format-icons": {
+      "1": "01",
+      "2": "02",
+      "3": "03",
+      "4": "04",
+      "5": "05",
+      "6": "06",
+      "7": "07",
+      "8": "08",
+      "9": "09",
+      "10": "10"
+    },
+    "persistent-workspaces": {
+      "1": [],
+      "2": [],
+      "3": [],
+      "4": [],
+      "5": []
+    }
+  },
+
+  "clock": {
+    "format": "{:%H:%M  ·  %a %d %b}",
+    "tooltip-format": "<tt><small>{calendar}</small></tt>",
+    "calendar": {
+      "mode": "month",
+      "mode-mon-col": 3,
+      "weeks-pos": "",
+      "format": {
+        "months": "<b>{}</b>",
+        "days": "{}",
+        "today": "<b><u>{}</u></b>"
+      }
+    }
+  },
+
+  "image#network": {
+    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon network",
+    "interval": 5,
+    "size": 16,
+    "tooltip": true,
+    "on-click": "foot --app-id=nmrs-tui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e {{HOME}}/.cargo/bin/nmrs-tui"
+  },
+
+  "image#bluetooth": {
+    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon bluetooth",
+    "interval": 1,
+    "size": 16,
+    "tooltip": true,
+    "on-click": "foot --app-id=bluetui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e bluetui"
+  },
+
+  "image#audio": {
+    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon audio",
+    "interval": 5,
+    "size": 16,
+    "tooltip": true,
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "on-scroll-up": "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",
+    "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+  },
+
+  "image#cpu": {
+    "path": "{{HOME}}/.config/theme-system/generated/icons/current/waybar.cpu.png",
+    "size": 16,
+    "tooltip": true,
+    "tooltip-format": "System monitor (btop)",
+    "on-click": "env LANG={{LOCALE}} LC_ALL={{LOCALE}} foot --app-id=btop-float --window-size-pixels=960x605 -e btop"
+  },
+
+  "image#battery": {
+    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon battery",
+    "interval": 5,
+    "size": 16,
+    "tooltip": true,
+    "on-click": "{{HOME}}/.config/system-control/bin/open-power-profiles"
+  }
+}

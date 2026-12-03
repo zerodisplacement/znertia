@@ -168,6 +168,14 @@ notes = "Handwritten menus. Render absolute icon/action roots; preserve keywords
 
 [[paths]]
 component = "elephant"
+live = "~/.config/elephant/menus/theme-selector.toml"
+repo = "src/elephant/menus/theme-selector.toml"
+class = "source"
+strategy = "render-copy"
+notes = "Handwritten theme menu; icon paths render from the deploying home."
+
+[[paths]]
+component = "elephant"
 live = "~/.config/elephant/menus/font-selector.toml"
 class = "link"
 strategy = "symlink"
@@ -336,10 +344,11 @@ notes = "Only the ZNERTIA theme integration is owned; the rest of LazyVim is use
 
 [[paths]]
 component = "btop"
-live = "~/.config/btop/themes/"
+live = "~/.config/btop/themes/theme-system.theme"
 class = "link"
 strategy = "symlink"
-target = "~/.config/theme-system/generated/btop/"
+generated_from = "src/theme-system/templates/btop/theme.theme.template"
+target = "~/.config/theme-system/generated/btop/theme.theme"
 
 [[paths]]
 component = "wofi"
@@ -351,27 +360,32 @@ target = "~/.config/theme-system/generated/wofi/style.css"
 notes = "Legacy compatibility only; no separate source ownership."
 
 # --- Installer --------------------------------------------------------------
+#
+# The legacy `~/.config/znertia-installer` package TUI is a separate project
+# and is not part of this repository. The fresh-system installer lives at the
+# repository root (`install.sh`, `installer/`) and is not deployed into the
+# user's configuration tree. Only its state paths are declared here.
 
 [[paths]]
 component = "installer"
 live = "~/.config/znertia-installer/bin/"
-repo = "src/installer/bin/"
-class = "source"
-strategy = "copy-tree"
+class = "ignore"
+strategy = "never-touch"
+notes = "Legacy package TUI source; out of scope for the fresh-system installer."
 
 [[paths]]
 component = "installer"
 live = "~/.config/znertia-installer/lib/"
-repo = "src/installer/lib/"
-class = "source"
-strategy = "copy-tree"
+class = "ignore"
+strategy = "never-touch"
+notes = "Legacy package TUI source; out of scope for the fresh-system installer."
 
 [[paths]]
 component = "installer"
 live = "~/.config/znertia-installer/tests/"
-repo = "src/installer/tests/"
-class = "source"
-strategy = "copy-tree"
+class = "ignore"
+strategy = "never-touch"
+notes = "Legacy package TUI source; out of scope for the fresh-system installer."
 
 [[paths]]
 component = "installer"
@@ -433,8 +447,22 @@ strategy = "render-copy"
 
 [[paths]]
 component = "wrappers"
+live = "~/.local/bin/footclient"
+repo = "src/bin/footclient.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
 live = "~/.local/bin/mako"
 repo = "src/bin/mako.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/makoctl"
+repo = "src/bin/makoctl.template"
 class = "source"
 strategy = "render-copy"
 

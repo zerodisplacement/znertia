@@ -1,0 +1,43 @@
+name = "control-learn"
+name_pretty = "Learn"
+description = "Local documentation and upstream guides"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.learn.png"
+parent = "control-center"
+fixed_order = true
+hide_from_providerlist = true
+action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+
+[[entries]]
+text = "Theme system guide"
+subtext = "Local README"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+keywords = ["theme", "readme", "local", "docs"]
+value = "doc:theme-system"
+
+[[entries]]
+text = "Walker documentation"
+subtext = "walkerlauncher.com"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.open-external.png"
+keywords = ["walker", "docs", "web"]
+value = "url:walker"
+
+[[entries]]
+text = "Hyprland documentation"
+subtext = "wiki.hyprland.org"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.open-external.png"
+keywords = ["hyprland", "docs", "web"]
+value = "url:hyprland"
+
+[[entries]]
+text = "Nord palette reference"
+subtext = "nordtheme.com"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.open-external.png"
+keywords = ["nord", "colors", "docs"]
+value = "url:theme"
+
+[[entries]]
+text = "Migration notes"
+subtext = "Local System Control Center README"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+keywords = ["walker", "migration", "readme"]
+value = "doc:migration"

@@ -1,0 +1,28 @@
+name = "control-update"
+name_pretty = "Update"
+description = "Reserved for approval-gated update actions"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.update.png"
+parent = "control-center"
+fixed_order = true
+hide_from_providerlist = true
+action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+
+[[entries]]
+text = "System packages"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.update.png"
+keywords = ["upgrade", "apt", "update"]
+async = "$HOME/.config/system-control/bin/control-center-status approval"
+value = "approval-notice"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action approval-notice"
+
+[[entries]]
+text = "Desktop themes"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+keywords = ["theme", "update", "palette"]
+async = "$HOME/.config/system-control/bin/control-center-status approval"
+value = "approval-notice"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action approval-notice"

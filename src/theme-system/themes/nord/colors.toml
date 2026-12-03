@@ -1,0 +1,41 @@
+[metadata]
+id = "nord"
+name = "Nord"
+variant = "dark"
+contrast = "default"
+source = "https://www.nordtheme.com/docs/colors-and-palettes"
+wallpaper = "wallpapers/Mountains.jpeg"
+notes = "Uses official Nord polar night, snow storm, frost, and aurora colours."
+
+[palette.background]
+primary = "#2E3440"
+secondary = "#3B4252"
+tertiary = "#434C5E"
+
+[palette.foreground]
+primary = "#D8DEE9"
+secondary = "#E5E9F0"
+muted = "#4C566A"
+
+[palette.accent]
+primary = "#88C0D0"
+secondary = "#8FBCBB"
+
+[palette.status]
+success = "#A3BE8C"
+warning = "#EBCB8B"
+error = "#BF616A"
+info = "#5E81AC"
+
+[palette.border]
+active = "#81A1C1"
+inactive = "#4C566A"
+
+[palette.selection]
+background = "#434C5E"
+foreground = "#ECEFF4"
+
+[palette.surface]
+primary = "#3B4252"
+secondary = "#434C5E"
+elevated = "#4C566A"

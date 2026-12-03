@@ -1,0 +1,19 @@
+# Central font registry for the managed desktop.
+#
+# This is the only place where font families, stacks and sizes are defined.
+# theme-engine.py renders these values into every managed template, so adding
+# a font is a single registry entry; no component config is edited by hand.
+#
+# Stable font ids are the public API used by Walker menu values and state.
+
+[meta]
+schema = 1
+default = "caskaydia-cove"
+
+[fonts.caskaydia-cove]
+label = "CaskaydiaCove Nerd Font"
+family = "CaskaydiaCove Nerd Font"
+mono = "CaskaydiaCove Nerd Font Mono"
+css = '"CaskaydiaCove Nerd Font", "CaskaydiaCove NF", monospace'
+mono_css = '"CaskaydiaCove Nerd Font Mono", "CaskaydiaCove NFM", monospace'
+size = 11

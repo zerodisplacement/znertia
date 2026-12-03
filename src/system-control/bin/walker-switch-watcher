@@ -1,0 +1,26 @@
+#!/bin/sh
+# Complete the launcher -> System Control Center switch after Escape has been
+# delivered to Walker, so the new provider always starts from a clean instance.
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+[ -f "$WALKER_PENDING_FILE" ] || exit 0
+[ "$(walker_mode)" = launcher ] || {
+    rm -f "$WALKER_PENDING_FILE"
+    exit 0
+}
+
+i=0
+while [ "$i" -lt 40 ] && walker_is_visible; do
+    sleep 0.05
+    i=$((i + 1))
+done
+
+if [ ! -f "$WALKER_PENDING_FILE" ] || [ "$(walker_mode)" != launcher ]; then
+    exit 0
+fi
+
+rm -f "$WALKER_PENDING_FILE"
+exec 9>&-
+exec "$SCRIPT_DIR/open-control-center"

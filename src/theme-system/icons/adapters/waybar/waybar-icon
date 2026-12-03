@@ -1,0 +1,3 @@
+#!/bin/sh
+# Waybar image-module adapter. Prints: absolute icon path [newline tooltip].
+exec "${XDG_CONFIG_HOME:-$HOME/.config}/theme-system/icons/bin/iconctl" waybar "$@"

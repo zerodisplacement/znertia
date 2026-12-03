@@ -1,0 +1,66 @@
+#!/bin/sh
+# Make Hyprland's graphical session visible to user services.
+#
+# Elephant launches actions through systemd-run, and a service that starts
+# before Hyprland imports its environment can otherwise miss WAYLAND_DISPLAY.
+# This helper waits for the compositor socket, exports the minimum graphical
+# environment, then execs the requested command without changing its PID.
+
+set -eu
+
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+export XDG_RUNTIME_DIR
+
+find_wayland_socket() {
+    if [ -n "${WAYLAND_DISPLAY:-}" ] &&
+        [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+        printf '%s\n' "$WAYLAND_DISPLAY"
+        return 0
+    fi
+    for candidate in "$XDG_RUNTIME_DIR"/wayland-*; do
+        [ -S "$candidate" ] || continue
+        printf '%s\n' "${candidate##*/}"
+        return 0
+    done
+    return 1
+}
+
+display=
+attempt=0
+while [ -z "$display" ]; do
+    if display=$(find_wayland_socket 2>/dev/null); then
+        break
+    fi
+    attempt=$((attempt + 1))
+    if [ "$attempt" -ge 30 ]; then
+        echo "graphical-env: no Wayland socket in $XDG_RUNTIME_DIR after 30s" >&2
+        exit 1
+    fi
+    sleep 1
+done
+
+export WAYLAND_DISPLAY="$display"
+
+if [ -n "${DISPLAY:-}" ]; then
+    case "$DISPLAY" in
+        :[0-9]*)
+            x_number=${DISPLAY#:}
+            x_number=${x_number%%.*}
+            if [ ! -S "/tmp/.X11-unix/X$x_number" ]; then
+                unset DISPLAY
+            fi
+            ;;
+    esac
+fi
+if [ -z "${DISPLAY:-}" ] && [ -S "/tmp/.X11-unix/X0" ]; then
+    export DISPLAY=:0
+fi
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
+
+if [ "$#" -eq 0 ]; then
+    echo "graphical-env: usage: graphical-env COMMAND [ARGS...]" >&2
+    exit 2
+fi
+
+exec "$@"

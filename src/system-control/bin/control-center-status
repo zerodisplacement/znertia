@@ -1,0 +1,155 @@
+#!/bin/sh
+# Read-only status lines for System Control Center menu entries.
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+theme_label() {
+    case "$1" in
+        nord) printf 'Nord' ;;
+        everforest) printf 'Everforest' ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+current_theme() {
+    "$THEME_ENGINE" current 2>/dev/null || true
+}
+
+wallpaper_for() {
+    sed -n 's/^wallpaper = "\(.*\)"$/\1/p' \
+        "$THEME_SYSTEM_ROOT/themes/$1/colors.toml" 2>/dev/null || true
+}
+
+case "${1:-}" in
+    nightlight)
+        nightlight_status_text
+        ;;
+    screenshot)
+        if command_in_path grim && command_in_path wl-copy; then
+            printf 'Screenshot - available (grim + wl-copy)\n'
+        else
+            printf 'Screenshot - unavailable (grim/wl-copy missing)\n'
+        fi
+        ;;
+    recorder)
+        found=
+        for recorder in wf-recorder gpu-screen-recorder kooha; do
+            if command_in_path "$recorder"; then
+                found=$recorder
+                break
+            fi
+        done
+        if [ -n "$found" ]; then
+            printf 'Screen recording - detected (%s), no menu action wired\n' "$found"
+        else
+            printf 'Screen recording - unavailable (no recorder installed)\n'
+        fi
+        ;;
+    theme)
+        id=${2:-}
+        label=$(theme_label "$id")
+        if [ "$(current_theme)" = "$id" ]; then
+            printf '%s - active\n' "$label"
+        else
+            printf '%s\n' "$label"
+        fi
+        ;;
+    font)
+        id=${2:-}
+        "$THEME_ENGINE" font-status "$id" 2>/dev/null || printf 'Unavailable\n'
+        ;;
+    wallpaper)
+        id=${2:-}
+        path=$(wallpaper_for "$id")
+        label=$(theme_label "$id")
+        if [ -n "$path" ]; then
+            if [ "$(current_theme)" = "$id" ]; then
+                printf '%s / %s - active\n' "$label" "$(basename "$path")"
+            else
+                printf '%s / %s\n' "$label" "$(basename "$path")"
+            fi
+        else
+            printf '%s wallpaper - unavailable\n' "$label"
+        fi
+        ;;
+    wallpaper-entry)
+        id=${2:-}
+        name=${3:-}
+        label=$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).stem.replace("-"," ").replace("_"," ").strip())' "$name" 2>/dev/null || printf '%s' "$name")
+        selected=$(sed -n "s/.*\"$id\"[[:space:]]*:[[:space:]]*\"wallpapers\/\(.*\)\".*/\1/p" \
+            "$THEME_SYSTEM_ROOT/state/wallpapers.json" 2>/dev/null || true)
+        if [ -z "$selected" ]; then
+            selected=$(basename "$(wallpaper_for "$id")" 2>/dev/null || true)
+        fi
+        if [ -n "$name" ] && [ "$selected" = "$name" ]; then
+            printf '%s - active\n' "$label"
+        else
+            printf '%s\n' "$label"
+        fi
+        ;;
+    power-profile)
+        "$SCRIPT_DIR/power-profile" status "${2:-}"
+        ;;
+    power-profile-state)
+        "$SCRIPT_DIR/power-profile" state
+        ;;
+    theme-state)
+        current=$(current_theme)
+        wallpaper=$(python3 -c '
+import json, os, pathlib
+p = pathlib.Path(os.environ.get("HOME", "")) / ".config/theme-system/state/wallpaper.json"
+try:
+    data = json.loads(p.read_text(encoding="utf-8"))
+    image = data.get("image") or data.get("path", "")
+    print(pathlib.Path(str(image)).name or "unknown")
+except Exception:
+    print("unknown")
+' 2>/dev/null || printf 'unknown')
+        printf 'Theme: %s | Wallpaper: %s\n' "${current:-unknown}" "$wallpaper"
+        ;;
+    lock)
+        found=
+        for locker in hyprlock swaylock slock; do
+            if command_in_path "$locker"; then
+                found=$locker
+                break
+            fi
+        done
+        if [ -n "$found" ]; then
+            printf 'Lock screen - available (%s)\n' "$found"
+        else
+            printf 'Lock screen - unavailable (no lock screen configured)\n'
+        fi
+        ;;
+    power)
+        op=${2:-}
+        case "$op" in
+            suspend|restart|shutdown)
+                answer=$(power_can "$op" || true)
+                case "$op" in
+                    suspend) label=Suspend ;;
+                    restart) label=Restart ;;
+                    shutdown) label=Shutdown ;;
+                esac
+                if [ "$answer" = 'yes' ]; then
+                    printf ''
+                else
+                    printf '%s - unavailable (logind: %s)\n' "$label" "${answer:-unknown}"
+                fi
+                ;;
+            *)
+                printf 'Power action - unavailable\n'
+                ;;
+        esac
+        ;;
+    approval)
+        printf 'Unavailable - package changes require explicit approval\n'
+        ;;
+    about)
+        printf 'Zero Displacement - Hyprland + Walker + theme-system\n'
+        ;;
+    *)
+        printf 'Unavailable\n'
+        ;;
+esac

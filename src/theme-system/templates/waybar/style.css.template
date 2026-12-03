@@ -1,0 +1,162 @@
+/* Generated from templates/waybar/style.css.template by theme-engine.py.
+ * Waybar config.jsonc is not templated; modules and actions are preserved. */
+@define-color background {{ palette.background.primary }};
+@define-color surface {{ palette.surface.primary }};
+@define-color foreground {{ palette.foreground.primary }};
+@define-color secondary {{ palette.foreground.secondary }};
+@define-color muted {{ palette.foreground.muted }};
+@define-color accent {{ palette.accent.primary }};
+@define-color success {{ palette.status.success }};
+@define-color warning {{ palette.status.warning }};
+@define-color error {{ palette.status.error }};
+@define-color info {{ palette.status.info }};
+@define-color border-active {{ palette.border.active }};
+@define-color border-inactive {{ palette.border.inactive }};
+@define-color selection {{ palette.selection.background }};
+@define-color selection-foreground {{ palette.selection.foreground }};
+
+* {
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+  text-shadow: none;
+  font-family: {{ font.mono-css }};
+  font-size: 12px;
+}
+
+window#waybar {
+  background-color: alpha(@background, 0.88);
+  color: @foreground;
+  border-bottom: 1px solid alpha(@border-inactive, 0.62);
+}
+
+window#waybar.hidden {
+  opacity: 0.2;
+}
+
+tooltip {
+  background-color: alpha(@background, 0.96);
+  color: @foreground;
+  border: 1px solid alpha(@border-inactive, 0.8);
+  border-radius: 0;
+  padding: 5px 8px;
+}
+
+tooltip label {
+  color: @foreground;
+  font-family: {{ font.mono-css }};
+  font-size: 11px;
+}
+
+.modules-left {
+  margin-left: 16px;
+}
+
+.modules-right {
+  margin-right: 16px;
+}
+
+.modules-center {
+  margin: 0 12px;
+}
+
+/* Launcher and status icons share one grid and one hover language. */
+#image-launcher,
+#image-network,
+#image-bluetooth,
+#image-audio,
+#image-cpu,
+#image-battery {
+  padding: 0 10px;
+  margin: 0;
+  opacity: 0.86;
+  transition: opacity 120ms ease, background-color 120ms ease;
+}
+
+#image-launcher:hover,
+#image-network:hover,
+#image-bluetooth:hover,
+#image-audio:hover,
+#image-cpu:hover,
+#image-battery:hover {
+  opacity: 1;
+  background-color: alpha(@selection, 0.34);
+}
+
+#image-battery.warning,
+#image-battery.critical {
+  opacity: 1;
+}
+
+/* Hairline dividers use a plain ASCII rule, tinted by the palette. */
+#custom-sep,
+#custom-sep-right {
+  color: alpha(@border-inactive, 0.85);
+  font-family: {{ font.mono-css }};
+  font-size: 12px;
+  font-weight: 400;
+  padding: 0 9px;
+}
+
+/* Workspaces: zero-padded numbers, state carried by colour and a 2px rule. */
+#workspaces {
+  padding: 0;
+  margin: 0;
+}
+
+#workspaces button {
+  all: initial;
+  font-family: {{ font.mono-css }};
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: alpha(@secondary, 0.52);
+  padding: 0 8px;
+  margin: 0;
+  min-width: 22px;
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+#workspaces button.empty {
+  color: alpha(@secondary, 0.26);
+}
+
+#workspaces button.visible {
+  color: @foreground;
+  border-bottom-color: alpha(@border-active, 0.45);
+}
+
+#workspaces button.active {
+  color: @accent;
+  background-color: alpha(@accent, 0.1);
+  border-bottom-color: @accent;
+}
+
+#workspaces button:hover {
+  color: @foreground;
+  background-color: alpha(@selection, 0.4);
+}
+
+#workspaces button.urgent {
+  color: @error;
+  border-bottom-color: @error;
+}
+
+/* Clock: tabular numerals keep the centre stable as digits change. */
+#clock {
+  color: alpha(@foreground, 0.94);
+  font-family: {{ font.mono-css }};
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  padding: 0 14px;
+}
+
+.hidden {
+  opacity: 0;
+}

@@ -1,0 +1,81 @@
+# Generated from templates/btop/theme.theme.template by theme-engine.py.
+# Theme: {{ theme_id }} - keep in sync with Nord/Everforest palette.
+
+# Main background, empty for terminal default/transparency
+theme[main_bg]=""
+
+# Main text color
+theme[main_fg]="{{ palette.foreground.primary }}"
+
+# Title color for boxes
+theme[title]="{{ palette.foreground.primary }}"
+
+# Highlight color for keyboard shortcuts
+theme[hi_fg]="{{ palette.accent.primary }}"
+
+# Background color of selected item in processes box
+theme[selected_bg]="{{ palette.selection.background }}"
+
+# Foreground color of selected item in processes box
+theme[selected_fg]="{{ palette.selection.foreground }}"
+
+# Color of inactive/disabled text
+theme[inactive_fg]="{{ palette.foreground.muted }}"
+
+# Color of text appearing on top of graphs
+theme[graph_text]="{{ palette.foreground.secondary }}"
+
+# Misc colors for processes box including mini cpu graphs, details memory graph and details status text
+theme[proc_misc]="{{ palette.accent.secondary }}"
+
+# Box outline colors
+theme[cpu_box]="{{ palette.border.inactive }}"
+theme[mem_box]="{{ palette.border.inactive }}"
+theme[net_box]="{{ palette.border.inactive }}"
+theme[proc_box]="{{ palette.border.inactive }}"
+theme[div_line]="{{ palette.border.inactive }}"
+
+# Temperature graph colors
+theme[temp_start]="{{ palette.status.success }}"
+theme[temp_mid]="{{ palette.status.warning }}"
+theme[temp_end]="{{ palette.status.error }}"
+
+# CPU graph colors
+theme[cpu_start]="{{ palette.accent.secondary }}"
+theme[cpu_mid]="{{ palette.accent.primary }}"
+theme[cpu_end]="{{ palette.status.info }}"
+
+# Mem/Disk free meter
+theme[free_start]="{{ palette.accent.primary }}"
+theme[free_mid]="{{ palette.accent.secondary }}"
+theme[free_end]="{{ palette.status.success }}"
+
+# Mem/Disk cached meter
+theme[cached_start]="{{ palette.status.info }}"
+theme[cached_mid]="{{ palette.accent.primary }}"
+theme[cached_end]="{{ palette.accent.secondary }}"
+
+# Mem/Disk available meter
+theme[available_start]="{{ palette.status.warning }}"
+theme[available_mid]="{{ palette.accent.secondary }}"
+theme[available_end]="{{ palette.status.success }}"
+
+# Mem/Disk used meter
+theme[used_start]="{{ palette.status.success }}"
+theme[used_mid]="{{ palette.status.warning }}"
+theme[used_end]="{{ palette.status.error }}"
+
+# Download graph colors
+theme[download_start]="{{ palette.accent.secondary }}"
+theme[download_mid]="{{ palette.accent.primary }}"
+theme[download_end]="{{ palette.status.info }}"
+
+# Upload graph colors
+theme[upload_start]="{{ palette.status.warning }}"
+theme[upload_mid]="{{ palette.accent.primary }}"
+theme[upload_end]="{{ palette.status.error }}"
+
+# Process box color gradient for threads, mem and cpu usage
+theme[process_start]="{{ palette.accent.secondary }}"
+theme[process_mid]="{{ palette.accent.primary }}"
+theme[process_end]="{{ palette.status.warning }}"

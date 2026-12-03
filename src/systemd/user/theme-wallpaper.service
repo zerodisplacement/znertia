@@ -1,0 +1,15 @@
+[Unit]
+Description=Theme-system wallpaper (swaybg)
+After=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.config/theme-system/bin/theme-wallpaper-service
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target

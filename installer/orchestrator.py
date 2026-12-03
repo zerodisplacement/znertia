@@ -24,7 +24,9 @@ from .lib.errors import (
 from .lib.branding import print_wordmark
 from .lib.hardware import network_probe
 from .lib.log import Logger
+from .lib.graphical_login import apply_graphical_login
 from .lib.plymouth import apply_znertia_plymouth
+from .lib.splash import apply_znertia_splash
 from .lib.privileges import Privileges
 from .lib.runner import Runner
 from .stages import STAGES, StageSpec
@@ -221,6 +223,29 @@ def run_install(
                 ctx.logger.warn(f"plymouth: skipped due to error: {exc}")
                 journal.add_warning(f"plymouth skipped: {exc}")
 
+            # ZNERTIA boot splash kernel parameter (Stage B; safe, never fatal).
+            # Adds `splash` to GRUB_CMDLINE_LINUX_DEFAULT preserving all other
+            # settings; backs up /etc/default/grub; regenerates GRUB safely.
+            # No GRUB visual theme. Separate from Plymouth theme selection.
+            try:
+                splash = apply_znertia_splash(
+                    runner=ctx.runner,
+                    privileges=ctx.privileges,
+                    logger=ctx.logger,
+                    dry_run=dry_run,
+                )
+                for warning in splash.warnings:
+                    journal.add_warning(warning)
+                    report.warnings.append(f"splash: {warning}")
+                journal.stage_finished(
+                    "system-splash",
+                    "applied" if splash.applied else "skipped",
+                    json.dumps(splash.to_dict(), sort_keys=True)[:4000],
+                )
+            except Exception as exc:  # noqa: BLE001 - splash is never fatal
+                ctx.logger.warn(f"splash: skipped due to error: {exc}")
+                journal.add_warning(f"splash skipped: {exc}")
+
             current_stage = "runtime"
             ctx.logger.section(_stage_title("runtime"))
             journal.stage_started("runtime")
@@ -279,6 +304,28 @@ def run_install(
                 "planned" if dry_run else "complete",
                 login,
             )
+
+            # ZNERTIA graphical login (Stage E; safe, never fatal).
+            # Minimal greetd + tuigreet -> Hyprland; graphical.target default;
+            # preserve existing config + backup; no root desktop.
+            try:
+                graphical = apply_graphical_login(
+                    runner=ctx.runner,
+                    privileges=ctx.privileges,
+                    logger=ctx.logger,
+                    dry_run=dry_run,
+                )
+                for warning in graphical.warnings:
+                    journal.add_warning(warning)
+                    report.warnings.append(f"graphical-login: {warning}")
+                journal.stage_finished(
+                    "login-graphical",
+                    "applied" if graphical.applied else "skipped",
+                    json.dumps(graphical.to_dict(), sort_keys=True)[:4000],
+                )
+            except Exception as exc:  # noqa: BLE001 - never break installation
+                ctx.logger.warn(f"graphical-login: skipped due to error: {exc}")
+                journal.add_warning(f"graphical-login skipped: {exc}")
 
             current_stage = "validate"
             ctx.logger.section(_stage_title("validate"))

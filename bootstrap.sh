@@ -106,7 +106,7 @@ Optional environment:
                       (default: $HOME/.local/share/znertia; inside an existing
                       ZNERTIA checkout, that checkout is used).
   ZNERTIA_GIT_REF     Branch for standalone cloning/updating
-                      (default: develop).
+                      (default: main).
   XDG_STATE_HOME      Diagnostic state location (default: $HOME/.local/state).
 
 Reboot is required after successful installation.

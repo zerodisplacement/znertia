@@ -704,6 +704,15 @@ printf '%s' "$missing_packages"
         self.assertIn("be pasted into this script", output)
         self.assertNotIn("Checking your system", output)
 
+    def test_help_reports_main_as_default_branch(self) -> None:
+        result = self.run_bootstrap(args=("--help",))
+
+        output = self.output(result)
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("ZNERTIA_GIT_REF", output)
+        self.assertIn("(default: main).", output)
+        self.assertNotIn("(default: develop).", output)
+
     def test_posix_shell_syntax(self) -> None:
         result = subprocess.run(
             [SH, "-n", str(BOOTSTRAP_SOURCE)],

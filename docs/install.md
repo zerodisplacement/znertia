@@ -44,6 +44,16 @@ The supported target for the first release is:
 Unsupported systems are rejected with an explanation rather than partially
 modified.
 
+## Branch and download model
+
+ZNERTIA's permanent Git branches are **`main`** (official stable product) and
+**`develop`** (all development and integration). There are no permanent
+`public-launch-prep`, `feature/*`, `release/*`, or replacement branches.
+
+The recommended Debian 13 bootstrap uses `main` by default. A development user
+can explicitly choose `develop`. Details:
+[`bootstrap.md`](bootstrap.md#stable-and-development-downloads).
+
 ## Trying the current build from a checkout
 
 Run as your normal user, not as root. Preflight first:

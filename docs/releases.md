@@ -28,16 +28,31 @@ The recommended host is a public GitHub repository such as
 Pages or raw files for the channel pointers. A dedicated HTTPS domain or CDN is
 acceptable if it provides the same integrity properties.
 
-## Channel model
+## Permanent Git branch model
 
-Exactly two channels:
+ZNERTIA has exactly two permanent source branches:
+
+| Branch | Purpose |
+|---|---|
+| `main` | Official stable product; normal downloads and releases |
+| `develop` | All development, fixes, integration, testing, and contributions |
+
+No permanent `public-launch-prep`, `feature/*`, `release/*`, `beta`, `nightly`,
+`edge`, or replacement branches. Source checkouts use `main` by default;
+development users explicitly select `develop`. Nothing is merged or pushed to
+`main` except the separately approved official stable release flow.
+
+## Release channel model
+
+Separately from Git source branches, exactly two release channels are planned:
 
 | Channel | Purpose |
 |---|---|
 | `stable` | Tested releases for normal users |
 | `devs` | Development releases for testing |
 
-No additional aliases are introduced.
+No additional `beta`, `nightly`, or `edge` aliases. Release-channel selection
+(`stable` / `devs`) does not rename or create permanent Git branches.
 
 ## Channel manifest
 

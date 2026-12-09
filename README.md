@@ -25,6 +25,20 @@ manually. Do not present this as a bootable product until the VM acceptance
 test in [`docs/testing.md`](docs/testing.md) passes. See
 [`docs/installer-architecture.md`](docs/installer-architecture.md).
 
+## Branch and download model
+
+ZNERTIA has exactly two permanent Git branches:
+
+- **`main`** — the official stable product. Normal downloads and installations
+  use `main`.
+- **`develop`** — the only development and integration branch. Contributions,
+  fixes, testing, and engineering work happen here.
+
+There are no permanent `public-launch-prep`, `feature/*`, `release/*`, or other
+replacement branches. The bootstrap installer uses `main` by default; a
+development user can explicitly select `develop`. See
+[Bootstrap installation](docs/bootstrap.md#stable-and-development-downloads).
+
 ## Platform baseline
 
 - Debian GNU/Linux 13 (trixie), `amd64`

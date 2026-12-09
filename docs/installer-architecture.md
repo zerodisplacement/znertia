@@ -39,6 +39,16 @@ sh install.sh
 The download-and-inspect form is documented now so the public instructions are
 reviewed before release. No public installer is published yet.
 
+### Source branch model
+
+`main` is the official stable source branch; `develop` is the only development
+and integration branch. `bootstrap.sh` clones/updates `main` by default and
+accepts `ZNERTIA_GIT_REF=develop` for explicit development. `install.sh` runs
+whichever source checkout it is invoked from; it does not silently switch or
+update Git branches. Canonical `--channel stable|devs` selects runtime release
+channel and is independent of Git `main` / `develop`. No permanent
+`public-launch-prep`, `feature/*`, `release/*`, or replacement branch exists.
+
 ## Package layout
 
 ```text

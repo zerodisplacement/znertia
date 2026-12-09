@@ -4,7 +4,7 @@
 name = "control-setup-system-control"
 name_pretty = "System Control"
 description = "Action dispatcher and shared menu helpers"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png"
 parent = "control-setup"
 fixed_order = true
 hide_from_providerlist = true
@@ -12,18 +12,18 @@ action = "${XDG_CONFIG_HOME:-$HOME/.config}/system-control/bin/control-center-ac
 
 [[entries]]
 text = "Action dispatcher"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["system control", "action", "script", "menu"]
 value = "config-file:system-control-action"
 
 [[entries]]
 text = "Shared helpers"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["system control", "library", "shell", "helpers"]
 value = "config-file:system-control-lib"
 
 [[entries]]
 text = "Configuration index tool"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["system control", "index", "setup", "validation"]
 value = "config-file:system-control-config-tool"

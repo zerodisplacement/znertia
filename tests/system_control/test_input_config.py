@@ -122,7 +122,7 @@ class InputConfigurationTests(unittest.TestCase):
     def test_canonical_entrypoint_sources_the_input_module(self) -> None:
         entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
         self.assertIn(
-            "source = {{HOME}}/.config/znertia/config/hyprland/input.conf",
+            "source = {{CONFIG_HOME}}/znertia/config/hyprland/input.conf",
             entrypoint,
         )
         self.assertTrue(INPUT_CONF.is_file())

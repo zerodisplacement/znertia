@@ -12,7 +12,7 @@ definitions without touching the live desktop:
     znertia-config inspect hyprland-input
     znertia-config create hyprland-input  # explicitly create an override
     znertia-config menus --output ~/.config/elephant/menus
-    znertia-config menus --output src/elephant/menus --home-template '{{HOME}}' --check
+    znertia-config menus --output src/elephant/menus --home-template '{{CONFIG_HOME}}' --check
 """
 
 from __future__ import annotations
@@ -44,7 +44,6 @@ from znertia_config_core import (  # noqa: E402
     check_override_tree,
     config_home_dir,
     default_index_path,
-    home_dir,
     load_index,
     override_relative,
     override_relative_path,
@@ -55,7 +54,7 @@ from znertia_config_core import (  # noqa: E402
 )
 
 ACTION_PREFIX = "${XDG_CONFIG_HOME:-$HOME/.config}/system-control/bin/control-center-action"
-ICON_ROOT = ".config/theme-system/generated/icons/current"
+ICON_ROOT = "theme-system/generated/icons/current"
 
 
 def _ensure_within(root: pathlib.Path, candidate: pathlib.Path, where: str) -> None:
@@ -280,7 +279,18 @@ def _toml_keywords(keywords: Iterable[str]) -> str:
 
 
 def _icon_path(icon: str, home_template: str) -> str:
-    return f"{home_template}/{ICON_ROOT}/{icon}.png"
+    """Return an icon path rooted in CONFIG_HOME.
+
+    ``home_template`` is a config-home template, not a home-directory template.
+    ``{{HOME}}`` and its legacy ``{{HOME}}/.config`` form are accepted as
+    inputs but normalized to canonical ``{{CONFIG_HOME}}`` output.
+    """
+
+    if home_template in {"{{HOME}}", "{{HOME}}/.config"}:
+        config_home_template = "{{CONFIG_HOME}}"
+    else:
+        config_home_template = home_template
+    return f"{config_home_template}/{ICON_ROOT}/{icon}.png"
 
 
 def _setup_menu(index: ConfigIndex, home_template: str) -> str:
@@ -486,8 +496,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     menus.add_argument(
         "--home-template",
+        "--config-home-template",
+        dest="home_template",
         default=None,
-        help="icon path prefix; use '{{HOME}}' for source files and omit for live output",
+        help=(
+            "icon config-home prefix; use '{{CONFIG_HOME}}' for generated "
+            "source files and omit for live output. Legacy '{{HOME}}' is "
+            "normalized to '{{CONFIG_HOME}}'."
+        ),
     )
     menus.add_argument(
         "--check",
@@ -545,7 +561,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "menus":
             home_template = args.home_template
             if home_template is None:
-                home_template = str(home_dir())
+                home_template = str(config_home)
             problems = write_menus(
                 index,
                 args.output.expanduser(),

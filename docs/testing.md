@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **353 tests** (verified on 2026-12-09 with
+The current suite contains **363 tests** (verified on 2026-12-09 with
 `python3 -m pytest -q`). It uses only the Python standard library. It does not
 require root, does not install real packages, and does not touch the live
 desktop. Installer tests create temporary homes and fake runners.

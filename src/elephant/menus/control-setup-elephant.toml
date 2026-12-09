@@ -4,7 +4,7 @@
 name = "control-setup-elephant"
 name_pretty = "Elephant"
 description = "Native Walker menu definitions"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.learn.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/menu.learn.png"
 parent = "control-setup"
 fixed_order = true
 hide_from_providerlist = true
@@ -12,12 +12,12 @@ action = "${XDG_CONFIG_HOME:-$HOME/.config}/system-control/bin/control-center-ac
 
 [[entries]]
 text = "System Control menu"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["elephant", "control center", "menu", "toml"]
 value = "config-file:elephant-control-center"
 
 [[entries]]
 text = "Theme selector menu"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["elephant", "theme", "menu", "toml"]
 value = "config-file:elephant-theme-selector"

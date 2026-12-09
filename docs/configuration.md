@@ -152,7 +152,7 @@ To add a file:
 python3 src/system-control/bin/znertia-config \
   --index src/znertia/config/index.json \
   --config-home "$HOME/.config" \
-  menus --output src/elephant/menus --home-template '{{HOME}}'
+  menus --output src/elephant/menus --home-template '{{CONFIG_HOME}}'
 
 python3 -m unittest discover -s tests -t . -v
 ```
@@ -286,23 +286,14 @@ unreadable defaults, and unsafe override paths are logged and launch nothing.
 The older `config:*` actions remain as compatibility aliases for scripts and
 bookmarks, but the Setup menu uses only validated index IDs.
 
-## Known follow-ups for subsequent work
+### XDG rendering verification
 
-This integration preserves currently verified implementation; it does not fix
-the following known issue. With non-default `XDG_CONFIG_HOME`, planner targets
-move to `<config-home>`, but some shipped rendered sources still contain
-`{{HOME}}/.config` or `$HOME/.config` paths. Confirmed areas include:
-
-- `src/hypr/hyprland.conf.template`;
-- `src/znertia/config/hyprland/hyprland.conf`;
-- `src/znertia/config/hyprland/programs.conf`;
-- `src/znertia/config/hyprland/autostart.conf`;
-- `src/znertia/config/hyprland/keybindings.conf`;
-- generated Setup icon-path rendering.
-
-A later task should route those source paths through `{{CONFIG_HOME}}` or the
-appropriate generated config-home token and add a rendered-output regression
-test. No XDG template changes are made in this publication-only mission.
+The shipped Hyprland entrypoint, canonical Hyprland modules, and generated
+Elephant Setup menus use `{{CONFIG_HOME}}`, not `{{HOME}}/.config`, for paths
+beneath the XDG configuration directory. Tests render actual output with both
+unset/default and explicitly configured `XDG_CONFIG_HOME`. Unrelated
+home-relative `~/.local` / `{{HOME}}/.local` paths and runtime shell expansion
+are not rewritten.
 
 ## Failure behaviour
 

@@ -10,8 +10,8 @@
 # The theme-system marker block below is written in the exact form the theme
 # engine expects, so applying a theme does not rewrite this file.
 
-source = {{HOME}}/.config/znertia/config/hyprland/hyprland.conf
+source = {{CONFIG_HOME}}/znertia/config/hyprland/hyprland.conf
 
 # BEGIN theme-system managed colours
-source = {{HOME}}/.config/theme-system/generated/hyprland/colors.conf
+source = {{CONFIG_HOME}}/theme-system/generated/hyprland/colors.conf
 # END theme-system managed colours

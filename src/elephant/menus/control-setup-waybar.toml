@@ -4,7 +4,7 @@
 name = "control-setup-waybar"
 name_pretty = "Waybar"
 description = "Status bar layout and status scripts"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/menu.system.png"
 parent = "control-setup"
 fixed_order = true
 hide_from_providerlist = true
@@ -12,12 +12,12 @@ action = "${XDG_CONFIG_HOME:-$HOME/.config}/system-control/bin/control-center-ac
 
 [[entries]]
 text = "Waybar configuration"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["waybar", "config", "modules", "bar"]
 value = "config-file:waybar-config"
 
 [[entries]]
 text = "Network status script"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.config.png"
+icon = "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["waybar", "network", "script", "status"]
 value = "config-file:waybar-network-script"

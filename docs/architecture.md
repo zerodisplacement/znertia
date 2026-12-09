@@ -84,9 +84,10 @@ system-control
 6. A destination that is not owned by the manifest is a conflict, not a file to
    overwrite.
 
-**Known XDG rendering follow-up:** manifest destination remapping does not yet
-make every rendered source path XDG-aware. See
-[`configuration.md` known issues](configuration.md#known-follow-ups-for-subsequent-work).
+Rendered `{{HOME}}/.config` paths in the canonical Hyprland sources and
+generated Elephant Setup icons are not reintroduced; config-owned paths use
+`{{CONFIG_HOME}}`. See
+[`configuration.md` XDG rendering verification](configuration.md#xdg-rendering-verification).
 
 ## Canonical configuration
 

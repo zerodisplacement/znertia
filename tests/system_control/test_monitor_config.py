@@ -121,7 +121,7 @@ class MonitorConfigurationTests(unittest.TestCase):
     def test_canonical_entrypoint_sources_the_monitor_module(self) -> None:
         entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
         self.assertIn(
-            "source = {{HOME}}/.config/znertia/config/hyprland/monitors.conf",
+            "source = {{CONFIG_HOME}}/znertia/config/hyprland/monitors.conf",
             entrypoint,
         )
         self.assertTrue(MONITORS_CONF.is_file())

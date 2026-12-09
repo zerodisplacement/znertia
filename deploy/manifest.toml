@@ -75,7 +75,7 @@ live = "~/.config/hypr/hyprland.conf"
 repo = "src/hypr/hyprland.conf.template"
 class = "source"
 strategy = "render-copy"
-notes = "Render HOME/CONFIG_HOME and machine-specific values; keep generated colour source directive."
+notes = "Stable Hyprland entrypoint shim; sources the canonical modular tree and keeps the theme-system marker block intact."
 
 [[paths]]
 component = "hypr"
@@ -84,6 +84,22 @@ repo = "src/hypr/brightness-control.sh"
 class = "source"
 strategy = "render-copy"
 notes = "Template the backlight device; do not assume a specific hardware device on every host."
+
+[[paths]]
+component = "znertia"
+live = "~/.config/znertia/config/index.json"
+repo = "src/znertia/config/index.json"
+class = "source"
+strategy = "copy"
+notes = "Validated Setup metadata; menu values carry IDs, never paths."
+
+[[paths]]
+component = "znertia"
+live = "~/.config/znertia/config/hyprland/*.conf"
+repo = "src/znertia/config/hyprland/"
+class = "source"
+strategy = "render-copy"
+notes = "Canonical modular Hyprland configuration. The live ~/.config/hypr/hyprland.conf shim sources hyprland.conf in this tree."
 
 [[paths]]
 component = "hypr"
@@ -164,7 +180,7 @@ live = "~/.config/elephant/menus/control-*.toml"
 repo = "src/elephant/menus/"
 class = "source"
 strategy = "render-copy"
-notes = "Handwritten menus. Render absolute icon/action roots; preserve keywords and submenu wiring."
+notes = "Handwritten menus plus deterministic Setup menus generated from the canonical index. Render absolute icon/action roots; preserve keywords and submenu wiring."
 
 [[paths]]
 component = "elephant"
@@ -485,6 +501,13 @@ live = "~/.config/znertia/local.toml"
 class = "local"
 strategy = "preserve-and-merge"
 notes = "Machine-specific overrides such as backlight device and locale."
+
+[[paths]]
+component = "local"
+live = "~/.config/znertia/overrides/"
+class = "local"
+strategy = "preserve-and-merge"
+notes = "User-owned per-file overrides composed with versioned defaults at plan time; never deployed, deleted, or backed up by the engine."
 
 [[paths]]
 component = "local"

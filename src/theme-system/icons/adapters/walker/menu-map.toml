@@ -118,27 +118,135 @@ file = "control-setup.toml"
 icon = "menu.setup"
 
 [[menus.entries]]
-text = "System information"
-icon = "menu.system.info"
+text = "Hyprland"
+icon = "menu.system"
 
 [[menus.entries]]
-text = "Hyprland configuration"
-icon = "action.config"
+text = "Waybar"
+icon = "menu.system"
 
 [[menus.entries]]
-text = "Input settings"
-icon = "action.keyboard"
+text = "Walker"
+icon = "menu.apps"
 
 [[menus.entries]]
-text = "Theme palette"
+text = "Elephant"
+icon = "menu.learn"
+
+[[menus.entries]]
+text = "Theme"
 icon = "menu.theme"
 
 [[menus.entries]]
-text = "Walker configuration"
+text = "System Control"
+icon = "action.config"
+
+[[menus]]
+file = "control-setup-hyprland.toml"
+icon = "menu.system"
+
+[[menus.entries]]
+text = "Entrypoint"
 icon = "action.config"
 
 [[menus.entries]]
-text = "Control Center menus"
+text = "Monitors"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Programs"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Autostart"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Environment"
+icon = "action.terminal"
+
+[[menus.entries]]
+text = "Appearance"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Animations"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Layouts"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Miscellaneous"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Input"
+icon = "action.keyboard"
+
+[[menus.entries]]
+text = "Window rules"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Keybindings"
+icon = "action.keyboard"
+
+[[menus]]
+file = "control-setup-waybar.toml"
+icon = "menu.system"
+
+[[menus.entries]]
+text = "Waybar configuration"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Network status script"
+icon = "action.config"
+
+[[menus]]
+file = "control-setup-elephant.toml"
+icon = "menu.learn"
+
+[[menus.entries]]
+text = "System Control menu"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Theme selector menu"
+icon = "menu.theme"
+
+[[menus]]
+file = "control-setup-theme.toml"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "Nord palette"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "Everforest palette"
+icon = "menu.theme"
+
+[[menus.entries]]
+text = "Font registry"
+icon = "menu.font"
+
+[[menus]]
+file = "control-setup-system-control.toml"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Action dispatcher"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Shared helpers"
+icon = "action.config"
+
+[[menus.entries]]
+text = "Configuration index tool"
 icon = "action.config"
 
 [[menus]]

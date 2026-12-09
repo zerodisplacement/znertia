@@ -1,29 +1,30 @@
 # Source tree
 
-This directory will contain ZNERTIA-owned source only. No live desktop
-configuration has been copied here yet.
+This directory contains ZNERTIA-owned source assets and configuration templates.
 
-Intended layout:
+## Layout
 
 ```text
 src/
-├── branding/             ZNERTIA wordmark + Plymouth theme source
-├── hypr/                 Hyprland config and custom utilities
-├── waybar/               Waybar config and scripts
+├── branding/             ZNERTIA wordmark and Plymouth theme source
+├── hypr/                 Hyprland config templates and utilities
+├── waybar/               Waybar config templates and scripts
 ├── walker/               Walker configuration
-├── elephant/             provider config and handwritten menus
-├── system-control/       control-center scripts
-├── theme-system/         engine, themes, templates, fonts registry, icons
-├── installer/            ZNERTIA software installer
-├── nvim/                 ZNERTIA Neovim integration only
-├── systemd/user/         user service units
-└── bin/                  launcher wrapper templates
+├── elephant/             Elephant provider config and menus
+├── system-control/       System Control scripts and menu actions
+├── theme-system/         Theme engine, palettes, templates, fonts, icons
+├── nvim/                 ZNERTIA Neovim integration
+├── systemd/user/         User service units
+├── znertia/config/       Canonical editable config + Setup index
+└── bin/                  Launcher wrapper templates
 ```
 
-Rules:
+## Rules
 
-- Portable templates use `{{HOME}}`, `{{CONFIG_HOME}}`, and related tokens.
-- Generated output is never stored here.
+- Portable templates use tokens such as `{{HOME}}` and `{{CONFIG_HOME}}` where needed.
+- Generated theme output is never stored here.
+- Setup menus under `elephant/menus/control-setup*.toml` are generated from
+  `znertia/config/index.json` and committed as deterministic, reviewable source.
 - Third-party binaries and fonts are never stored here.
-- Machine-specific values are supplied by local overrides at deploy time.
-- Each import must preserve ownership boundaries from `../OWNERSHIP.md`.
+- Machine-specific values are supplied at deploy time (local overrides/rendering).
+- Ownership/classification rules are defined in [`../OWNERSHIP.md`](../OWNERSHIP.md).

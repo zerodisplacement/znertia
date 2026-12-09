@@ -9,7 +9,6 @@ action = "$HOME/.config/system-control/bin/control-center-action --confirm %VALU
 
 [[entries]]
 text = "Cancel"
-subtext = "Back to System"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.cancel.png"
 keywords = ["cancel", "back"]
 submenu = "control-system"

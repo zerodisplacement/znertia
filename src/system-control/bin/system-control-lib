@@ -1,8 +1,11 @@
 # Shared helpers for the small System Control Center scripts.
 # Sourced by POSIX sh scripts; not executable on its own.
 
-SYSTEM_CONTROL_ROOT="$HOME/.config/system-control"
-THEME_SYSTEM_ROOT="$HOME/.config/theme-system"
+# Match znertia_config_core.config_home_dir for the valid-XDG case. Invalid
+# values are rejected by ZNERTIA's Python consumers; unset/empty uses ~/.config.
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+SYSTEM_CONTROL_ROOT="$CONFIG_HOME/system-control"
+THEME_SYSTEM_ROOT="$CONFIG_HOME/theme-system"
 THEME_ENGINE="$THEME_SYSTEM_ROOT/bin/theme-engine.py"
 ACTION_LOG="$HOME/.local/state/system-control/actions.log"
 WALKER_STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/system-control-walker"

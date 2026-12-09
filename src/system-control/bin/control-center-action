@@ -163,18 +163,26 @@ case "$action" in
         fi
         log_action 'system information unavailable: fastfetch/foot missing'
         ;;
+    config-file:*)
+        config_id=${action#config-file:}
+        if config_path=$("$SCRIPT_DIR/znertia-config" open-edit "$config_id" 2>/dev/null); then
+            open_text_file "$config_path"
+        else
+            log_action "configuration file unavailable: $config_id"
+        fi
+        ;;
     config:hyprland)
-        open_text_file "$HOME/.config/hypr/hyprland.conf"
+        open_text_file "$CONFIG_HOME/znertia/config/hyprland/hyprland.conf"
         ;;
     config:theme)
         current=$("$THEME_ENGINE" current 2>/dev/null || printf 'nord')
         open_text_file "$THEME_SYSTEM_ROOT/themes/$current/colors.toml"
         ;;
     config:walker)
-        open_text_file "$HOME/.config/walker/config.toml"
+        open_text_file "$CONFIG_HOME/walker/config.toml"
         ;;
     config:elephant)
-        open_text_file "$HOME/.config/elephant/menus/control-center.toml"
+        open_text_file "$CONFIG_HOME/elephant/menus/control-center.toml"
         ;;
     doc:theme-system)
         open_text_file "$THEME_SYSTEM_ROOT/README.md"

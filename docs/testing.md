@@ -8,9 +8,10 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains 186 tests. It uses only the Python standard library.
-It does not require root, does not install real packages, and does not touch the
-live desktop. Installer tests create temporary homes and fake runners.
+The current suite contains **353 tests** (verified on 2026-12-09 with
+`python3 -m pytest -q`). It uses only the Python standard library. It does not
+require root, does not install real packages, and does not touch the live
+desktop. Installer tests create temporary homes and fake runners.
 
 Covered:
 
@@ -28,6 +29,23 @@ Covered:
 - deploy and upstream manifest schema/invariant validation;
 - manifest-driven planning, rendering, links, conflicts, and unknown-file
   preservation;
+- override policy loading, path mapping, Hyprland append composition with
+  marker blocks, JSON structural merge, TOML/text replacement, UTF-8 and NUL
+  validation, empty-override rejection, symlink and traversal rejection,
+  unknown-override preservation, plan-time failure, upgrade survival, and
+  detection of out-of-band edits to managed files;
+- Setup index schema, path containment, duplicate/ordering rules, unsafe and
+  generated-path rejection, merge-strategy validation, menu generation
+  determinism, menu icon coverage, Walker navigation bindings, and exact
+  editor target resolution including explicit no-clobber override creation,
+  inspection without creation, existing-override-only opening, preservation of
+  user edits, repeated/concurrent creation attempts, upgrade survival, and
+  rejection of symlinked override roots and components;
+- one shared XDG configuration-home contract covering unset, empty, explicit,
+  invalid/relative, existing-override, Setup/deployment agreement, and isolated
+  deployment-plan generation; canonical cross-consumer index semantics;
+  traversal, symlink, dangling-symlink, nested dangling-symlink, atomicity, and
+  no-outside-modification checks;
 - deployment apply, backups, ownership state, verification, idempotency, and
   rollback on injected failure;
 - Stage B package simulation, narrow sudo vectors, backports source handling,

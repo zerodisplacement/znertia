@@ -106,6 +106,11 @@ def run_validation(
             "validation found missing or unrenderable source(s): "
             + "; ".join(plan.missing_sources)
         )
+    if plan.override_errors:
+        raise IntegrityError(
+            "validation found invalid override(s): "
+            + "; ".join(plan.override_errors)
+        )
 
     engine = DeployEngine(
         repo_root=repo_root,

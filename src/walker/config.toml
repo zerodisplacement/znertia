@@ -35,6 +35,12 @@ anchor_right = true
 "default" = { input = "Search", list = "No results" }
 "desktopapplications" = { input = "Applications", list = "No applications found" }
 "menus:control-center" = { input = "System Control", list = "No actions available" }
+"menus:control-setup" = { input = "Setup", list = "No configuration categories" }
+"menus:control-setup-hyprland" = { input = "Hyprland", list = "No configuration files" }
+"menus:control-setup-waybar" = { input = "Waybar", list = "No configuration files" }
+"menus:control-setup-elephant" = { input = "Elephant", list = "No configuration files" }
+"menus:control-setup-theme" = { input = "Theme", list = "No configuration files" }
+"menus:control-setup-system-control" = { input = "System Control", list = "No configuration files" }
 "menus:control-power-profiles" = { input = "Power Profile", list = "No profiles available" }
 "menus:theme-selector" = { input = "Theme", list = "No themes available" }
 "menus:font-selector" = { input = "Font", list = "No fonts available" }
@@ -114,6 +120,11 @@ fallback = [
 "menus:control-learn" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-remove" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-setup" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-setup-hyprland" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-setup-waybar" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-setup-elephant" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-setup-theme" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-setup-system-control" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-style" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-system" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-trigger" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]

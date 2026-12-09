@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "description": "ZNERTIA Setup index. Paths are relative to the user's config home (~/.config by default). Only files listed here can be opened from Walker; menu values carry IDs, never paths.",
+  "categories": [
+    {
+      "id": "hyprland",
+      "label": "Hyprland",
+      "description": "Compositor, input, window rules, and keybindings",
+      "icon": "menu.system",
+      "keywords": ["hyprland", "compositor", "keybindings", "monitor", "input"],
+      "files": [
+        {
+          "id": "hyprland-entrypoint",
+          "label": "Entrypoint",
+          "subtext": "Sources every Hyprland module and managed colours",
+          "path": "znertia/config/hyprland/hyprland.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["hyprland", "entrypoint", "source", "modules"]
+        },
+        {
+          "id": "hyprland-monitors",
+          "label": "Monitors",
+          "subtext": "Preferred modes, arrangement, scaling, and rotation",
+          "path": "znertia/config/hyprland/monitors.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["monitor", "display", "screen", "resolution", "refresh rate", "position", "arrangement", "scale", "scaling", "rotation", "transform", "mirror", "external display", "fallback", "dpi"]
+        },
+        {
+          "id": "hyprland-programs",
+          "label": "Programs",
+          "subtext": "Terminal, file manager, and launcher variables",
+          "path": "znertia/config/hyprland/programs.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["programs", "terminal", "file manager", "menu"]
+        },
+        {
+          "id": "hyprland-autostart",
+          "label": "Autostart",
+          "subtext": "Session startup commands",
+          "path": "znertia/config/hyprland/autostart.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["autostart", "startup", "exec-once", "session"]
+        },
+        {
+          "id": "hyprland-environment",
+          "label": "Environment",
+          "subtext": "Session variables and PATH",
+          "path": "znertia/config/hyprland/environment.conf",
+          "merge": "hyprland-append",
+          "icon": "action.terminal",
+          "keywords": ["environment", "env", "path", "editor"]
+        },
+        {
+          "id": "hyprland-appearance",
+          "label": "Appearance",
+          "subtext": "Gaps, borders, shadows, and blur",
+          "path": "znertia/config/hyprland/appearance.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["appearance", "gaps", "borders", "blur", "shadow"]
+        },
+        {
+          "id": "hyprland-animations",
+          "label": "Animations",
+          "subtext": "Window and workspace animation curves",
+          "path": "znertia/config/hyprland/animations.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["animations", "bezier", "motion", "windows"]
+        },
+        {
+          "id": "hyprland-layouts",
+          "label": "Layouts",
+          "subtext": "Dwindle and master layout behaviour",
+          "path": "znertia/config/hyprland/layouts.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["layout", "dwindle", "master", "split"]
+        },
+        {
+          "id": "hyprland-misc",
+          "label": "Miscellaneous",
+          "subtext": "Logo, splash, and wallpaper defaults",
+          "path": "znertia/config/hyprland/misc.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["misc", "logo", "splash", "wallpaper"]
+        },
+        {
+          "id": "hyprland-input",
+          "label": "Input",
+          "subtext": "Keyboard layout, repeat rate, pointer, and touchpad",
+          "path": "znertia/config/hyprland/input.conf",
+          "merge": "hyprland-append",
+          "icon": "action.keyboard",
+          "keywords": ["input", "keyboard", "layout", "repeat rate", "repeat delay", "numlock", "touchpad", "mouse", "pointer", "sensitivity", "acceleration", "natural scroll", "tap to click"]
+        },
+        {
+          "id": "hyprland-windowrules",
+          "label": "Window rules",
+          "subtext": "Floating utility windows",
+          "path": "znertia/config/hyprland/windowrules.conf",
+          "merge": "hyprland-append",
+          "icon": "action.config",
+          "keywords": ["windowrules", "floating", "windows", "installer"]
+        },
+        {
+          "id": "hyprland-keybindings",
+          "label": "Keybindings",
+          "subtext": "Keyboard shortcuts and media keys",
+          "path": "znertia/config/hyprland/keybindings.conf",
+          "merge": "hyprland-append",
+          "icon": "action.keyboard",
+          "keywords": ["keybindings", "bind", "shortcuts", "media keys"]
+        }
+      ]
+    },
+    {
+      "id": "waybar",
+      "label": "Waybar",
+      "description": "Status bar layout and status scripts",
+      "icon": "menu.system",
+      "keywords": ["waybar", "bar", "status", "modules"],
+      "files": [
+        {
+          "id": "waybar-config",
+          "label": "Waybar configuration",
+          "subtext": "Modules, click actions, and layout",
+          "path": "waybar/config.jsonc",
+          "merge": "text-replace",
+          "icon": "action.config",
+          "keywords": ["waybar", "config", "modules", "bar"]
+        },
+        {
+          "id": "waybar-network-script",
+          "label": "Network status script",
+          "subtext": "Waybar network icon and tooltip provider",
+          "path": "waybar/scripts/network-status.sh",
+          "merge": "text-replace",
+          "icon": "action.config",
+          "keywords": ["waybar", "network", "script", "status"]
+        }
+      ]
+    },
+    {
+      "id": "walker",
+      "label": "Walker",
+      "description": "Launcher behaviour, providers, and menu keybinds",
+      "icon": "menu.apps",
+      "keywords": ["walker", "launcher", "menu", "providers"],
+      "files": [
+        {
+          "id": "walker-config",
+          "label": "Walker configuration",
+          "subtext": "Providers, keybinds, placeholders, and layout",
+          "path": "walker/config.toml",
+          "merge": "toml-replace",
+          "icon": "action.config",
+          "keywords": ["walker", "config", "provider", "keybinds"]
+        }
+      ]
+    },
+    {
+      "id": "elephant",
+      "label": "Elephant",
+      "description": "Native Walker menu definitions",
+      "icon": "menu.learn",
+      "keywords": ["elephant", "menus", "walker", "toml"],
+      "files": [
+        {
+          "id": "elephant-control-center",
+          "label": "System Control menu",
+          "subtext": "Main Walker menu and category wiring",
+          "path": "elephant/menus/control-center.toml",
+          "merge": "toml-replace",
+          "icon": "action.config",
+          "keywords": ["elephant", "control center", "menu", "toml"]
+        },
+        {
+          "id": "elephant-theme-selector",
+          "label": "Theme selector menu",
+          "subtext": "Theme choices shown in Style",
+          "path": "elephant/menus/theme-selector.toml",
+          "merge": "toml-replace",
+          "icon": "menu.theme",
+          "keywords": ["elephant", "theme", "menu", "toml"]
+        }
+      ]
+    },
+    {
+      "id": "theme",
+      "label": "Theme",
+      "description": "Palettes and central font registry",
+      "icon": "menu.theme",
+      "keywords": ["theme", "palette", "font", "colors"],
+      "files": [
+        {
+          "id": "theme-nord",
+          "label": "Nord palette",
+          "subtext": "Palette tokens for the Nord theme",
+          "path": "theme-system/themes/nord/colors.toml",
+          "merge": "toml-replace",
+          "icon": "menu.theme",
+          "keywords": ["nord", "palette", "colors", "theme"]
+        },
+        {
+          "id": "theme-everforest",
+          "label": "Everforest palette",
+          "subtext": "Palette tokens for the Everforest theme",
+          "path": "theme-system/themes/everforest/colors.toml",
+          "merge": "toml-replace",
+          "icon": "menu.theme",
+          "keywords": ["everforest", "palette", "colors", "theme"]
+        },
+        {
+          "id": "theme-fonts",
+          "label": "Font registry",
+          "subtext": "Central font families and sizes",
+          "path": "theme-system/fonts/fonts.toml",
+          "merge": "toml-replace",
+          "icon": "menu.font",
+          "keywords": ["fonts", "typography", "registry", "toml"]
+        }
+      ]
+    },
+    {
+      "id": "system-control",
+      "label": "System Control",
+      "description": "Action dispatcher and shared menu helpers",
+      "icon": "action.config",
+      "keywords": ["system control", "actions", "scripts", "walker"],
+      "files": [
+        {
+          "id": "system-control-action",
+          "label": "Action dispatcher",
+          "subtext": "Menu actions and safe command routing",
+          "path": "system-control/bin/control-center-action",
+          "merge": "none",
+          "icon": "action.config",
+          "keywords": ["system control", "action", "script", "menu"]
+        },
+        {
+          "id": "system-control-lib",
+          "label": "Shared helpers",
+          "subtext": "Walker, theme, power, and editor helpers",
+          "path": "system-control/bin/system-control-lib",
+          "merge": "none",
+          "icon": "action.config",
+          "keywords": ["system control", "library", "shell", "helpers"]
+        },
+        {
+          "id": "system-control-config-tool",
+          "label": "Configuration index tool",
+          "subtext": "Validates IDs and opens indexed files",
+          "path": "system-control/bin/znertia-config",
+          "merge": "none",
+          "icon": "action.config",
+          "keywords": ["system control", "index", "setup", "validation"]
+        }
+      ]
+    }
+  ]
+}

@@ -16,7 +16,6 @@ actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-a
 
 [[entries]]
 text = "Trigger"
-subtext = "Night light, screenshots, recording"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.trigger.png"
 keywords = ["night", "light", "screenshot", "record", "capture"]
 submenu = "control-trigger"
@@ -31,7 +30,6 @@ value = "control-style"
 
 [[entries]]
 text = "Packages"
-subtext = "Open the Znertia software installer"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.package.png"
 keywords = ["packages", "apt", "flatpak", "install", "remove", "uninstall", "software", "znertia"]
 actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-action install-packages" }
@@ -39,15 +37,20 @@ value = "install-packages"
 
 [[entries]]
 text = "Update"
-subtext = "Approval-gated update actions"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.update.png"
 keywords = ["upgrade", "update", "packages"]
 submenu = "control-update"
 value = "control-update"
 
 [[entries]]
+text = "Setup"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.setup.png"
+keywords = ["setup", "config", "configuration", "edit", "files"]
+submenu = "control-setup"
+value = "control-setup"
+
+[[entries]]
 text = "About"
-subtext = "Debian system information (fastfetch)"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.about.png"
 keywords = ["version", "info", "system", "debian", "fastfetch"]
 actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-action system-info" }
@@ -55,7 +58,6 @@ value = "system-info"
 
 [[entries]]
 text = "System"
-subtext = "Lock, suspend, restart, shutdown"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.power.png"
 keywords = ["power", "lock", "session", "reboot"]
 submenu = "control-system"

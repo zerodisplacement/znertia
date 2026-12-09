@@ -201,6 +201,10 @@ class DeployEngine:
             raise DeployError(
                 "cannot deploy; missing source(s): " + "; ".join(plan.missing_sources)
             )
+        if plan.override_errors:
+            raise DeployError(
+                "cannot deploy; invalid override(s): " + "; ".join(plan.override_errors)
+            )
 
         lock_cm = _FileLock(self.lock_path) if self.lock_path else _NullLock()
         with lock_cm:

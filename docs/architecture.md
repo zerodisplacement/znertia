@@ -2,30 +2,41 @@
 
 ## Purpose
 
-ZNERTIA is a Debian 13 + Hyprland desktop implementation. This repository owns
-the portable source for the desktop, the deployment contract, and the upstream
-inventory. The live desktop remains the runtime instance.
+ZNERTIA is a Debian 13 + Hyprland desktop project by ZERO DISPLACEMENT. This
+repository contains the portable desktop source, installer, deployment contract,
+and upstream/runtime inventory. The live system remains the runtime instance.
 
 The initial repository does not contain live configuration. Source imports are
-separate, reviewable steps so the working desktop on Dexter is never placed at
-risk by an unreviewed mass copy.
+separate, reviewable steps so a working desktop is never placed at risk by an
+unreviewed mass copy.
 
 ## Source-of-truth layers
 
+Let `<config-home>` be the single directory returned by
+`znertia_config_core.config_home_dir`: `$XDG_CONFIG_HOME` when it is non-empty
+and valid, otherwise `~/.config`. A non-empty XDG value must be absolute;
+invalid values are rejected rather than silently relocated. No legacy tree is
+migrated. See [`configuration.md`](configuration.md#authoritative-configuration-home-resolution).
+
 ```text
-Git source
+Git source (defaults)
   └── render / copy / fetch
-        ├── live user configuration   (~/.config, ~/.local/bin)
-        ├── generated theme output    (~/.config/theme-system/generated)
+        ├── live user configuration   (<config-home>, ~/.local/bin)
+        ├── generated theme output    (<config-home>/theme-system/generated)
         ├── runtime artifacts         (~/.local/share)
         └── user/system state         (~/.local/state, ~/.cache)
+
+User override tree (<config-home>/znertia/overrides)
+  └── compose with rendered defaults
+        └── effective live configuration
 ```
 
 - **Git owns** portable source, documentation, templates, manifests, and tests.
 - **The theme engine owns** generated output and the live symlinks into it.
-- **The deploy tool owns** conflict detection, backups, atomic writes, and
-  service reload ordering.
-- **The user owns** local overrides, added themes/wallpapers, and state.
+- **The deploy tool owns** conflict detection, override composition, backups,
+  atomic writes, and service reload ordering.
+- **The user owns** the override tree, render-token profile, added
+  themes/wallpapers, and state.
 
 ## Components
 
@@ -61,7 +72,8 @@ system-control
 
 ## Path policy
 
-1. Live paths stay unchanged.
+1. Live paths stay unchanged apart from remapping `~/.config` destinations in
+   the versioned manifest to `<config-home>`; no second config root is used.
 2. Portable source uses tokens such as `{{HOME}}`, `{{CONFIG_HOME}}`,
    `{{BACKLIGHT_DEVICE}}`, and `{{LOCALE}}`.
 3. Shell actions may use `$HOME`.
@@ -71,6 +83,39 @@ system-control
    repaired.
 6. A destination that is not owned by the manifest is a conflict, not a file to
    overwrite.
+
+**Known XDG rendering follow-up:** manifest destination remapping does not yet
+make every rendered source path XDG-aware. See
+[`configuration.md` known issues](configuration.md#known-follow-ups-for-subsequent-work).
+
+## Canonical configuration
+
+Editable user configuration lives under the canonical tree
+`<config-home>/znertia/config`, deployed from `src/znertia/config`. Hyprland
+keeps its required entrypoint at `<config-home>/hypr/hyprland.conf`, but that
+file is a rendered shim: it sources the canonical modular entrypoint and
+retains the theme-system managed colour block. Settings are split by concern
+(monitors, input, keybindings, appearance, and so on) instead of one monolithic
+file.
+
+`<config-home>/znertia/config/index.json` is the validated allowlist for the
+single Walker `Setup` menu. Menu values carry stable file IDs only; System
+Control resolves an ID through the canonical validated index. Separate `inspect`
+(no creation), `open` (existing override only), and `create` (explicit safe
+seed) operations share the user-owned override root at
+`<config-home>/znertia/overrides`. The backwards-compatible Setup editing route
+(`open-edit`) explicitly dispatches managed files in place and creates an
+override only for an overridable editing request; it never replaces an existing
+override. The editor opens the returned path. Deployment composes any existing
+override with the rendered default using the strategy declared in the index, so
+upgrades change defaults without discarding user customisation; already-created
+replacement overrides retain the documented user-ownership trade-off.
+Single-file categories open directly; multi-file categories use submenus.
+Generated output, state, and backups are rejected by validation and are never
+exposed through Setup.
+
+See [`configuration.md`](configuration.md) for the layout, index schema,
+extension steps, and generated-file rules.
 
 ## Runtime boundaries
 

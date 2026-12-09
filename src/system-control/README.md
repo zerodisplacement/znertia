@@ -43,7 +43,7 @@ Escape closes the top-level menu without activating anything. Inside a submenu, 
 - **Trigger** — Night Light ON/OFF toggle backed by a user-session `hyprsunset` at 4500 K; full/region screenshots via grim/slurp/wl-copy; recorder availability status.
 - **Power profiles** — Performance / Balanced / Power Saver, backed by `power-profiles-daemon`; reachable only from the Waybar battery icon.
 - **Style** — theme selector; Font selector (generated from the central font registry); active-theme wallpaper selector using theme-owned images.
-- **Setup** — system information and safe opening of existing config files in the terminal editor.
+- **Setup** — configuration categories generated from the validated index at `~/.config/znertia/config/index.json`; selecting a file opens its editable path in the terminal editor. Overridable files open a user-owned override under `~/.config/znertia/overrides/` (seeded once when missing); managed files open their live path. System information remains under **About**.
 - **Install / Remove / Update** — structured placeholders; no package mutation.
 - **Learn** — local guides and upstream documentation.
 - **About** — desktop identity, theme/wallpaper state, fastfetch.

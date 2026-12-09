@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 from typing import Mapping
 
+from ._system_control_core import config_home_dir
+
 TOKEN_RE = re.compile(r"\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}")
 
 KNOWN_TOKENS = (
@@ -102,7 +104,7 @@ def build_tokens(
     active = dict(env if env is not None else os.environ)
     overrides = {str(key): str(value) for key, value in (local or {}).items()}
 
-    config_home = _xdg(active, "XDG_CONFIG_HOME", home / ".config")
+    config_home = config_home_dir(active, home=home)
     data_home = _xdg(active, "XDG_DATA_HOME", home / ".local" / "share")
     state_home = _xdg(active, "XDG_STATE_HOME", home / ".local" / "state")
     cache_home = _xdg(active, "XDG_CACHE_HOME", home / ".cache")

@@ -83,9 +83,30 @@ class Manifest:
     invariants: dict[str, bool] = field(default_factory=dict)
 
 
-def expand_path(value: str, home: Path) -> Path:
-    """Expand ``~`` without touching any other shell syntax."""
+def expand_path(value: str, home: Path, config_home: Path | None = None) -> Path:
+    """Expand home/config-home prefixes without touching any other shell syntax.
 
+    ``~/.config`` refers to the shared resolved XDG configuration home, not an
+    independently hardcoded ``$HOME/.config``.  Other ``~/`` paths remain
+    relative to the user's home.  No symlink resolution is performed here.
+    """
+
+    base_config = home / ".config" if config_home is None else config_home
+    if value == "~/.config":
+        return base_config
+    if value.startswith("~/.config/"):
+        suffix = value[len("~/.config/") :]
+        # Copy-tree manifest entries traditionally end in ``/``.  Strip one
+        # trailing separator; reject actual traversal before joining a trusted
+        # base.  Manifest entries are versioned but expansion stays fail-closed.
+        if suffix.endswith("/") and suffix != "/":
+            suffix = suffix[:-1]
+        if suffix == "":
+            return base_config
+        suffix_parts = suffix.split("/")
+        if any(part in ("", ".", "..") for part in suffix_parts):
+            raise ManifestError(f"unsafe config-home path: {value!r}")
+        return base_config.joinpath(*suffix_parts)
     if value == "~":
         return home
     if value.startswith("~/"):

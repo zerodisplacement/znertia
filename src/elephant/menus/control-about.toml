@@ -29,7 +29,6 @@ value = "noop"
 
 [[entries]]
 text = "System information"
-subtext = "fastfetch in a terminal"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.info.png"
 keywords = ["system", "info", "hardware"]
 value = "system-info"

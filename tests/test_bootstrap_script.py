@@ -185,7 +185,7 @@ EOF
         fi
         ;;
     symbolic-ref)
-        printf '%s\\n' "${MOCK_GIT_BRANCH:-develop}"
+        printf '%s\\n' "${MOCK_GIT_BRANCH:-main}"
         ;;
     rev-parse)
         printf '%s\\n' true
@@ -459,10 +459,48 @@ printf '%s' "$missing_packages"
         for forbidden in ("reset", "clean", "checkout", "stash"):
             self.assertNotIn(f"git {forbidden}", log)
 
+    def test_default_download_channel_resolves_to_main(self) -> None:
+        result = self.run_bootstrap()
+
+        self.assertEqual(result.returncode, 0, self.output(result))
+        clone_calls = [
+            line for line in self.log_text().splitlines() if " clone " in f" {line} "
+        ]
+        self.assertEqual(len(clone_calls), 1)
+        tokens = clone_calls[0].split()
+        clone_index = tokens.index("clone")
+        branch_index = tokens.index("--branch", clone_index)
+        self.assertEqual(tokens[branch_index + 1], "main")
+
+    def test_explicit_development_channel_is_used_for_clone_and_update(self) -> None:
+        development = {"ZNERTIA_GIT_REF": "develop", "MOCK_GIT_BRANCH": "develop"}
+        first = self.run_bootstrap(extra_env=development)
+        self.assertEqual(first.returncode, 0, self.output(first))
+
+        clone_calls = [
+            line for line in self.log_text().splitlines() if " clone " in f" {line} "
+        ]
+        clone_tokens = clone_calls[0].split()
+        clone_index = clone_tokens.index("clone")
+        branch_index = clone_tokens.index("--branch", clone_index)
+        self.assertEqual(clone_tokens[branch_index + 1], "develop")
+
+        self.mock_log.unlink()
+        second = self.run_bootstrap(extra_env=development)
+        self.assertEqual(second.returncode, 0, self.output(second))
+        update_log = self.log_text()
+        self.assertIn("pull --ff-only", update_log)
+        self.assertNotIn(" clone ", f" {update_log} ")
+
     def test_existing_checkout_update_uses_fast_forward_only(self) -> None:
         self.create_existing_checkout()
 
-        result = self.run_bootstrap(extra_env={"MOCK_GIT_BRANCH": "develop"})
+        result = self.run_bootstrap(
+            extra_env={
+                "MOCK_GIT_BRANCH": "develop",
+                "ZNERTIA_GIT_REF": "develop",
+            }
+        )
 
         self.assertEqual(result.returncode, 0, self.output(result))
         log = self.log_text()
@@ -566,7 +604,12 @@ printf '%s' "$missing_packages"
             "#!/bin/sh\nexit 0\n",
         )
 
-        result = self.run_bootstrap(extra_env={"MOCK_GIT_BRANCH": "develop"})
+        result = self.run_bootstrap(
+            extra_env={
+                "MOCK_GIT_BRANCH": "develop",
+                "ZNERTIA_GIT_REF": "develop",
+            }
+        )
 
         output = self.output(result)
         self.assertNotEqual(result.returncode, 0)

@@ -20,7 +20,10 @@ PROGRAM=znertia-bootstrap
 REPO_NAME=zerodisplacement/znertia
 REPO_URL=https://github.com/zerodisplacement/znertia.git
 SUPPORTED_DEBIAN_VERSION=13
-DEFAULT_REPO_REF=develop
+
+# Normal downloads use official stable. Development users can explicitly choose
+# `develop` with ZNERTIA_GIT_REF when cloning/updating a standalone checkout.
+DEFAULT_REPO_REF=main
 
 current_step="starting"
 home_dir=${HOME:-}

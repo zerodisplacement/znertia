@@ -133,14 +133,34 @@ sh bootstrap.sh
 ```
 
 The destination is `~/.local/share/znertia`, or `ZNERTIA_SOURCE_DIR` if you set
-it to another path. The cloned branch defaults to `develop`; an advanced user
-can set `ZNERTIA_GIT_REF` to a different branch name. Bootstrap checks that
-`origin` is `zerodisplacement/znertia`, that no local or untracked changes are
-present, that `HEAD` is on that branch, and that updating can be done safely.
-It updates only with `git pull --ff-only`; it never resets, rebases, force
-updates, cleans, stashes, checks out another branch, replaces unrelated files,
-or discards your work. If any check fails, it stops without changing that
-checkout.
+it to another path. The cloned branch defaults to **`main`, the official stable
+product**. Bootstrap checks that `origin` is `zerodisplacement/znertia`, that no
+local or untracked changes are present, that `HEAD` is on that branch, and that
+updating can be done safely. It updates only with `git pull --ff-only`; it
+never resets, rebases, force updates, cleans, stashes, checks out another
+branch, replaces unrelated files, or discards your work. If any check fails, it
+stops without changing that checkout.
+
+#### Stable and development downloads
+
+ZNERTIA has two permanent branches:
+
+- **`main`** — official stable product; normal downloads use this by default.
+- **`develop`** — development and integration; contributors can explicitly
+  select it.
+
+For a standalone development checkout, run:
+
+```sh
+ZNERTIA_GIT_REF=develop sh bootstrap.sh
+```
+
+On reruns, `ZNERTIA_GIT_REF=develop` selects `develop` for cloning/updating and
+checks that `develop` is already checked out; bootstrap does not switch branches.
+If you run from inside a checkout, `ZNERTIA_GIT_REF` does not change or switch
+that checkout. Choose the checkout's `main` or `develop` branch yourself, leave
+it clean, then run `./bootstrap.sh`. There are no permanent `public-launch-prep`,
+`feature/*`, `release/*`, or replacement branches.
 
 ### Exact command
 

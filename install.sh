@@ -27,7 +27,8 @@ Usage: install.sh [options]
 Bootstrap the ZNERTIA installer (fresh Debian 13 TTY: `sh install.sh --install`).
 
 Options:
-  --channel stable|devs   Release channel to use (default: stable).
+  --channel stable|devs   Runtime release channel (default: stable); Git source
+                          branch selection is separate (`main` / `develop`).
   --install               Run the complete installer (Stages A-F) + graphical login.
   --preflight-only        Run read-only checks and exit without changes.
   --dry-run               Simulate installation (or preflight when --install is absent).
@@ -43,8 +44,11 @@ Private repository:
   downloads a verified private GitHub release source asset. Requires one-time
   private GitHub authentication (see `bootstrap.sh`): `gh auth login`, or
   `GH_TOKEN`/`GITHUB_TOKEN` with `repo` scope. Integrity is verified with
-  SHA-256 before anything is executed. `main` is never used; `develop`/release
-  refs only. Public unsigned download is not enabled.
+  SHA-256 before anything is executed. Source checkouts use `main` for official
+  stable code or `develop` for development; `bootstrap.sh` selects `main` by
+  default and `ZNERTIA_GIT_REF=develop` explicitly. `ZNERTIA_REF`, when used in
+  private-release mode, names a release artifact, not a Git source branch.
+  Public unsigned download is not enabled.
 EOF
 }
 

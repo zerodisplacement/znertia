@@ -124,6 +124,21 @@ class DeployManifestTests(unittest.TestCase):
             self.assertTrue(invariants[key], key)
 
 
+class UserSessionUnitTests(unittest.TestCase):
+    def test_elephant_starts_in_sessions_without_graphical_session_target(self) -> None:
+        text = (
+            REPO_ROOT / "src" / "systemd" / "user" / "elephant.service"
+        ).read_text(encoding="utf-8")
+        self.assertIn("WantedBy=default.target", text)
+        self.assertNotIn("WantedBy=graphical-session.target", text)
+
+    def test_desktop_runtime_ships_the_qt_wayland_platform_plugin(self) -> None:
+        data = load(UPSTREAM_MANIFEST)
+        runtime = data["apt"]["runtime"]
+        self.assertIn("hyprpolkitagent", runtime)
+        self.assertIn("qt6-wayland", runtime)
+
+
 class UpstreamManifestTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

@@ -28,7 +28,8 @@ session = "wayland"
 compositor = "hyprland"
 
 # Runtime packages expected from the Debian archive. Build/test-only packages
-# are intentionally excluded from this first manifest.
+# are intentionally excluded from this first manifest. qt6-wayland supplies the
+# Qt Wayland platform plugin that hyprpolkitagent needs but does not depend on.
 [apt]
 runtime = [
     "bluez",
@@ -57,6 +58,7 @@ runtime = [
     "polkitd",
     "power-profiles-daemon",
     "python3",
+    "qt6-wayland",
     "slurp",
     "swaybg",
     "waybar",

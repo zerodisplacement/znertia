@@ -6,21 +6,35 @@
 set -eu
 
 STATE="$HOME/.config/theme-system/state/wallpaper.json"
+STABLE_LINK="$HOME/.config/theme-system/generated/wallpaper/current"
 GRAPHICAL_ENV="$HOME/.config/system-control/bin/graphical-env"
 
-path=$(python3 - "$STATE" <<'PY'
+path=$(python3 - "$STATE" "$STABLE_LINK" <<'PY'
 import json
 import pathlib
 import sys
 
 state = pathlib.Path(sys.argv[1])
+fallback = pathlib.Path(sys.argv[2])
+path = ""
 try:
     data = json.loads(state.read_text(encoding="utf-8"))
+except FileNotFoundError:
+    data = {}
 except Exception as exc:
     raise SystemExit(f"theme-wallpaper: cannot read {state}: {exc}")
-path = str(data.get("path", ""))
+if isinstance(data, dict):
+    stored = data.get("path")
+    if isinstance(stored, str):
+        path = stored
 if not path:
-    raise SystemExit(f"theme-wallpaper: no wallpaper path in {state}")
+    # `theme-engine.py prepare` renders the stable link without writing state;
+    # first login therefore has a valid wallpaper but no state file yet.
+    if not fallback.is_file():
+        raise SystemExit(
+            f"theme-wallpaper: no wallpaper path in {state} and no stable link at {fallback}"
+        )
+    path = str(fallback)
 print(path)
 PY
 )
@@ -31,7 +45,8 @@ if [ ! -f "$path" ]; then
 fi
 
 # exec keeps this PID, so record it for theme-engine's managed-process check.
-python3 - "$STATE" "$$" <<'PY'
+mkdir -p "$(dirname "$STATE")"
+python3 - "$STATE" "$$" "$path" <<'PY'
 import json
 import os
 import pathlib
@@ -40,11 +55,20 @@ import tempfile
 
 state = pathlib.Path(sys.argv[1])
 pid = int(sys.argv[2])
+path = sys.argv[3]
 try:
     data = json.loads(state.read_text(encoding="utf-8"))
+except FileNotFoundError:
+    data = {}
 except Exception as exc:
     raise SystemExit(f"theme-wallpaper: cannot read {state}: {exc}")
+if not isinstance(data, dict):
+    raise SystemExit(f"theme-wallpaper: {state} must contain a JSON object")
+data["path"] = path
 data["pid"] = pid
+if not data.get("image"):
+    # Keep status output descriptive before the first theme apply writes state.
+    data["image"] = f"wallpapers/{pathlib.Path(path).resolve().name}"
 fd, tmp_name = tempfile.mkstemp(prefix=f".{state.name}.", suffix=".tmp", dir=state.parent)
 tmp = pathlib.Path(tmp_name)
 try:

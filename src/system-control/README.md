@@ -72,7 +72,7 @@ User services:
 ~/.config/systemd/user/walker.service     `walker --gapplication-service`
 ```
 
-Both are active and enabled from `default.target.wants` because this Hyprland session does not activate `graphical-session.target`. The official `graphical-session.target.wants` symlink for Elephant is retained. Walker's service wrapper supplies the private `libgtk4-layer-shell` path and both services use absolute binary paths.
+Both are enabled from `default.target.wants` because this Hyprland session does not activate `graphical-session.target`; their `After=graphical-session.target` ordering still applies to compositor-managed sessions. Walker's service wrapper supplies the private `libgtk4-layer-shell` path and both services use absolute binary paths.
 
 Hyprland's `PATH` was extended in `hyprland.conf` with `~/.local/bin` and the existing Neovim user-local bin so `exec` bindings can find Walker and Elephant. Wofi remains installed for rollback.
 

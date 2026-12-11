@@ -11,4 +11,4 @@ Restart=on-failure
 RestartSec=2s
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target

@@ -33,7 +33,9 @@ def executable(path: Path, content: str) -> Path:
 
 class BootstrapScriptTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temporary_directory = tempfile.TemporaryDirectory(dir="/tmp/opencode")
+        self.temporary_directory = tempfile.TemporaryDirectory(
+            prefix="znertia-bootstrap-"
+        )
         self.addCleanup(self.temporary_directory.cleanup)
         self.root = Path(self.temporary_directory.name)
         self.bin = self.root / "bin"

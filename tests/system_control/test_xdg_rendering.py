@@ -72,7 +72,7 @@ class HyprlandXdgRenderingTests(unittest.TestCase):
 
     def test_default_xdg_renders_under_home_dot_config(self) -> None:
         home = Path("/home/test")
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory(prefix="znertia-xdg-") as tmp:
             rendered, config_home = render_hyprland(home, None, Path(tmp))
         root = (home / ".config").as_posix()
         self.assertEqual(config_home, home / ".config")
@@ -81,7 +81,7 @@ class HyprlandXdgRenderingTests(unittest.TestCase):
     def test_custom_xdg_renders_under_resolved_config_home_only(self) -> None:
         home = Path("/home/test")
         custom = Path("/tmp/znertia-xdg")
-        with tempfile.TemporaryDirectory(dir="/tmp/opencode") as tmp:
+        with tempfile.TemporaryDirectory(prefix="znertia-xdg-") as tmp:
             rendered, config_home = render_hyprland(
                 home, custom.as_posix(), Path(tmp)
             )

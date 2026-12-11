@@ -38,7 +38,7 @@ text = "Remove"
 icon = "menu.remove"
 
 [[menus.entries]]
-text = "Update"
+text = "Updates"
 icon = "menu.update"
 
 [[menus.entries]]

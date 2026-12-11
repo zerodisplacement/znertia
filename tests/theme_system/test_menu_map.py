@@ -51,6 +51,10 @@ class ControlCenterMenuMapTests(unittest.TestCase):
 
         self.assertEqual(control_center["icon"], "menu.system")
 
+    def test_updates_entry_maps_to_menu_update_icon(self) -> None:
+        control_center = menu_by_file(load_menu_map(), "control-center.toml")
+        self.assertEqual(entry_by_text(control_center, "Updates")["icon"], "menu.update")
+
 
 class ControlSystemMenuMapTests(unittest.TestCase):
     def test_lock_entry_maps_to_action_lock_icon(self) -> None:

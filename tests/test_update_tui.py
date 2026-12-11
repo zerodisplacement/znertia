@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import queue
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TUI = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-update"
+
+
+def load_tui() -> Any:
+    name = "znertia_update_tui_test"
+    loader = importlib.machinery.SourceFileLoader(name, str(TUI))
+    spec = importlib.util.spec_from_loader(name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    loader.exec_module(module)
+    return module
+
+
+def test_first_frame_is_compact_aligned_and_rendered_without_io() -> None:
+    tui = load_tui()
+    view = tui.View(installed_revision="a" * 40, status="NOT CHECKED", last_successful_update="never")
+    frame = tui.render_frame(view, 90, 32)
+    text = "\n".join(line.rstrip() for line in frame if line.strip())
+    assert "ZNERTIA / SYSTEM UPDATE" in text
+    assert "CHANNEL develop" in text
+    assert "INSTALLED" in text
+    assert "AVAILABLE" in text
+    assert "UP TO DATE" not in text or view.status == "UP TO DATE"
+    assert "NOT CHECKED" in text
+    assert "LAST SUCCESS" in text
+    assert "SOURCE" in text
+    assert "zerodisplacement/znertia" in text
+    assert "CHECK FOR UPDATES" in text
+    assert "APPLY UPDATE" in text
+    assert "r check" in text
+    assert "a apply" in text
+    assert "q quit" in text
+    assert "esc exit" in text
+    assert len(frame) <= 32
+    assert all(len(line) <= 90 for line in frame)
+    assert text.count("CHECK FOR UPDATES") == 1
+    assert text.count("APPLY UPDATE") == 1
+    assert "Matrix" not in text
+    assert view.installed_revision == "a" * 40
+
+
+def test_narrow_render_and_revision_shortening() -> None:
+    tui = load_tui()
+    view = tui.View(installed_revision="a" * 40, available_revision="b" * 40, status="UPDATE AVAILABLE")
+    frame = tui.render_frame(view, 42, 24)
+    text = "\n".join(line.rstrip() for line in frame if line.strip())
+    assert "ZNERTIA / SYSTEM UPDATE" in text
+    assert "CHECK FOR UPDATES" in text
+    assert all(len(line) <= 42 for line in frame)
+
+
+def test_confirmation_and_progress_rendering() -> None:
+    tui = load_tui()
+    view = tui.View(
+        available_revision="b" * 40,
+        can_apply=True,
+        update_available=True,
+        confirm=True,
+        changed_files=["~/.config/waybar/config.jsonc", "~/.config/mako/config"],
+        changed_count=2,
+        unchanged_count=149,
+        progress=["Fetching…", "Validating…"],
+    )
+    frame = "\n".join(line.rstrip() for line in tui.render_frame(view, 90, 32) if line.strip())
+    assert "CONFIRM UPDATE" in frame
+    assert "2 changed · 149 unchanged" in frame
+    assert "Backups are created" in frame
+    assert "Deployment is validated" in frame
+    assert "WILL CHANGE" in frame
+    assert "~/.config/waybar/config.jsonc" in frame
+    assert "enter confirm" in frame
+    assert "esc cancel" in frame
+
+
+def test_check_application_maps_clean_results_and_conflicts() -> None:
+    tui = load_tui()
+    view = tui.View()
+    result = tui.UpdateCheck(
+        installed_revision="a" * 40,
+        available_revision="b" * 40,
+        status="update_available",
+        checked_at="now",
+        last_successful_update="earlier",
+        changelog=["123 change"],
+        changed_files=["~/.config/x"],
+        changed_components=["theme-system"],
+        unchanged_count=12,
+    )
+    tui._apply_check(view, result)
+    assert view.status == "UPDATE AVAILABLE"
+    assert view.can_apply
+    assert view.update_available
+    assert view.available_revision == "b" * 40
+    assert view.changed_files == ["~/.config/x"]
+    assert view.unchanged_count == 12
+
+    conflicted = tui.UpdateCheck(
+        installed_revision="a" * 40,
+        available_revision="b" * 40,
+        status="conflict",
+        checked_at="now",
+        conflicts=["unowned file"],
+        error="conflict",
+    )
+    tui._apply_check(view, conflicted)
+    assert view.status == "CONFLICT"
+    assert not view.can_apply
+    assert view.conflicts == ["unowned file"]
+    assert view.error == "conflict"
+
+
+def test_network_unavailable_does_not_crash_or_claim_up_to_date() -> None:
+    tui = load_tui()
+
+    class Offline:
+        def check(self, on_progress=None):  # noqa: ANN001,ANN202
+            if on_progress:
+                on_progress("Checking remote…")
+            return tui.UpdateCheck(
+                installed_revision="a" * 40,
+                available_revision="",
+                status="remote_unavailable",
+                checked_at="now",
+                error="network unavailable",
+                recovery="Retry when online",
+            )
+
+    view = tui.View(installed_revision="a" * 40, status="NOT CHECKED")
+    events: queue.Queue[tuple[str, Any]] = queue.Queue()
+    tui._start_check(view, events, Offline())  # type: ignore[arg-type]
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        tui._drain_events(view, events)
+        if view.status == "REMOTE UNAVAILABLE":
+            break
+        time.sleep(0.01)
+    assert view.busy is False
+    assert view.status == "REMOTE UNAVAILABLE"
+    assert view.error == "network unavailable"
+    assert view.recovery == "Retry when online"
+    assert view.status != "UP TO DATE"
+
+
+def test_network_unavailable_exception_is_displayed() -> None:
+    tui = load_tui()
+
+    class OfflineRaising:
+        def check(self, on_progress=None):  # noqa: ANN001,ANN202
+            raise tui.UpdateError("network down", recovery="Retry later")
+
+    view = tui.View()
+    events: queue.Queue[tuple[str, Any]] = queue.Queue()
+    tui._start_check(view, events, OfflineRaising())  # type: ignore[arg-type]
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        kind, payload = events.get(timeout=0.1)
+        if kind != "check_failed":
+            continue
+        message, recovery = payload
+        view.busy = False
+        view.status = "FAILED"
+        view.error = message
+        view.recovery = recovery
+        break
+    assert view.error == "network down"
+    assert view.recovery == "Retry later"
+    assert view.status != "UP TO DATE"
+
+
+def test_confirmation_then_apply_uses_verified_revision_and_explicit_consent() -> None:
+    tui = load_tui()
+    revision = "b" * 40
+    calls: list[dict[str, Any]] = []
+
+    class FakeEngine:
+        def apply(self, **kwargs: Any) -> Any:
+            calls.append(kwargs)
+            return tui.UpdateResult(
+                ok=True,
+                status="updated",
+                previous_revision="a" * 40,
+                installed_revision=revision,
+                target_revision=revision,
+                changed=["x"],
+                validation=["ok"],
+                message="Validated update.",
+            )
+
+    view = tui.View(available_revision=revision, can_apply=True, update_available=True)
+    events: queue.Queue[tuple[str, Any]] = queue.Queue()
+    tui._start_confirm(view)
+    assert view.confirm
+    tui._start_apply(view, events, FakeEngine())  # type: ignore[arg-type]
+
+    deadline = time.monotonic() + 3
+    done = False
+    while time.monotonic() < deadline:
+        kind, payload = events.get(timeout=0.1)
+        if kind != "apply_done":
+            continue
+        view.busy = False
+        tui._apply_result(view, payload)
+        done = True
+        break
+    assert done
+    assert calls == [{"target_revision": revision, "confirmed": True, "on_progress": calls[0]["on_progress"]}]
+    assert calls[0]["confirmed"] is True
+    assert calls[0]["target_revision"] == revision
+    assert view.status == "UP TO DATE"
+    assert view.installed_revision == revision
+    assert view.result == "Validated update."
+
+
+def test_check_does_not_call_apply() -> None:
+    tui = load_tui()
+
+    class CheckOnly:
+        def __init__(self) -> None:
+            self.apply_called = False
+
+        def check(self, on_progress=None):  # noqa: ANN001,ANN202
+            return tui.UpdateCheck(
+                installed_revision="a" * 40,
+                available_revision="a" * 40,
+                status="up_to_date",
+                checked_at="now",
+            )
+
+        def apply(self, **_kwargs: Any) -> Any:
+            self.apply_called = True
+            raise AssertionError("check must not apply")
+
+    fake = CheckOnly()
+    view = tui.View()
+    events: queue.Queue[tuple[str, Any]] = queue.Queue()
+    tui._start_check(view, events, fake)  # type: ignore[arg-type]
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        kind, payload = events.get(timeout=0.1)
+        if kind == "check_done":
+            tui._apply_check(view, payload)
+            break
+    assert not fake.apply_called
+
+
+def test_render_uses_no_external_io(monkeypatch: Any) -> None:
+    tui = load_tui()
+
+    def forbidden(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("rendering performed external I/O")
+
+    monkeypatch.setattr(Path, "read_text", forbidden)
+    monkeypatch.setattr(Path, "write_text", forbidden)
+    view = tui.View(installed_revision="a" * 40)
+    assert tui.render_frame(view, 90, 32)

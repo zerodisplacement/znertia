@@ -44,10 +44,18 @@ Escape closes the top-level menu without activating anything. Inside a submenu, 
 - **Power profiles** — Performance / Balanced / Power Saver, backed by `power-profiles-daemon`; reachable only from the Waybar battery icon.
 - **Style** — theme selector; Font selector (generated from the central font registry); active-theme wallpaper selector using theme-owned images.
 - **Setup** — configuration categories generated from the validated index at `~/.config/znertia/config/index.json`; selecting a file opens its editable path in the terminal editor. Overridable files open a user-owned override under `~/.config/znertia/overrides/` (seeded once when missing); managed files open their live path. System information remains under **About**.
-- **Install / Remove / Update** — structured placeholders; no package mutation.
+- **Updates** — verified incremental ZNERTIA updates; see below.
 - **Learn** — local guides and upstream documentation.
 - **About** — desktop identity, theme/wallpaper state, fastfetch.
 - **System** — lock-screen availability, and capability-checked suspend/restart/shutdown that run immediately on selection.
+
+## ZNERTIA Updates
+
+**Walker → Updates** opens `bin/open-updates`, which launches `bin/znertia-update` in Foot. The `ZNERTIA / SYSTEM UPDATE` TUI shows installed and available revisions, channel `develop`, update status, last successful update, changed components/files, conflicts, progress and results. **CHECK FOR UPDATES** checks remote repository `zerodisplacement/znertia`, reference `develop`, never `main`. **APPLY UPDATE** requires a separate confirmation.
+
+The engine fetches a verified temporary checkout of the exact remote commit, reuses `plan_deploy`, `DeployEngine`, user overrides, ownership checks and conflicts, backs up affected files, applies only changed output, regenerates only required generated output, validates, and records revision/history. Interrupted transactions restore snapshots; failed validation rolls back; repeated up-to-date checks do nothing. Package management remains separate. User-owned unrelated files and overrides are preserved; no force mode, arbitrary repo scripts as root, reset, clean, stash, or checkout of the user checkout is used.
+
+Keyboard: arrows + Enter, `R` check, `A` apply, `Esc` cancel/exit, `Q` quit. Read-only CLI check: `znertia-update --check [--json]`. Recovery: `znertia-update --recover`; rollback: `znertia-update --rollback`. Update state is `~/.local/state/znertia/update-state.json`; backups are under `~/.local/state/znertia/backups/update-transactions/`, plus `DeployEngine` per-file backups. `ZNERTIA_SOURCE_DIR` can point to the shared checkout when it cannot be auto-discovered.
 
 ## Installed runtime
 

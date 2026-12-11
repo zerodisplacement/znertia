@@ -1,0 +1,13 @@
+#!/bin/sh
+# Walker → Updates: open the native ZNERTIA incremental update TUI in Foot.
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+UPDATE_TUI="$SCRIPT_DIR/znertia-update"
+
+if ! command -v foot >/dev/null 2>&1; then
+    echo "open-updates: Foot terminal is required" >&2
+    exit 1
+fi
+
+exec foot -a znertia-update -w 900x560 -e "$UPDATE_TUI"

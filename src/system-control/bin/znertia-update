@@ -1,0 +1,604 @@
+#!/usr/bin/env python3
+"""ZNERTIA incremental update terminal interface.
+
+No network or repository operation is performed until the user explicitly
+checks/applies. The first frame renders immediately. Checks and updates run in a
+worker thread; rendering remains responsive. Updates are applied only after an
+explicit confirmation. The remote is always verified ``develop`` in
+``zerodisplacement/znertia``; ``main`` is never targeted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import curses
+import json
+import os
+import queue
+import shutil
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Sequence
+
+REPO_NAME = "zerodisplacement/znertia"
+REPO_REF = "develop"
+PROGRAM_TITLE = "ZNERTIA / SYSTEM UPDATE"
+
+# Locate the installed checkout only to import ZNERTIA's shared deployment
+# package. UpdateEngine itself fetches a verified temporary checkout; it never
+# reads update payloads from this checkout or runs repository scripts as root.
+def _find_repo_root() -> Path | None:
+    script = Path(__file__).resolve()
+    candidates: list[Path] = []
+    configured = os.environ.get("ZNERTIA_SOURCE_DIR", "").strip()
+    if configured:
+        candidates.append(Path(configured).expanduser())
+    home = Path(os.environ.get("HOME", str(Path.home())))
+    candidates.extend(
+        [
+            script.parents[3] if len(script.parents) > 3 else script.parent,
+            home / ".local" / "share" / "znertia",
+            home / "znertia",
+            home / ".znertia",
+            Path.cwd(),
+        ]
+    )
+    for candidate in candidates:
+        try:
+            root = candidate.resolve()
+        except OSError:
+            continue
+        if (root / "deploy" / "engine.py").is_file() and (root / "deploy" / "update.py").is_file():
+            return root
+    return None
+
+
+_REPO_ROOT = _find_repo_root()
+if _REPO_ROOT is not None and str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+try:
+    from deploy.update import UpdateCheck, UpdateEngine, UpdateError, UpdateResult
+except Exception as exc:  # noqa: BLE001 - render a concise terminal error
+    print(f"ZNERTIA update engine unavailable: {exc}", file=sys.stderr)
+    print("Set ZNERTIA_SOURCE_DIR to the ZNERTIA develop checkout.", file=sys.stderr)
+    raise SystemExit(70) from exc
+
+
+@dataclass
+class View:
+    installed_revision: str = ""
+    available_revision: str = ""
+    status: str = "NOT CHECKED"
+    last_successful_update: str = ""
+    channel: str = REPO_REF
+    repo_name: str = REPO_NAME
+    selected: int = 0
+    confirm: bool = False
+    busy: bool = False
+    checked: bool = False
+    can_apply: bool = False
+    update_available: bool = False
+    changelog: list[str] = field(default_factory=list)
+    changed_files: list[str] = field(default_factory=list)
+    changed_components: list[str] = field(default_factory=list)
+    conflicts: list[str] = field(default_factory=list)
+    progress: list[str] = field(default_factory=list)
+    result: str = ""
+    error: str = ""
+    recovery: str = ""
+    changed_count: int = 0
+    unchanged_count: int = 0
+
+
+ACTIONS = ("CHECK FOR UPDATES", "APPLY UPDATE")
+
+
+def _short(revision: str, length: int = 12) -> str:
+    revision = (revision or "").strip()
+    return revision[:length] if revision else "unknown"
+
+
+def _clip(text: object, width: int) -> str:
+    value = "" if text is None else str(text)
+    value = value.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    if width <= 0:
+        return ""
+    if len(value) <= width:
+        return value
+    if width == 1:
+        return "…"
+    return value[: width - 1] + "…"
+
+
+def _pad(text: object, width: int) -> str:
+    return _clip(text, width).ljust(max(0, width))
+
+
+def _box(title: str, body: Sequence[str], width: int, *, max_body: int | None = None) -> list[str]:
+    width = max(24, width)
+    inside = width - 4
+    top_title = " " + _clip(title, inside - 1) + " "
+    fill = max(0, width - 2 - len(top_title))
+    lines = ["┌" + top_title + "─" * fill + "┐"]
+    selected = list(body) if max_body is None else list(body)[:max_body]
+    if not selected:
+        selected = ["—"]
+    for item in selected:
+        lines.append("│ " + _pad(item, inside - 1) + " │")
+    lines.append("└" + "─" * (width - 2) + "┘")
+    return lines
+
+
+def render_frame(view: View, width: int, height: int) -> list[str]:
+    """Render a complete responsive frame; no I/O or rendering side effects."""
+
+    width = max(32, int(width))
+    height = max(12, int(height))
+    inner = width
+    status = _clip(view.status, 24)
+    header_left = PROGRAM_TITLE
+    header_right = "CHANNEL " + _clip(view.channel or REPO_REF, 18)
+    if len(header_left) + len(header_right) + 3 <= inner:
+        header = header_left + " " * (inner - len(header_left) - len(header_right)) + header_right
+    else:
+        header = _clip(header_left + "  " + header_right, inner)
+    lines = [_pad(header, inner), "─" * inner]
+
+    installed = _short(view.installed_revision)
+    available = _short(view.available_revision)
+    last = _clip(view.last_successful_update or "never", 19)
+    if inner >= 76:
+        key = 13
+        value = max(4, (inner - 5 - 3 - (key * 2)) // 2)
+        repo = _clip(view.repo_name or REPO_NAME, inner - key - 5)
+        left = [
+            _pad("INSTALLED", key) + _pad(installed, value),
+            _pad("STATUS", key) + _pad(status, value),
+        ]
+        right = [
+            _pad("AVAILABLE", key) + _pad(available, value),
+            _pad("LAST SUCCESS", key) + _pad(last, value),
+        ]
+        body = [left[i] + "   " + right[i] for i in range(2)]
+        body.append(_pad("SOURCE", key) + repo)
+    else:
+        repo = _clip(view.repo_name or REPO_NAME, inner - 17)
+        body = [
+            _pad("INSTALLED", 11) + installed,
+            _pad("AVAILABLE", 11) + available,
+            _pad("STATUS", 11) + status,
+            _pad("LAST", 11) + last,
+            _pad("SOURCE", 11) + repo,
+        ]
+    lines.extend(_box("SYSTEM", body, inner))
+    lines.append("")
+
+    if view.confirm:
+        details = [
+            "Apply verified remote revision " + _short(view.available_revision, 16) + ".",
+            f"Plan: {view.changed_count or len(view.changed_files)} changed · {view.unchanged_count} unchanged",
+            "Backups are created. Conflicts and user-owned files are refused.",
+            "Deployment is validated before success is recorded.",
+        ]
+        if view.changed_files:
+            details.append("WILL CHANGE")
+            details.extend(view.changed_files[:5])
+        if view.conflicts:
+            details.append("CONFLICTS")
+            details.extend(view.conflicts[:3])
+        lines.extend(_box("CONFIRM UPDATE", details, inner, max_body=12))
+    else:
+        action_lines = []
+        for index, action in enumerate(ACTIONS):
+            marker = "▸" if index == view.selected else " "
+            suffix = ""
+            if action == "APPLY UPDATE":
+                if view.busy:
+                    suffix = "  in progress"
+                elif not view.can_apply:
+                    suffix = "  check first" if not view.checked else "  no update"
+            if action == "CHECK FOR UPDATES" and view.busy:
+                suffix = "  in progress"
+            action_lines.append(f"{marker} {action}{suffix}")
+        lines.extend(_box("ACTIONS", action_lines, inner))
+        lines.append("")
+
+        if view.busy or view.progress:
+            title = "PROGRESS" if view.busy else "LAST RUN"
+            lines.extend(_box(title, view.progress[-5:] or ["Working…"], inner, max_body=5))
+            lines.append("")
+
+        if view.conflicts:
+            lines.extend(_box("CONFLICTS", view.conflicts, inner, max_body=4))
+            lines.append("")
+        elif view.changed_files:
+            lines.extend(_box("WHAT WILL CHANGE", view.changed_files, inner, max_body=5))
+            lines.append("")
+        elif view.changelog:
+            lines.extend(_box("CHANGELOG", view.changelog, inner, max_body=5))
+            lines.append("")
+        elif view.checked:
+            lines.extend(_box("CHANGELOG", ["No managed changes in this update."], inner, max_body=1))
+            lines.append("")
+
+        if view.result:
+            lines.extend(_box("RESULT", [view.result], inner, max_body=1))
+            lines.append("")
+        if view.error:
+            lines.extend(_box("ERROR", [view.error, view.recovery or "Run R to check again."], inner, max_body=3))
+            lines.append("")
+
+    footer = (
+        "↑↓ navigate   enter confirm   esc cancel"
+        if view.confirm
+        else "↑↓ navigate   enter select   r check   a apply   esc exit   q quit"
+    )
+    # Keep final lines; compact terminals see hierarchy + actions + hints.
+    if len(lines) + 2 > height:
+        # Preserve header, actions, progress, result tail, footer. Rendering is
+        # compact normally; terminal scroll is never required for core state.
+        lines = lines[: max(0, height - 3)] + ["…"]
+    lines.extend(["", _clip(footer, inner)])
+    return [_pad(line, inner) for line in lines[:height]] + [""] * max(0, height - len(lines))
+
+
+def _addstr(screen: Any, y: int, x: int, text: str, attr: int = 0) -> None:
+    try:
+        height, width = screen.getmaxyx()
+        if y < 0 or y >= height or x >= width:
+            return
+        screen.addnstr(y, x, text, max(0, width - x), attr)
+    except curses.error:
+        pass
+
+
+def _render_curses(screen: Any, view: View, *, color: bool) -> None:
+    screen.erase()
+    height, width = screen.getmaxyx()
+    lines = render_frame(view, max(32, width), max(12, height))
+    title_attr = curses.A_BOLD
+    dim_attr = curses.A_DIM
+    green_attr = curses.A_BOLD
+    warn_attr = curses.A_BOLD
+    error_attr = curses.A_BOLD
+    if color:
+        title_attr |= curses.color_pair(1)
+        dim_attr |= curses.color_pair(2)
+        green_attr |= curses.color_pair(3)
+        warn_attr |= curses.color_pair(4)
+        error_attr |= curses.color_pair(5)
+    for y, line in enumerate(lines[:height]):
+        attr = 0
+        stripped = line.strip()
+        if y == 0 or stripped == PROGRAM_TITLE:
+            attr = title_attr
+        elif "▸" in line:
+            attr = green_attr
+        elif "CONFIRM" in stripped or "ERROR" in stripped or "CONFLICTS" in stripped:
+            attr = error_attr if "ERROR" in stripped or "CONFLICTS" in stripped else warn_attr
+        elif stripped in {"SYSTEM", "ACTIONS", "PROGRESS", "RESULT"} or stripped.startswith("┌"):
+            attr = dim_attr
+        elif view.status in {"FAILED", "CONFLICT", "REMOTE UNAVAILABLE"} and "ERROR" in stripped:
+            attr = error_attr
+        _addstr(screen, y, 0, line.rstrip(), attr)
+    try:
+        screen.refresh()
+    except curses.error:
+        pass
+
+
+def _apply_check(view: View, result: UpdateCheck) -> None:
+    view.installed_revision = result.installed_revision
+    view.available_revision = result.available_revision
+    view.status = result.status.replace("_", " ").upper()
+    view.last_successful_update = result.last_successful_update
+    view.checked = True
+    view.can_apply = result.can_apply
+    view.update_available = result.update_available
+    view.changelog = list(result.changelog)
+    view.changed_files = list(result.changed_files)
+    view.changed_components = list(result.changed_components)
+    view.changed_count = len(result.changed_files)
+    view.unchanged_count = result.unchanged_count
+    view.conflicts = list(result.conflicts)
+    view.error = result.error
+    view.recovery = result.recovery
+    view.result = ""
+    if result.status == "up_to_date":
+        view.result = "Installed revision matches remote develop."
+    elif result.status == "update_available":
+        view.result = f"Verified remote revision {_short(result.available_revision)}. Review and confirm."
+    if result.warnings and not view.error:
+        view.recovery = ""
+        view.changelog = list(result.changelog)
+    if result.error:
+        view.result = ""
+
+
+def _apply_result(view: View, result: UpdateResult) -> None:
+    view.installed_revision = result.installed_revision
+    view.available_revision = result.installed_revision
+    view.status = "UP TO DATE" if result.ok else "FAILED"
+    view.checked = True
+    view.can_apply = False
+    view.update_available = False
+    view.confirm = False
+    view.result = result.message or ("Update validated." if result.ok else "Update failed.")
+    view.error = ""
+    view.recovery = result.recovery
+    view.progress = view.progress + ["Validation passed" if result.ok else "Rolled back"]
+    view.changed_files = []
+    view.changelog = [f"{item}" for item in result.changed[:10]]
+    view.changed_components = list(result.changed_components)
+    view.changed_count = len(result.changed)
+    view.unchanged_count = result.unchanged
+    if result.timestamp:
+        view.last_successful_update = result.timestamp
+
+
+def _start_check(view: View, events: queue.Queue[tuple[str, Any]], engine: UpdateEngine) -> None:
+    if view.busy:
+        return
+    view.busy = True
+    view.confirm = False
+    view.status = "CHECKING"
+    view.error = ""
+    view.recovery = ""
+    view.result = ""
+    view.progress = ["Rendering local status…"]
+
+    def progress(message: str) -> None:
+        events.put(("progress", message))
+
+    def worker() -> None:
+        try:
+            checked = engine.check(on_progress=progress)
+            events.put(("check_done", checked))
+        except UpdateError as exc:
+            events.put(("check_failed", (exc.message, exc.recovery)))
+        except Exception as exc:  # noqa: BLE001 - never crash rendering on network
+            events.put(("check_failed", (str(exc), "No files were changed. Run R to check again.")))
+
+    threading.Thread(target=worker, name="znertia-update-check", daemon=True).start()
+
+
+def _start_confirm(view: View) -> None:
+    if view.busy:
+        return
+    if not view.can_apply:
+        return
+    view.confirm = True
+    view.error = ""
+
+
+def _start_apply(view: View, events: queue.Queue[tuple[str, Any]], engine: UpdateEngine) -> None:
+    if view.busy or not view.can_apply:
+        return
+    target_revision = view.available_revision
+    view.confirm = False
+    view.busy = True
+    view.status = "APPLYING"
+    view.error = ""
+    view.recovery = ""
+    view.result = ""
+    view.progress = ["Confirmation received", "Preparing verified update…"]
+
+    def progress(message: str) -> None:
+        events.put(("progress", message))
+
+    def worker() -> None:
+        try:
+            applied = engine.apply(
+                target_revision=target_revision,
+                confirmed=True,
+                on_progress=progress,
+            )
+            events.put(("apply_done", applied))
+        except UpdateError as exc:
+            events.put(("apply_failed", (exc.message, exc.recovery)))
+        except Exception as exc:  # noqa: BLE001 - display concise recovery
+            events.put(("apply_failed", (str(exc), "Original files were restored where possible.")))
+
+    threading.Thread(target=worker, name="znertia-update-apply", daemon=True).start()
+
+
+def _drain_events(view: View, events: queue.Queue[tuple[str, Any]]) -> None:
+    while True:
+        try:
+            kind, payload = events.get_nowait()
+        except queue.Empty:
+            return
+        if kind == "progress":
+            message = _clip(payload, 180)
+            view.progress = (view.progress + [message])[-30:]
+        elif kind == "check_done":
+            view.busy = False
+            _apply_check(view, payload)
+        elif kind == "check_failed":
+            message, recovery = payload
+            view.busy = False
+            view.status = "FAILED"
+            view.error = _clip(message, 500)
+            view.recovery = _clip(recovery, 500)
+        elif kind == "apply_done":
+            view.busy = False
+            _apply_result(view, payload)
+        elif kind == "apply_failed":
+            message, recovery = payload
+            view.busy = False
+            view.status = "FAILED"
+            view.error = _clip(message, 500)
+            view.recovery = _clip(recovery, 500)
+            view.result = "Update was not applied; recovery was attempted."
+
+
+def run_tui(engine: UpdateEngine) -> int:
+    view = View(
+        installed_revision=engine.installed_revision(),
+        last_successful_update=engine.last_successful_update(),
+        status="NOT CHECKED",
+        channel=REPO_REF,
+        repo_name=REPO_NAME,
+    )
+
+    def curses_main(screen: Any) -> int:
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        screen.timeout(100)
+        try:
+            curses.use_default_colors()
+            if curses.has_colors():
+                curses.start_color()
+                curses.init_pair(1, curses.COLOR_GREEN, -1)  # title
+                curses.init_pair(2, curses.COLOR_WHITE, -1)  # muted borders
+                curses.init_pair(3, curses.COLOR_GREEN, -1)  # selected accent
+                curses.init_pair(4, curses.COLOR_YELLOW, -1)  # confirm
+                curses.init_pair(5, curses.COLOR_RED, -1)  # error
+            color = curses.has_colors()
+        except curses.error:
+            color = False
+        events: queue.Queue[tuple[str, Any]] = queue.Queue()
+        _render_curses(screen, view, color=color)
+        while True:
+            _drain_events(view, events)
+            _render_curses(screen, view, color=color)
+            try:
+                key = screen.getch()
+            except curses.error:
+                key = -1
+            if key in (ord("q"), ord("Q")):
+                if view.busy:
+                    view.result = "Update in progress; please wait for rollback/validation."
+                else:
+                    return 0
+            elif key == 27:
+                if view.confirm:
+                    view.confirm = False
+                elif view.busy:
+                    view.result = "Update in progress; please wait for safe completion."
+                else:
+                    return 0
+            elif key in (ord("r"), ord("R")):
+                _start_check(view, events, engine)
+            elif key in (ord("a"), ord("A")):
+                if view.can_apply:
+                    _start_confirm(view)
+                else:
+                    _start_check(view, events, engine)
+            elif key in (curses.KEY_UP, ord("k"), ord("K")):
+                if not view.confirm:
+                    view.selected = (view.selected - 1) % len(ACTIONS)
+            elif key in (curses.KEY_DOWN, ord("j"), ord("J")):
+                if not view.confirm:
+                    view.selected = (view.selected + 1) % len(ACTIONS)
+            elif key in (10, 13, curses.KEY_ENTER):
+                if view.confirm:
+                    _start_apply(view, events, engine)
+                elif view.selected == 0:
+                    _start_check(view, events, engine)
+                else:
+                    if view.can_apply:
+                        _start_confirm(view)
+                    else:
+                        _start_check(view, events, engine)
+            # `timeout(100)` keeps progress responsive without a busy loop.
+            time.sleep(0.001)
+
+    return curses.wrapper(curses_main)
+
+
+def _source_root() -> Path | None:
+    return _REPO_ROOT
+
+
+def _make_engine() -> UpdateEngine:
+    home = Path(os.environ.get("HOME", str(Path.home())))
+    state_base = Path(os.environ.get("XDG_STATE_HOME", str(home / ".local" / "state")))
+    return UpdateEngine(
+        repo_root=_REPO_ROOT or home,
+        home=home,
+        state_dir=state_base / "znertia",
+        repo_url=os.environ.get("ZNERTIA_UPDATE_REPO_URL", "https://github.com/zerodisplacement/znertia.git")
+        if os.environ.get("ZNERTIA_UPDATE_ALLOW_LOCAL_REMOTE") == "1"
+        else "https://github.com/zerodisplacement/znertia.git",
+        remote_ref=REPO_REF,
+        session_id=os.environ.get("ZNERTIA_SESSION_ID", "znertia"),
+        allow_local_remote=os.environ.get("ZNERTIA_UPDATE_ALLOW_LOCAL_REMOTE") == "1",
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="znertia-update",
+        description="Check and apply verified incremental ZNERTIA updates from remote develop.",
+    )
+    parser.add_argument("--check", action="store_true", help="check remote develop once; no deployment")
+    parser.add_argument("--apply", action="store_true", help="apply remote develop; requires --confirmed")
+    parser.add_argument("--confirmed", action="store_true", help="explicit confirmation for --apply")
+    parser.add_argument("--json", action="store_true", help="emit machine-readable output for --check/--apply")
+    parser.add_argument("--recover", action="store_true", help="recover an interrupted update safely")
+    parser.add_argument("--rollback", action="store_true", help="restore the last recorded update snapshot")
+    args = parser.parse_args(argv)
+
+    engine = _make_engine()
+    if args.recover:
+        recovered = engine.recover_interrupted()
+        payload = {"ok": True, "recovered": recovered}
+        print(json.dumps(payload, indent=2) if args.json else ("Recovered." if recovered else "No interrupted update."))
+        return 0
+    if args.rollback:
+        try:
+            result = engine.rollback_last()
+        except UpdateError as exc:
+            print(f"Rollback failed: {exc.message}", file=sys.stderr)
+            print(exc.recovery, file=sys.stderr)
+            return 1
+        print(json.dumps(result.to_dict(), indent=2) if args.json else result.message)
+        return 0
+    if args.check or args.apply:
+        if args.apply and not args.confirmed:
+            print("Refusing to apply without explicit --confirmed.", file=sys.stderr)
+            return 2
+        try:
+            if args.check:
+                check_result = engine.check()
+                output: dict[str, Any] = check_result.to_dict()
+            else:
+                target = engine.check()
+                if target.available_revision:
+                    apply_result = engine.apply(
+                        target_revision=target.available_revision,
+                        confirmed=True,
+                    )
+                    output = apply_result.to_dict()
+                else:
+                    output = target.to_dict()
+        except UpdateError as exc:
+            output = {"ok": False, "error": exc.message, "recovery": exc.recovery}
+            print(json.dumps(output, indent=2) if args.json else f"Update failed: {exc.message}\n{exc.recovery}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(output, indent=2))
+        else:
+            print(output.get("message") or output.get("result") or output.get("status") or output)
+        if args.check and not args.apply:
+            return 0 if output.get("status") in {"up_to_date", "update_available"} else 1
+        return 0 if output.get("ok", output.get("status") in {"up_to_date", "update_available"}) else 1
+
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("ZNERTIA Updates requires an interactive terminal. Use --check for a read-only check.", file=sys.stderr)
+        return 2
+    if shutil.which("git") is None:
+        print("ZNERTIA Updates requires git.", file=sys.stderr)
+        return 1
+    return run_tui(engine)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

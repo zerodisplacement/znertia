@@ -36,11 +36,11 @@ actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-a
 value = "install-packages"
 
 [[entries]]
-text = "Update"
+text = "Updates"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.update.png"
-keywords = ["upgrade", "update", "packages"]
-submenu = "control-update"
-value = "control-update"
+keywords = ["upgrade", "update", "updates", "packages", "system"]
+actions = { "menus:default" = "$HOME/.config/system-control/bin/open-updates" }
+value = "updates"
 
 [[entries]]
 text = "Setup"

@@ -216,6 +216,7 @@ def load_upstream(path: Path) -> UpstreamManifest:
     apt = data.get("apt")
     if not isinstance(apt, dict):
         raise UpstreamError("upstream manifest is missing the [apt] section")
+    runtime_packages = _strings(apt, "runtime", section="apt")
     optional = apt.get("optional")
     optional_packages: tuple[str, ...] = ()
     if optional is not None:
@@ -233,6 +234,14 @@ def load_upstream(path: Path) -> UpstreamManifest:
         backports_suite = _optional_str(backports, "suite") or ""
         if backports_packages and not backports_suite:
             raise UpstreamError("[apt.backports] requires a suite when packages are listed")
+        missing_runtime = [
+            package for package in backports_packages if package not in runtime_packages
+        ]
+        if missing_runtime:
+            raise UpstreamError(
+                "[apt.backports].packages must also be listed in [apt].runtime: "
+                + ", ".join(missing_runtime)
+            )
 
     commands = data.get("commands", {})
     if not isinstance(commands, dict):
@@ -264,7 +273,7 @@ def load_upstream(path: Path) -> UpstreamManifest:
         manifest_version=str(data.get("manifest_version", "")),
         project=str(data.get("project", "")),
         apt=AptPolicy(
-            runtime=_strings(apt, "runtime", section="apt"),
+            runtime=runtime_packages,
             optional=optional_packages,
             backports=backports_packages,
             backports_suite=backports_suite,

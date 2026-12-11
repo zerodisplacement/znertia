@@ -15,14 +15,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..lib.apt import (
+    apt_install_argv,
+    apt_policy_argv,
+    apt_update_argv,
+    validate_candidates,
+)
 from ..lib.errors import PackageError
 from ..lib.log import Logger
 from ..lib.privileges import Privileges
 from ..lib.runner import CommandResult, Runner
 from ..lib.upstream import AptPolicy, UpstreamError, load_upstream
 
-APT_OPTS = ("-o", "Dpkg::Use-Pty=0")
-INSTALL_OPTS = ("-y", "--no-install-recommends")
 DEFAULT_BACKPORTS_PATH = Path("/etc/apt/sources.list.d/znertia-backports.list")
 DEFAULT_BACKPORTS_URI = "http://deb.debian.org/debian"
 
@@ -34,6 +38,8 @@ class SystemReport:
     simulated: bool = False
     updated: bool = False
     backports_enabled: bool = False
+    candidates_validated: bool = False
+    target_release: str | None = None
 
     @property
     def install_order(self) -> tuple[str, ...]:
@@ -50,11 +56,47 @@ class SystemReport:
             "simulated": self.simulated,
             "updated": self.updated,
             "backports_enabled": self.backports_enabled,
+            "candidates_validated": self.candidates_validated,
+            "target_release": self.target_release,
         }
 
 
-def _result_error(action: str, result: CommandResult) -> PackageError:
-    return PackageError(f"{action} failed with exit {result.returncode}: {result.first_error_line}")
+def _result_error(
+    action: str,
+    result: CommandResult,
+    *,
+    hint: str | None = None,
+) -> PackageError:
+    return PackageError(
+        f"{action} failed with exit {result.returncode}: {result.first_error_line}",
+        hint=hint,
+    )
+
+
+def _log_apt_failure(
+    *,
+    runner: Runner,
+    logger: Logger,
+    simulation: CommandResult,
+    packages: tuple[str, ...],
+) -> None:
+    """Record enough read-only context to diagnose a failed solver run."""
+
+    if simulation.stdout.strip():
+        tail = "\n".join(simulation.stdout.strip().splitlines()[-40:])
+        logger.debug("apt-get simulation stdout:\n" + tail)
+    if simulation.stderr.strip():
+        tail = "\n".join(simulation.stderr.strip().splitlines()[-40:])
+        logger.debug("apt-get simulation stderr:\n" + tail)
+
+    try:
+        policy = runner.run(apt_policy_argv(packages), timeout=120.0)
+    except Exception as exc:  # noqa: BLE001 - diagnostics must not mask the solver error
+        logger.debug(f"apt-cache policy diagnostics unavailable: {exc}")
+        return
+    if policy.ok and policy.stdout.strip():
+        tail = "\n".join(policy.stdout.strip().splitlines()[-120:])
+        logger.debug("apt-cache policy at failure:\n" + tail)
 
 
 def _installed(runner: Runner, package: str) -> bool:
@@ -212,10 +254,45 @@ def run_system(
         dry_run=dry_run,
     )
 
+    # APT treats backports archives as NotAutomatic (priority 100). Without an
+    # explicit target release, a newer backports package is not selected just
+    # to satisfy a versioned dependency of another backports package. Limit the
+    # target release to plans that actually install a declared backports
+    # package so unrelated reruns keep the stable archive as their default.
+    declared_backports = set(upstream.apt.backports)
+    backports_pending = tuple(
+        package for package in pending if package in declared_backports
+    )
+    target_release = upstream.apt.backports_suite if backports_pending else None
+    report.target_release = target_release
+
+    def validate_plan_candidates() -> None:
+        entries = validate_candidates(
+            runner=runner,
+            packages=pending,
+            backports_packages=backports_pending,
+            backports_suite=upstream.apt.backports_suite,
+        )
+        report.candidates_validated = True
+        logger.ok(
+            f"validated package candidates for {len(entries)} package(s)"
+        )
+
     if dry_run:
+        # A dry run stays read-only. It can still validate and simulate when
+        # the package index is already current; otherwise it reports a warning
+        # instead of mutating the machine.
+        try:
+            validate_plan_candidates()
+        except PackageError as exc:
+            logger.warn(f"dry run: package candidates not validated: {exc.message}")
         try:
             simulation = runner.run(
-                ["apt-get", "-s", *APT_OPTS, *INSTALL_OPTS, "install", *pending],
+                apt_install_argv(
+                    pending,
+                    simulate=True,
+                    target_release=target_release,
+                ),
                 timeout=300.0,
             )
         except Exception:  # noqa: BLE001 - dry-run must stay read-only
@@ -223,6 +300,13 @@ def run_system(
         if simulation is not None and simulation.ok:
             report.simulated = True
         else:
+            if simulation is not None:
+                _log_apt_failure(
+                    runner=runner,
+                    logger=logger,
+                    simulation=simulation,
+                    packages=pending,
+                )
             logger.warn(
                 "dry run: package installation was not simulated because the "
                 "package index does not yet satisfy the request"
@@ -231,28 +315,59 @@ def run_system(
 
     if update or report.backports_enabled:
         logger.info("Updating Debian package metadata")
-        update_result = _privileged(runner, privileges, ["apt-get", *APT_OPTS, "update"])
+        update_result = _privileged(runner, privileges, apt_update_argv())
         if not update_result.ok:
             raise _result_error("apt-get update", update_result)
         report.updated = True
 
+    logger.info("Validating Debian package candidates")
+    validate_plan_candidates()
+    if target_release:
+        logger.info(
+            f"targeting {target_release} so declared backports dependencies resolve"
+        )
+
     logger.info("Simulating Debian package installation")
     simulation = runner.run(
-        ["apt-get", "-s", *APT_OPTS, *INSTALL_OPTS, "install", *pending],
+        apt_install_argv(
+            pending,
+            simulate=True,
+            target_release=target_release,
+        ),
         timeout=300.0,
     )
     if not simulation.ok:
-        raise _result_error("package installation simulation", simulation)
+        _log_apt_failure(
+            runner=runner,
+            logger=logger,
+            simulation=simulation,
+            packages=pending,
+        )
+        hint = "APT could not resolve the package plan; no packages were changed."
+        if target_release:
+            hint += (
+                f" The plan targets {target_release} for declared backports "
+                "packages; verify that suite is enabled and current."
+            )
+        raise _result_error(
+            "package installation simulation",
+            simulation,
+            hint=hint,
+        )
     report.simulated = True
 
     logger.info("Installing Debian packages: " + " ".join(pending))
     install_result = _privileged(
         runner,
         privileges,
-        ["apt-get", *APT_OPTS, *INSTALL_OPTS, "install", *pending],
+        apt_install_argv(pending, target_release=target_release),
     )
     if not install_result.ok:
-        raise _result_error("apt-get install", install_result)
+        raise _result_error(
+            "apt-get install",
+            install_result,
+            hint="no further package changes were attempted after this failure",
+        )
 
     missing = [package for package in pending if not _installed(runner, package)]
     if missing:

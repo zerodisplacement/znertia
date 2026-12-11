@@ -75,7 +75,12 @@ packages = [
 ]
 
 # Packages that Debian only ships in trixie-backports. Stage B installs one
-# idempotent source file before refreshing the package index.
+# idempotent source file before refreshing the package index, then targets the
+# suite for the install plan (`apt-get -t trixie-backports`). This is required
+# because Debian backports are published with NotAutomatic: yes; APT will not
+# otherwise select a newer backports library solely to satisfy a versioned
+# dependency of another backports package (for example Hyprland requiring
+# libxkbcommon0 >= 1.12.3 while trixie's stable candidate is 1.7.0).
 [apt.backports]
 suite = "trixie-backports"
 packages = [

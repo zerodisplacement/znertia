@@ -72,18 +72,13 @@ def test_open_updates_launch_chain_with_fake_foot(tmp_path: Path) -> None:
         "--window-size-pixels=960x605",
         "-o",
         "colors-dark.alpha=0.75",
-        "-o",
-        "colors-dark.background=000A00",
-        "-o",
-        "colors-dark.foreground=00FF41",
-        "-o",
-        "colors-dark.regular2=00FF41",
-        "-o",
-        "colors-dark.bright2=00FF41",
         "-e",
         str(OPEN_UPDATES.parent / "znertia-update"),
     ]
     assert args[-1] == str(ZUPDATE)
+    # Colours come from the themed Foot config (nord / everforest), so the
+    # launcher must not pin background/foreground palette overrides.
+    assert not any("background=" in arg or "foreground=" in arg for arg in args)
 
 
 def test_update_window_is_floating_960x605_at_075_opacity() -> None:

@@ -4,8 +4,8 @@
 No network or repository operation is performed until the user explicitly
 checks/applies. The first frame renders immediately. Checks and updates run in a
 worker thread; rendering remains responsive. Updates are applied only after an
-explicit confirmation. The remote is always verified ``develop`` in
-``zerodisplacement/znertia``; ``main`` is never targeted.
+explicit confirmation. The remote is verified on the selected channel
+(``main`` by default, or ``develop``) in ``zerodisplacement/znertia``.
 """
 
 from __future__ import annotations
@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import Any, Sequence
 
 REPO_NAME = "zerodisplacement/znertia"
-REPO_REF = "develop"
+CHANNELS = ("main", "develop")
+REPO_REF = "main"
 PROGRAM_TITLE = "ZNERTIA / SYSTEM UPDATE"
 
 # Locate the installed checkout only to import ZNERTIA's shared deployment
@@ -64,7 +65,7 @@ try:
     from deploy.update import UpdateCheck, UpdateEngine, UpdateError, UpdateResult
 except Exception as exc:  # noqa: BLE001 - render a concise terminal error
     print(f"ZNERTIA update engine unavailable: {exc}", file=sys.stderr)
-    print("Set ZNERTIA_SOURCE_DIR to the ZNERTIA develop checkout.", file=sys.stderr)
+    print("Set ZNERTIA_SOURCE_DIR to the installed ZNERTIA checkout.", file=sys.stderr)
     raise SystemExit(70) from exc
 
 
@@ -95,6 +96,8 @@ class View:
 
 
 ACTIONS = ("CHECK FOR UPDATES", "APPLY UPDATE")
+CHANNEL_INDEX = len(ACTIONS)
+ACTION_COUNT = len(ACTIONS) + 1
 
 
 def _short(revision: str, length: int = 12) -> str:
@@ -192,8 +195,12 @@ def render_frame(view: View, width: int, height: int) -> list[str]:
             details.extend(view.conflicts[:3])
         lines.extend(_box("CONFIRM UPDATE", details, inner, max_body=12))
     else:
+        display_actions = [
+            *ACTIONS,
+            f"SWITCH CHANNEL — {_clip(view.channel or REPO_REF, 18)}",
+        ]
         action_lines = []
-        for index, action in enumerate(ACTIONS):
+        for index, action in enumerate(display_actions):
             marker = "▸" if index == view.selected else " "
             suffix = ""
             if action == "APPLY UPDATE":
@@ -202,6 +209,8 @@ def render_frame(view: View, width: int, height: int) -> list[str]:
                 elif not view.can_apply:
                     suffix = "  check first" if not view.checked else "  no update"
             if action == "CHECK FOR UPDATES" and view.busy:
+                suffix = "  in progress"
+            if view.busy and index == CHANNEL_INDEX:
                 suffix = "  in progress"
             action_lines.append(f"{marker} {action}{suffix}")
         lines.extend(_box("ACTIONS", action_lines, inner))
@@ -235,7 +244,7 @@ def render_frame(view: View, width: int, height: int) -> list[str]:
     footer = (
         "↑↓ navigate   enter confirm   esc cancel"
         if view.confirm
-        else "↑↓ navigate   enter select   r check   a apply   esc exit   q quit"
+        else "↑↓ navigate   enter select   r check   a apply   c channel   esc exit   q quit"
     )
     # Keep final lines; compact terminals see hierarchy + actions + hints.
     if len(lines) + 2 > height:
@@ -294,6 +303,8 @@ def _render_curses(screen: Any, view: View, *, color: bool) -> None:
 def _apply_check(view: View, result: UpdateCheck) -> None:
     view.installed_revision = result.installed_revision
     view.available_revision = result.available_revision
+    if getattr(result, "channel", ""):
+        view.channel = result.channel
     view.status = result.status.replace("_", " ").upper()
     view.last_successful_update = result.last_successful_update
     view.checked = True
@@ -309,7 +320,7 @@ def _apply_check(view: View, result: UpdateCheck) -> None:
     view.recovery = result.recovery
     view.result = ""
     if result.status == "up_to_date":
-        view.result = "Installed revision matches remote develop."
+        view.result = f"Installed revision matches remote {view.channel}."
     elif result.status == "update_available":
         view.result = f"Verified remote revision {_short(result.available_revision)}. Review and confirm."
     if result.warnings and not view.error:
@@ -364,6 +375,45 @@ def _start_check(view: View, events: queue.Queue[tuple[str, Any]], engine: Updat
             events.put(("check_failed", (str(exc), "No files were changed. Run R to check again.")))
 
     threading.Thread(target=worker, name="znertia-update-check", daemon=True).start()
+
+
+def _switch_channel(view: View, engine: UpdateEngine) -> None:
+    """Persist the other channel; never checks or installs anything."""
+
+    if view.busy or view.confirm:
+        return
+    current = (view.channel or getattr(engine, "channel", REPO_REF) or REPO_REF).strip().lower()
+    target = "develop" if current != "develop" else "main"
+    try:
+        selected = engine.set_channel(target)
+    except UpdateError as exc:
+        view.status = "FAILED"
+        view.error = _clip(exc.message, 500)
+        view.recovery = _clip(exc.recovery, 500)
+        return
+    except Exception as exc:  # noqa: BLE001 - never crash rendering on channel switch
+        view.status = "FAILED"
+        view.error = _clip(str(exc), 500)
+        view.recovery = _clip("Channel was not changed. Run R to check again.", 500)
+        return
+    view.channel = selected
+    view.available_revision = ""
+    view.checked = False
+    view.can_apply = False
+    view.update_available = False
+    view.changed_files = []
+    view.changed_components = []
+    view.changed_count = 0
+    view.conflicts = []
+    view.error = ""
+    view.recovery = ""
+    view.status = "NOT CHECKED"
+    view.result = f"Channel switched to {selected}. Nothing installed; run CHECK FOR UPDATES."
+    view.progress = [view.result]
+    try:
+        view.installed_revision = engine.installed_revision()
+    except Exception:  # noqa: BLE001 - header revision is best-effort after a switch
+        pass
 
 
 def _start_confirm(view: View) -> None:
@@ -441,7 +491,7 @@ def run_tui(engine: UpdateEngine) -> int:
         installed_revision=engine.installed_revision(),
         last_successful_update=engine.last_successful_update(),
         status="NOT CHECKED",
-        channel=REPO_REF,
+        channel=getattr(engine, "channel", REPO_REF) or REPO_REF,
         repo_name=REPO_NAME,
     )
 
@@ -491,15 +541,20 @@ def run_tui(engine: UpdateEngine) -> int:
                     _start_confirm(view)
                 else:
                     _start_check(view, events, engine)
+            elif key in (ord("c"), ord("C")):
+                if not view.confirm:
+                    _switch_channel(view, engine)
             elif key in (curses.KEY_UP, ord("k"), ord("K")):
                 if not view.confirm:
-                    view.selected = (view.selected - 1) % len(ACTIONS)
+                    view.selected = (view.selected - 1) % ACTION_COUNT
             elif key in (curses.KEY_DOWN, ord("j"), ord("J")):
                 if not view.confirm:
-                    view.selected = (view.selected + 1) % len(ACTIONS)
+                    view.selected = (view.selected + 1) % ACTION_COUNT
             elif key in (10, 13, curses.KEY_ENTER):
                 if view.confirm:
                     _start_apply(view, events, engine)
+                elif view.selected == CHANNEL_INDEX:
+                    _switch_channel(view, engine)
                 elif view.selected == 0:
                     _start_check(view, events, engine)
                 else:
@@ -527,7 +582,6 @@ def _make_engine() -> UpdateEngine:
         repo_url=os.environ.get("ZNERTIA_UPDATE_REPO_URL", "https://github.com/zerodisplacement/znertia.git")
         if os.environ.get("ZNERTIA_UPDATE_ALLOW_LOCAL_REMOTE") == "1"
         else "https://github.com/zerodisplacement/znertia.git",
-        remote_ref=REPO_REF,
         session_id=os.environ.get("ZNERTIA_SESSION_ID", "znertia"),
         allow_local_remote=os.environ.get("ZNERTIA_UPDATE_ALLOW_LOCAL_REMOTE") == "1",
     )
@@ -536,10 +590,10 @@ def _make_engine() -> UpdateEngine:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="znertia-update",
-        description="Check and apply verified incremental ZNERTIA updates from remote develop.",
+        description="Check and apply verified incremental ZNERTIA updates from the selected channel.",
     )
-    parser.add_argument("--check", action="store_true", help="check remote develop once; no deployment")
-    parser.add_argument("--apply", action="store_true", help="apply remote develop; requires --confirmed")
+    parser.add_argument("--check", action="store_true", help="check the selected channel once; no deployment")
+    parser.add_argument("--apply", action="store_true", help="apply the selected channel; requires --confirmed")
     parser.add_argument("--confirmed", action="store_true", help="explicit confirmation for --apply")
     parser.add_argument("--json", action="store_true", help="emit machine-readable output for --check/--apply")
     parser.add_argument("--recover", action="store_true", help="recover an interrupted update safely")

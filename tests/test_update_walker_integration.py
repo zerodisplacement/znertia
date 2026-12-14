@@ -65,10 +65,17 @@ def test_open_updates_launch_chain_with_fake_foot(tmp_path: Path) -> None:
     env["FOOT_LOG"] = str(log)
     subprocess.run(["sh", str(OPEN_UPDATES)], env=env, check=True, timeout=10)
     args = log.read_text(encoding="utf-8").splitlines()
-    assert args[:5] == ["-a", "znertia-update", "-w", "900x560", "-e"]
-    assert args[5] == str(OPEN_UPDATES.parent / "znertia-update")
-    assert args[5] == str(ZUPDATE)
-    assert len(args) == 6
+    assert args[:7] == [
+        "-a",
+        "znertia-update",
+        "--window-size-pixels=960x605",
+        "-o",
+        "colors-dark.alpha=0.75",
+        "-e",
+        str(OPEN_UPDATES.parent / "znertia-update"),
+    ]
+    assert args[6] == str(ZUPDATE)
+    assert len(args) == 7
 
 
 def test_system_control_tree_is_deployed_without_new_manifest_entry() -> None:

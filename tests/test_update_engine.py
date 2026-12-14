@@ -87,6 +87,7 @@ class UpdateEngineTests(unittest.TestCase):
         _write(self.remote / "src" / "app.txt", "original app\n")
         _write(self.remote / "src" / "other.txt", "original other\n")
         self.base_revision = _commit(self.remote, "base")
+        _git(self.remote, "branch", "main")
 
         self.home = self.root / "home"
         self.home.mkdir()
@@ -117,7 +118,7 @@ class UpdateEngineTests(unittest.TestCase):
         *,
         validator=_successful_validation,
         repo_url: str | None = None,
-        remote_ref: str = "develop",
+        remote_ref: str | None = "develop",
         repo_root: Path | None = None,
     ) -> UpdateEngine:
         return UpdateEngine(
@@ -197,11 +198,89 @@ class UpdateEngineTests(unittest.TestCase):
         self.assertTrue(result.recovery)
         self.assertNotEqual(result.status, "up_to_date")
 
-    def test_incorrect_update_reference(self) -> None:
+    def test_invalid_channel_is_rejected_but_main_and_develop_are_supported(self) -> None:
         with self.assertRaises(UpdateError) as raised:
-            self.engine(remote_ref="main")
+            self.engine(remote_ref="nightly")
+        self.assertIn("nightly", str(raised.exception))
+        self.assertIn("main", str(raised.exception))
         self.assertIn("develop", str(raised.exception))
-        self.assertNotIn("main\"", str(raised.exception).replace("never main", ""))
+        self.assertEqual(self.engine(remote_ref="main").channel, "main")
+        self.assertEqual(self.engine(remote_ref="develop").channel, "develop")
+
+    def test_main_is_the_default_channel_for_fresh_state(self) -> None:
+        engine = self.engine(remote_ref=None)
+        self.assertEqual(engine.channel, "main")
+        result = engine.check()
+        self.assertEqual(result.channel, "main")
+        self.assertEqual(result.available_revision, self.base_revision)
+        saved = json.loads((self.state_dir / "update-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["channel"], "main")
+
+    def test_channel_selection_persists_and_switching_back_restores_develop_tracking(self) -> None:
+        engine = self.engine()
+        self.render_revision(self.base_revision, engine)
+        self.write_installed_revision(self.base_revision)
+        original_app = self.app.read_bytes()
+
+        self.assertEqual(engine.set_channel("main"), "main")
+        self.assertEqual(self.app.read_bytes(), original_app)
+        relaunched = self.engine(remote_ref=None)
+        self.assertEqual(relaunched.channel, "main")
+        # Legacy revision state was tracked from develop, never attributed to main.
+        self.assertEqual(relaunched.installed_revision(), "")
+
+        self.assertEqual(relaunched.set_channel("develop"), "develop")
+        self.assertEqual(self.app.read_bytes(), original_app)
+        relaunched_again = self.engine(remote_ref=None)
+        self.assertEqual(relaunched_again.channel, "develop")
+        self.assertEqual(relaunched_again.installed_revision(), self.base_revision)
+
+        with self.assertRaises(UpdateError):
+            relaunched_again.set_channel("nightly")
+        self.assertEqual(relaunched_again.channel, "develop")
+
+    def test_switching_channel_changes_update_source_and_apply_uses_it(self) -> None:
+        engine = self.engine()
+        self.render_revision(self.base_revision, engine)
+        _atomic_write_json(
+            self.state_dir / "update-state.json",
+            {
+                "schema_version": SCHEMA_VERSION,
+                "channel": "develop",
+                "installed_revision": self.base_revision,
+                "installed_revisions": {
+                    "main": self.base_revision,
+                    "develop": self.base_revision,
+                },
+            },
+        )
+        develop_target = self.advance_remote_app("develop app\n")
+        _git(self.remote, "checkout", "main")
+        _write(self.remote / "src" / "app.txt", "stable app\n")
+        main_target = _commit(self.remote, "stable change")
+
+        develop_checked = engine.check()
+        self.assertEqual(develop_checked.channel, "develop")
+        self.assertEqual(develop_checked.available_revision, develop_target)
+
+        engine.set_channel("main")
+        self.assertEqual(engine.installed_revision(), self.base_revision)
+        main_checked = engine.check()
+        self.assertEqual(main_checked.channel, "main")
+        self.assertEqual(main_checked.available_revision, main_target)
+        self.assertNotEqual(main_checked.available_revision, develop_target)
+
+        applied = engine.apply(target_revision=main_target, confirmed=True)
+        self.assertEqual(applied.status, "updated")
+        self.assertEqual(self.app.read_text(encoding="utf-8"), "stable app\n")
+        state = json.loads((self.state_dir / "update-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["installed_revisions"]["main"], main_target)
+        self.assertEqual(state["installed_revisions"]["develop"], self.base_revision)
+
+        engine.set_channel("develop")
+        self.assertEqual(engine.installed_revision(), self.base_revision)
+        develop_again = engine.check()
+        self.assertEqual(develop_again.available_revision, develop_target)
 
     def test_remote_without_develop_is_not_mistaken_for_up_to_date(self) -> None:
         bare = self.root / "no-develop"

@@ -29,7 +29,9 @@ def test_first_frame_is_compact_aligned_and_rendered_without_io() -> None:
     frame = tui.render_frame(view, 90, 32)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
     assert "ZNERTIA / SYSTEM UPDATE" in text
-    assert "CHANNEL develop" in text
+    assert "CHANNEL main" in text
+    assert "SWITCH CHANNEL" in text
+    assert "c channel" in text
     assert "INSTALLED" in text
     assert "AVAILABLE" in text
     assert "UP TO DATE" not in text or view.status == "UP TO DATE"
@@ -119,6 +121,80 @@ def test_check_application_maps_clean_results_and_conflicts() -> None:
     assert not view.can_apply
     assert view.conflicts == ["unowned file"]
     assert view.error == "conflict"
+
+    develop_result = tui.UpdateCheck(
+        installed_revision="a" * 40,
+        available_revision="d" * 40,
+        status="update_available",
+        checked_at="now",
+        channel="develop",
+    )
+    tui._apply_check(view, develop_result)
+    assert view.channel == "develop"
+
+
+def test_switch_channel_persists_without_checking_or_installing() -> None:
+    tui = load_tui()
+    calls: list[str] = []
+
+    class FakeEngine:
+        channel = "main"
+
+        def set_channel(self, channel: str) -> str:
+            calls.append(channel)
+            self.channel = channel
+            return channel
+
+        def installed_revision(self) -> str:
+            return "a" * 40
+
+        def check(self, on_progress=None):  # noqa: ANN001,ANN202
+            raise AssertionError("switching channel must not check")
+
+        def apply(self, **_kwargs: Any) -> Any:
+            raise AssertionError("switching channel must not apply")
+
+    engine = FakeEngine()
+    view = tui.View(
+        channel="main",
+        available_revision="c" * 40,
+        status="UPDATE AVAILABLE",
+        checked=True,
+        can_apply=True,
+        update_available=True,
+        changed_files=["~/.config/x"],
+    )
+    tui._switch_channel(view, engine)  # type: ignore[arg-type]
+    assert calls == ["develop"]
+    assert view.channel == "develop"
+    assert view.status == "NOT CHECKED"
+    assert view.available_revision == ""
+    assert not view.checked
+    assert not view.can_apply
+    assert not view.update_available
+    assert view.changed_files == []
+    assert "Nothing installed" in view.result
+
+    tui._switch_channel(view, engine)  # type: ignore[arg-type]
+    assert calls == ["develop", "main"]
+    assert view.channel == "main"
+
+
+def test_switch_channel_is_refused_while_busy() -> None:
+    tui = load_tui()
+    calls: list[str] = []
+
+    class FakeEngine:
+        channel = "main"
+
+        def set_channel(self, channel: str) -> str:
+            calls.append(channel)
+            return channel
+
+    view = tui.View(channel="main", busy=True)
+    tui._switch_channel(view, FakeEngine())  # type: ignore[arg-type]
+    assert calls == []
+    assert view.channel == "main"
 
 
 def test_network_unavailable_does_not_crash_or_claim_up_to_date() -> None:

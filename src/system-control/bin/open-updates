@@ -10,4 +10,4 @@ if ! command -v foot >/dev/null 2>&1; then
     exit 1
 fi
 
-exec foot -a znertia-update -w 900x560 -e "$UPDATE_TUI"
+exec foot -a znertia-update --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e "$UPDATE_TUI"

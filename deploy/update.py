@@ -1,8 +1,9 @@
 """Incremental ZNERTIA updates on top of the existing deployment engine.
 
 The update engine deliberately keeps repository acquisition separate from
-rendering. It fetches only the configured GitHub repository's ``develop``
-reference into a temporary checkout, reuses :func:`deploy.plan_deploy`, and
+rendering. It fetches only the configured GitHub repository's selected channel
+(``main`` by default, or ``develop``) into a temporary checkout, reuses
+:func:`deploy.plan_deploy`, and
 applies only :class:`~deploy.engine.DeployEngine` operations that are actually
 needed. User checkouts, unrelated files, overrides, and rendered user state are
 never reset, cleaned, stashed, or overwritten.
@@ -41,7 +42,9 @@ from .plan import PlanConflict
 from installer.stages.deploy import plan_deploy
 
 REPO_URL = "https://github.com/zerodisplacement/znertia.git"
-REPO_REF = "develop"
+CHANNELS = ("main", "develop")
+DEFAULT_CHANNEL = "main"
+REPO_REF = DEFAULT_CHANNEL
 REPO_NAME = "zerodisplacement/znertia"
 SCHEMA_VERSION = 1
 STATE_NAME = "update-state.json"
@@ -187,13 +190,13 @@ def _repo_url_allowed(repo_url: str, *, allow_local_remote: bool) -> bool:
 
 
 def _validate_remote_ref(ref: str) -> None:
-    if ref != REPO_REF:
+    if ref not in CHANNELS:
         raise UpdateError(
-            f"unsupported update reference {ref!r}; ZNERTIA updates target explicitly {REPO_REF!r}, never main",
-            hint=f"set update reference to {REPO_REF!r}",
+            f"unsupported update channel {ref!r}; expected one of {', '.join(CHANNELS)}",
+            hint=f"select a supported channel ({', '.join(CHANNELS)})",
         )
     if not _SAFE_REF_RE.fullmatch(ref) or ref.startswith("-") or ".." in ref:
-        raise UpdateError("invalid update reference")
+        raise UpdateError("invalid update channel")
 
 
 def _remote_revision(repo_url: str, ref: str) -> str:
@@ -202,12 +205,12 @@ def _remote_revision(repo_url: str, ref: str) -> str:
     result = _git_result(["ls-remote", repo_url, query], timeout=45.0)
     if result.returncode != 0:
         detail = _first_line(result.stderr, _first_line(result.stdout, f"exit {result.returncode}"))
-        raise UpdateError(f"remote unavailable: {detail}", hint="check network, repository access, and the develop reference")
+        raise UpdateError(f"remote unavailable: {detail}", hint="check network, repository access, and the selected channel")
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     if not lines:
         raise UpdateError(
             f"remote reference {query} was not found in {repo_url}",
-            hint="verify repository zerodisplacement/znertia and reference develop; main is not used",
+            hint=f"verify repository zerodisplacement/znertia and channel {ref!r}",
         )
     fields = lines[0].split()
     if len(fields) < 2:
@@ -257,7 +260,7 @@ class UpdateCheck:
     status: str
     checked_at: str
     last_successful_update: str = ""
-    channel: str = REPO_REF
+    channel: str = DEFAULT_CHANNEL
     repo_url: str = REPO_URL
     repo_name: str = REPO_NAME
     changelog: list[str] = field(default_factory=list)
@@ -456,7 +459,7 @@ def _condense(lines: list[str], limit: int) -> list[str]:
 
 
 class UpdateEngine:
-    """Check and apply verified remote ``develop`` revisions."""
+    """Check and apply verified remote channel revisions."""
 
     def __init__(
         self,
@@ -465,7 +468,7 @@ class UpdateEngine:
         home: Path | None = None,
         state_dir: Path | None = None,
         repo_url: str = REPO_URL,
-        remote_ref: str = REPO_REF,
+        remote_ref: str | None = None,
         session_id: str = "znertia",
         theme: str | None = None,
         env: Mapping[str, str] | None = None,
@@ -484,7 +487,6 @@ class UpdateEngine:
             )
             self.state_dir = Path(xdg_state) / "znertia"
         self.repo_url = repo_url
-        self.remote_ref = remote_ref
         self.session_id = session_id
         self.theme = theme or self._current_theme()
         self.env = dict(os.environ if env is None else env)
@@ -496,14 +498,44 @@ class UpdateEngine:
         self.transaction_path = self.state_dir / TRANSACTION_NAME
         self.deploy_state_path, self.backup_root, self.deploy_lock_path = self._deploy_paths()
 
-        if remote_ref != REPO_REF:
-            raise UpdateError(f"unsupported update reference {remote_ref!r}; expected {REPO_REF!r}")
+        if remote_ref is None:
+            channel = str(self._load_state().get("channel") or DEFAULT_CHANNEL)
+        else:
+            channel = remote_ref
+        channel = channel.strip().lower()
+        _validate_remote_ref(channel)
+        self.remote_ref = channel
         if not _repo_url_allowed(repo_url, allow_local_remote=allow_local_remote):
             raise UpdateError(
                 f"untrusted remote repository {repo_url!r}; expected {REPO_URL!r}",
                 hint="ZNERTIA updates only fetch zerodisplacement/znertia",
             )
         self.state_dir.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def channel(self) -> str:
+        """Currently selected update channel (``main`` or ``develop``)."""
+
+        return self.remote_ref
+
+    def set_channel(self, channel: str) -> str:
+        """Persist a channel selection without checking or applying anything."""
+
+        value = (channel or "").strip().lower()
+        _validate_remote_ref(value)
+        old_channel = self.remote_ref
+        old_revision = self._installed_revision()
+        state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
+        revisions = self._revisions_with(state, old_channel, old_revision)
+        if revisions:
+            state["installed_revisions"] = revisions
+        self.remote_ref = value
+        state["channel"] = value
+        state["installed_revision"] = revisions.get(value, "")
+        state["available_revision"] = ""
+        state["last_result"] = "channel_changed"
+        self._save_state(state)
+        return value
 
     def _deploy_paths(self) -> tuple[Path, Path, Path]:
         return (
@@ -528,7 +560,34 @@ class UpdateEngine:
         return state
 
     def _save_state(self, state: Mapping[str, Any]) -> None:
-        _atomic_write_json(self.state_path, dict(state))
+        payload = dict(state)
+        revisions = payload.get("installed_revisions")
+        if not isinstance(revisions, Mapping):
+            revisions = {}
+            flat = str(payload.get("installed_revision", "") or "")
+            if _SHA_RE.fullmatch(flat):
+                # Legacy flat state predates per-channel tracking and was
+                # tracked from develop unless a channel was recorded.
+                origin = str(payload.get("channel", "") or "").strip().lower()
+                if origin not in CHANNELS:
+                    origin = "develop"
+                revisions[origin] = flat.lower()
+            if revisions:
+                payload["installed_revisions"] = dict(revisions)
+        payload["installed_revision"] = str(dict(revisions).get(self.remote_ref, "") or "")
+        payload["channel"] = self.remote_ref
+        _atomic_write_json(self.state_path, payload)
+
+    def _revisions_with(
+        self, state: Mapping[str, Any], channel: str, revision: str
+    ) -> dict[str, str]:
+        raw = state.get("installed_revisions")
+        revisions = {str(key): str(value) for key, value in raw.items()} if isinstance(raw, Mapping) else {}
+        if revision:
+            revisions[channel] = revision
+        else:
+            revisions.pop(channel, None)
+        return revisions
 
     def installed_revision(self) -> str:
         """Return the verified revision recorded by update history or checkout."""
@@ -542,18 +601,40 @@ class UpdateEngine:
 
     def _installed_revision(self) -> str:
         state = self._load_state()
+        revisions = state.get("installed_revisions")
+        if isinstance(revisions, Mapping):
+            revision = str(revisions.get(self.remote_ref, "") or "")
+            if _SHA_RE.fullmatch(revision):
+                return revision.lower()
+            # Per-channel map is authoritative; never fall back to the flat
+            # mirror, which belongs to whichever channel was last selected.
+            revisions = None
+            revision = ""
+            state = {"installed_revision": revision}
         revision = str(state.get("installed_revision", "") or "")
         if _SHA_RE.fullmatch(revision):
-            return revision.lower()
+            recorded_channel = str(state.get("channel", "") or "")
+            # Legacy state predates channel selection; those revisions were
+            # tracked from develop. Never attribute them to stable main.
+            if recorded_channel == self.remote_ref or (
+                not recorded_channel and self.remote_ref == "develop"
+            ):
+                return revision.lower()
         # During development a checkout revision is useful when no update has
-        # been recorded yet. Installed deployment itself remains authoritative.
+        # been recorded for the selected channel. Installed deployment itself
+        # remains authoritative, and only a checkout on the selected branch is
+        # evidence for that channel.
         checkout = self.repo_root
         if (checkout / ".git").exists():
-            result = _git_result(["rev-parse", "HEAD"], cwd=checkout, timeout=5.0)
-            if result.returncode == 0:
-                candidate = result.stdout.strip().lower()
-                if _SHA_RE.fullmatch(candidate):
-                    return candidate
+            branch = _git_result(
+                ["symbolic-ref", "--quiet", "--short", "HEAD"], cwd=checkout, timeout=5.0
+            )
+            if branch.returncode == 0 and branch.stdout.strip() == self.remote_ref:
+                result = _git_result(["rev-parse", "HEAD"], cwd=checkout, timeout=5.0)
+                if result.returncode == 0:
+                    candidate = result.stdout.strip().lower()
+                    if _SHA_RE.fullmatch(candidate):
+                        return candidate
         return ""
 
     def _last_successful_update(self) -> str:
@@ -619,17 +700,21 @@ class UpdateEngine:
                 if not (isinstance(item, dict) and item.get("id") == transaction_id)
             ]
         previous_revision = str(transaction.get("previous_revision", "") or "")
+        transaction_channel = str(transaction.get("repo_ref", "") or self.remote_ref)
+        revisions = self._revisions_with(state, transaction_channel, previous_revision)
         recovered_updates: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "phase": "idle",
             "last_result": "recovered_interrupted",
             "last_failure": "previous update was interrupted; original files restored",
             "recovered_at": _now(),
+            "installed_revisions": revisions,
             "history": history[-HISTORY_LIMIT:],
         }
         if transaction.get("previous_revision") is not None:
-            recovered_updates["installed_revision"] = previous_revision
-            recovered_updates["available_revision"] = previous_revision
+            if transaction_channel == self.remote_ref:
+                recovered_updates["installed_revision"] = previous_revision
+                recovered_updates["available_revision"] = previous_revision
         if transaction.get("previous_last_successful_update") is not None:
             recovered_updates["last_successful_update"] = str(
                 transaction.get("previous_last_successful_update") or ""
@@ -655,11 +740,13 @@ class UpdateEngine:
             if isinstance(item, dict)
             and item.get("status") in {"updated", "revision-only"}
             and item.get("snapshot")
+            and item.get("channel", self.remote_ref) == self.remote_ref
         ]
         if not candidates:
-            raise UpdateError("no rollback snapshot is recorded for a successful update")
+            raise UpdateError("no rollback snapshot is recorded for a successful update on this channel")
         last = candidates[-1]
         previous_revision = str(last.get("previous_revision", "") or "")
+        entry_channel = str(last.get("channel", self.remote_ref) or self.remote_ref)
         currently_installed = str(state.get("installed_revision", "") or "")
         progress("Restoring backup…")
         try:
@@ -669,7 +756,11 @@ class UpdateEngine:
         progress("Validating restored originals…")
         # Deployment's snapshot includes the exact original ownership file.
         state = self._load_state() if self.state_path.is_file() else state
-        state["installed_revision"] = previous_revision
+        state["installed_revisions"] = self._revisions_with(
+            state, entry_channel, previous_revision
+        )
+        if entry_channel == self.remote_ref:
+            state["installed_revision"] = previous_revision
         state["phase"] = "idle"
         state["last_result"] = "rolled_back"
         state["last_successful_update"] = str(last.get("previous_last_successful_update", "") or "")
@@ -679,6 +770,7 @@ class UpdateEngine:
                 "id": uuid.uuid4().hex,
                 "timestamp": _now(),
                 "status": "rolled_back",
+                "channel": entry_channel,
                 "revision": previous_revision,
                 "previous_revision": currently_installed,
                 "restored_snapshot_id": last.get("id", ""),
@@ -710,7 +802,7 @@ class UpdateEngine:
                 status=status,
                 checked_at=checked_at,
                 last_successful_update=last_success,
-                channel=REPO_REF,
+                channel=self.remote_ref,
                 repo_url=REPO_URL if not self.allow_local_remote else self.repo_url,
             )
 
@@ -718,7 +810,7 @@ class UpdateEngine:
             installed = self._installed_revision()
             last_success = self._last_successful_update()
             state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
-        progress("Checking remote develop…")
+        progress(f"Checking remote {self.remote_ref}…")
         try:
             available = _remote_revision(self.repo_url, self.remote_ref)
         except UpdateError as exc:
@@ -857,14 +949,14 @@ class UpdateEngine:
         state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
         previous_last_successful_update = str(state.get("last_successful_update", "") or "")
 
-        progress("Fetching verified remote develop revision…")
+        progress(f"Fetching verified remote {self.remote_ref} revision…")
         remote_revision = _remote_revision(self.repo_url, self.remote_ref)
         intended = (target_revision or remote_revision).lower()
         if not _SHA_RE.fullmatch(intended):
             raise UpdateError(f"invalid intended revision {target_revision!r}; expected a full commit SHA")
         if intended != remote_revision.lower():
             raise UpdateError(
-                "remote develop moved or target revision mismatch; no update was applied",
+                "remote channel moved or target revision mismatch; no update was applied",
                 hint=f"remote is now {remote_revision}; run CHECK FOR UPDATES and confirm again",
             )
         if previous_revision == intended:
@@ -875,7 +967,7 @@ class UpdateEngine:
                 previous_revision=previous_revision,
                 installed_revision=previous_revision,
                 target_revision=intended,
-                message="Installed revision already matches remote develop.",
+                message=f"Installed revision already matches remote {self.remote_ref}.",
             )
 
         transaction_id = uuid.uuid4().hex
@@ -911,6 +1003,7 @@ class UpdateEngine:
                     "id": transaction_id,
                     "timestamp": timestamp,
                     "status": "revision-only",
+                    "channel": self.remote_ref,
                     "revision": intended,
                     "previous_revision": previous_revision,
                     "changed": [],
@@ -925,6 +1018,9 @@ class UpdateEngine:
                     {
                         "schema_version": SCHEMA_VERSION,
                         "installed_revision": intended,
+                        "installed_revisions": self._revisions_with(
+                            state, self.remote_ref, intended
+                        ),
                         "available_revision": intended,
                         "last_checked_at": timestamp,
                         "last_successful_update": timestamp,
@@ -1028,6 +1124,7 @@ class UpdateEngine:
                         "id": transaction_id,
                         "timestamp": timestamp,
                         "status": "updated",
+                        "channel": self.remote_ref,
                         "revision": intended,
                         "previous_revision": previous_revision,
                         "changed": applied,
@@ -1044,6 +1141,9 @@ class UpdateEngine:
                     {
                         "schema_version": SCHEMA_VERSION,
                         "installed_revision": intended,
+                        "installed_revisions": self._revisions_with(
+                            latest_state, self.remote_ref, intended
+                        ),
                         "available_revision": intended,
                         "last_checked_at": timestamp,
                         "last_successful_update": timestamp,
@@ -1090,6 +1190,7 @@ class UpdateEngine:
                             "id": transaction_id,
                             "timestamp": _now(),
                             "status": "failed",
+                            "channel": self.remote_ref,
                             "revision": intended,
                             "previous_revision": previous_revision,
                             "message": failure_message[:500],
@@ -1100,6 +1201,9 @@ class UpdateEngine:
                         {
                             "schema_version": SCHEMA_VERSION,
                             "installed_revision": previous_revision,
+                            "installed_revisions": self._revisions_with(
+                                failed_state, self.remote_ref, previous_revision
+                            ),
                             "phase": "idle" if rollback_error is None else "recovery-needed",
                             "last_result": "failed",
                             "last_failure": failure_message[:500],
@@ -1181,6 +1285,8 @@ def with_process_lock(fn):  # noqa: ANN001,ANN202 - tiny wrapper for callers
 
 
 __all__ = [
+    "CHANNELS",
+    "DEFAULT_CHANNEL",
     "REPO_NAME",
     "REPO_REF",
     "REPO_URL",

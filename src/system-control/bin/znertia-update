@@ -505,10 +505,10 @@ def run_tui(engine: UpdateEngine) -> int:
             curses.use_default_colors()
             if curses.has_colors():
                 curses.start_color()
-                curses.init_pair(1, curses.COLOR_GREEN, -1)  # title
-                curses.init_pair(2, curses.COLOR_WHITE, -1)  # muted borders
+                curses.init_pair(1, curses.COLOR_GREEN, -1)  # title (matrix green)
+                curses.init_pair(2, curses.COLOR_GREEN, -1)  # muted borders (matrix green)
                 curses.init_pair(3, curses.COLOR_GREEN, -1)  # selected accent
-                curses.init_pair(4, curses.COLOR_YELLOW, -1)  # confirm
+                curses.init_pair(4, curses.COLOR_GREEN, -1)  # confirm (matrix green)
                 curses.init_pair(5, curses.COLOR_RED, -1)  # error
             color = curses.has_colors()
         except curses.error:

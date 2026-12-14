@@ -10,6 +10,7 @@ CONTROL_CENTER = REPO_ROOT / "src" / "elephant" / "menus" / "control-center.toml
 OPEN_UPDATES = REPO_ROOT / "src" / "system-control" / "bin" / "open-updates"
 ZUPDATE = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-update"
 MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
+WINDOWRULES = REPO_ROOT / "src" / "znertia" / "config" / "hyprland" / "windowrules.conf"
 
 
 def _menu() -> dict:
@@ -65,17 +66,33 @@ def test_open_updates_launch_chain_with_fake_foot(tmp_path: Path) -> None:
     env["FOOT_LOG"] = str(log)
     subprocess.run(["sh", str(OPEN_UPDATES)], env=env, check=True, timeout=10)
     args = log.read_text(encoding="utf-8").splitlines()
-    assert args[:7] == [
+    assert args == [
         "-a",
         "znertia-update",
         "--window-size-pixels=960x605",
         "-o",
         "colors-dark.alpha=0.75",
+        "-o",
+        "colors-dark.background=000A00",
+        "-o",
+        "colors-dark.foreground=00FF41",
+        "-o",
+        "colors-dark.regular2=00FF41",
+        "-o",
+        "colors-dark.bright2=00FF41",
         "-e",
         str(OPEN_UPDATES.parent / "znertia-update"),
     ]
-    assert args[6] == str(ZUPDATE)
-    assert len(args) == 7
+    assert args[-1] == str(ZUPDATE)
+
+
+def test_update_window_is_floating_960x605_at_075_opacity() -> None:
+    text = WINDOWRULES.read_text(encoding="utf-8")
+    block = text.split("name = znertia-update-window", 1)[1]
+    assert "match:class = znertia-update" in block
+    assert "float = true" in block
+    assert "center = true" in block
+    assert "size = 960 605" in block
 
 
 def test_system_control_tree_is_deployed_without_new_manifest_entry() -> None:

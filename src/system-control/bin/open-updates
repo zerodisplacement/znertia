@@ -1,5 +1,7 @@
 #!/bin/sh
 # Walker → Updates: open the native ZNERTIA incremental update TUI in Foot.
+# Matrix-style floating window: 960x605 at 0.75 opacity (see the
+# znertia-update windowrule in hyprland/windowrules.conf).
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -10,4 +12,10 @@ if ! command -v foot >/dev/null 2>&1; then
     exit 1
 fi
 
-exec foot -a znertia-update --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e "$UPDATE_TUI"
+exec foot -a znertia-update --window-size-pixels=960x605 \
+    -o colors-dark.alpha=0.75 \
+    -o colors-dark.background=000A00 \
+    -o colors-dark.foreground=00FF41 \
+    -o colors-dark.regular2=00FF41 \
+    -o colors-dark.bright2=00FF41 \
+    -e "$UPDATE_TUI"

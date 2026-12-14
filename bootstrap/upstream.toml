@@ -35,11 +35,13 @@ runtime = [
     "bluez",
     "btop",
     "ca-certificates",
+    "cage",
     "fastfetch",
     "flatpak",
     "fontconfig",
     "foot",
     "grim",
+    "gtkgreet",
     "hyprland",
     "hyprland-guiutils",
     "hyprlock",
@@ -59,6 +61,7 @@ runtime = [
     "power-profiles-daemon",
     "python3",
     "qt6-wayland",
+    "seatd",
     "slurp",
     "swaybg",
     "waybar",
@@ -201,6 +204,8 @@ required = [
     "gsettings",
     "python3",
     "systemctl",
+    "cage",
+    "gtkgreet",
 ]
 
 [commands.optional]
@@ -220,5 +225,6 @@ items = [
     "Debian foot, mako, and swaybg are used instead of the audited user-local builds.",
     "nmrs-tui exists under ~/.cargo/bin on the audited host; it is not installed by this manifest.",
     "bluetui is referenced by the Waybar Bluetooth click action but is not installed by this manifest.",
-    "No display manager or autologin mechanism is configured; start Hyprland from the TTY for now.",
+    "Graphical login is greetd + gtkgreet under cage; Stage E owns /etc/greetd and does not configure autologin.",
+    "The greeter uses a system copy of the CaskaydiaCove mono font for _greetd; theme changes refresh /etc/greetd assets when the login stage is re-run.",
 ]

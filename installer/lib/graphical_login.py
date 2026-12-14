@@ -1,23 +1,41 @@
-"""Minimal Debian-compatible graphical login for ZNERTIA (greetd + tuigreet).
+"""Graphical ZNERTIA authentication (greetd + gtkgreet under cage).
 
 A user must not be left at a TTY after installation. This module installs a
-minimal login manager (`greetd` + `tuigreet`), configures it to launch the
-ZNERTIA Hyprland Wayland session for the intended user, enables it, and sets
-`graphical.target` as the systemd default. No root desktop session; the
-greeter account (Debian's `_greetd`) only runs the greeter, `Hyprland` runs as
-the chosen user. Existing boot configuration is preserved; existing
-`/etc/greetd/config.toml` is backed up; nothing is blindly overwritten; narrow
-`sudo`; safe failure (never fatal, warns + restores).
+minimal graphical login stack:
 
-No display-manager scope expansion: a single minimal greetd session.
+* ``greetd`` owns the VT and authenticates through PAM.
+* ``cage`` is the kiosk Wayland compositor (single full-screen client).
+* ``gtkgreet`` is the GTK3 greeter. It reads a theme-derived stylesheet and
+  starts the configured session only after greetd/PAM succeeds.
+* ``seatd`` grants the unprivileged ``_greetd`` account access to the DRM and
+  input seat; the account is added to the ``video``/``render`` groups.
+
+The greeter never reads the target user's home. Stage D generates the
+stylesheet from the active theme; Stage E copies it, the wallpaper, and the
+font needed by the greeter into system-owned locations under ``/etc/greetd``
+and ``/usr/local/share/fonts``. Existing configuration is backed up before it
+is replaced, the graphical target is selected, and no autologin or
+``[initial_session]`` is configured. Failures are reported and never break an
+installation.
+
+Recovery is preserved with ``cage -s`` (VT switching) and the normal getty on
+other VTs. The greeter stack is enabled but never started by this module: a
+temporary ``policy-rc.d`` stops Debian's package postinst from putting the
+packaged agreety on a VT during installation, so the next boot is the first
+real test.
 """
 
 from __future__ import annotations
 
+import grp
 import os
 import pwd
+import re
+import struct
 import tempfile
-from dataclasses import dataclass, field
+import tomllib
+import zlib
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -25,33 +43,156 @@ from .log import Logger
 from .privileges import Privileges
 from .runner import CommandNotFound, CommandResult, Runner, RunnerError
 
-PACKAGES = ("greetd", "tuigreet")
+PACKAGES = ("cage", "greetd", "gtkgreet", "seatd")
+
 GREETD_CONFIG = Path("/etc/greetd/config.toml")
+GREETD_ENVIRONMENTS = Path("/etc/greetd/environments")
+GREETER_CSS = Path("/etc/greetd/znertia-greeter.css")
+GREETER_BACKGROUND = Path("/etc/greetd/znertia-greeter-wallpaper")
+GREETER_SESSION = Path("/usr/share/wayland-sessions/znertia.desktop")
+SEATD_DROPIN = Path("/etc/systemd/system/greetd.service.d/10-znertia-seatd.conf")
+SYSTEM_FONT_DIR = Path("/usr/local/share/fonts/znertia")
+
 GREETD_SERVICE = "greetd.service"
+SEATD_SERVICE = "seatd.service"
+
+# Debian's greetd postinst starts the packaged greeter through invoke-rc.d,
+# which would put agreety on the greeter VT while the installer is still
+# running. A temporary policy-rc.d (Debian's supported hook) suppresses unit
+# starts for this one apt transaction; the file is removed immediately
+# afterwards and the greeter is enabled, never started, by this stage.
+POLICY_RC_D = Path("/usr/sbin/policy-rc.d")
+POLICY_RC_CONTENT = b"""\
+#!/bin/sh
+# Temporary ZNERTIA guard: do not start services while the greeter stack is
+# installed. Removed by graphical_login as soon as apt-get returns.
+exit 101
+"""
+
 # Debian's greetd package creates the unprivileged `_greetd` account; older
 # configurations may use `greeter`. Never invent a user that does not exist:
 # greetd refuses to start when its configured session user is missing.
 GREETD_USERS = ("_greetd", "greeter")
 GREETD_USER = GREETD_USERS[0]
+
 # Debian's package defaults to VT 7, which does not collide with the standard
 # getty@tty1 login service. VT 1 is already owned by getty after boot.
 GREETD_VT = 7
-SESSION_COMMAND = "Hyprland"
-TUIGREET_BIN = "/usr/bin/tuigreet"
+
+# Debian's Hyprland package ships this wrapper; fall back to the executable if
+# a local build does not provide the wrapper.
+SESSION_COMMANDS = ("start-hyprland", "Hyprland")
+SESSION_COMMAND = "/usr/bin/start-hyprland"
+SESSION_ID = "znertia"
+
+CAGE_BIN = "/usr/bin/cage"
+GTKGREET_BIN = "/usr/bin/gtkgreet"
 APT_OPTS = ("-o", "Dpkg::Use-Pty=0")
 INSTALL_OPTS = ("-y", "--no-install-recommends")
 
 GREETD_TEMPLATE = """\
-# ZNERTIA minimal greetd configuration (generated; existing file backed up).
-# greeter runs only the login UI; the session runs as the authenticated user.
+# ZNERTIA graphical login (generated; existing file backed up).
+# greetd authenticates through PAM; cage is the kiosk seat and gtkgreet is the
+# only client. No autologin and no initial_session are configured.
 
 [terminal]
 vt = {vt}
 
 [default_session]
-command = "{command} --time --remember --asterisks --cmd {session}"
+command = "{command}"
 user = "{greeter}"
 """
+
+SESSION_TEMPLATE = """\
+[Desktop Entry]
+Name=ZNERTIA
+Comment=ZNERTIA Hyprland session
+Exec={command}
+Type=Application
+Terminal=false
+DesktopNames=Hyprland;ZNERTIA;
+"""
+
+SEATD_DROPIN_TEMPLATE = """\
+# Generated by ZNERTIA Stage E: cage needs the seatd seat before it starts.
+[Unit]
+Wants=seatd.service
+After=seatd.service
+"""
+
+FALLBACK_CSS = """\
+window {
+  background-color: #2E3440;
+  background-image: linear-gradient(rgba(46, 52, 64, 0.78), rgba(46, 52, 64, 0.78)), url("file:///etc/greetd/znertia-greeter-wallpaper");
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+  color: #D8DEE9;
+  font-family: monospace;
+  font-size: 13px;
+}
+#window {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  min-width: 0;
+}
+#clock { color: transparent; opacity: 0; font-size: 1px; min-height: 0; margin: -34px 0 -10px 0; padding: 0; }
+#body {
+  background-color: rgba(46, 52, 64, 0.80);
+  border: 1px solid rgba(76, 86, 106, 0.40);
+  border-bottom: 2px solid rgba(136, 192, 208, 0.80);
+  border-radius: 0;
+  margin: 0;
+  padding: 12px 14px 10px 14px;
+  min-width: 0;
+}
+#body label { color: #E5E9F0; font-family: monospace; font-size: 11px; margin: 0 0 4px 0; padding: 0; }
+#input-field { min-width: 380px; min-height: 52px; padding: 0 14px; border: 1px solid rgba(76, 86, 106, 0.53); border-radius: 0; background-color: rgba(59, 66, 82, 0.75); color: #D8DEE9; font-family: monospace; font-size: 13px; }
+#input-field:focus { border-color: rgba(136, 192, 208, 0.80); }
+#command-selector { opacity: 0; min-width: 0; min-height: 0; margin: -30px 0 0 0; padding: 0; border: none; background: transparent; color: transparent; font-size: 1px; }
+#body button { background: none; border: none; border-radius: 0; color: rgba(136, 192, 208, 0.90); font-family: monospace; font-size: 11px; padding: 4px 8px; min-width: 0; min-height: 0; }
+"""
+
+DEFAULT_PALETTE: dict[str, dict[str, str]] = {
+    "background": {"primary": "#2E3440", "secondary": "#3B4252", "tertiary": "#434C5E"},
+    "foreground": {"primary": "#D8DEE9", "secondary": "#E5E9F0", "muted": "#4C566A"},
+    "accent": {"primary": "#88C0D0", "secondary": "#8FBCBB"},
+    "status": {
+        "success": "#A3BE8C",
+        "warning": "#EBCB8B",
+        "error": "#BF616A",
+        "info": "#5E81AC",
+    },
+    "border": {"active": "#81A1C1", "inactive": "#4C566A"},
+    "selection": {"background": "#434C5E", "foreground": "#ECEFF4"},
+    "surface": {"primary": "#3B4252", "secondary": "#434C5E", "elevated": "#4C566A"},
+}
+
+HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+THEME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+TOKEN_RE = re.compile(
+    r"palette\.([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)"
+    r"(?:\.(rgb|rgba\((0(?:\.\d+)?|1(?:\.0+)?)\)))?"
+)
+PLACEHOLDER_RE = re.compile(r"\{\{\s*(.*?)\s*\}\}")
+
+
+@dataclass(frozen=True)
+class GreeterPaths:
+    """System-owned paths written by Stage E (overridable for tests)."""
+
+    config: Path = GREETD_CONFIG
+    environments: Path = GREETD_ENVIRONMENTS
+    css: Path = GREETER_CSS
+    background: Path = GREETER_BACKGROUND
+    session: Path = GREETER_SESSION
+    seatd_dropin: Path = SEATD_DROPIN
+    font_dir: Path = SYSTEM_FONT_DIR
+
+
+GREETER_PATHS = GreeterPaths()
 
 
 @dataclass
@@ -62,11 +203,24 @@ class GraphicalLoginReport:
     packages_installed: tuple[str, ...] = ()
     config_path: str = ""
     config_backup: str | None = None
+    environments_path: str = ""
+    greeter_css_path: str = ""
+    greeter_background_path: str = ""
+    session_path: str = ""
+    seatd_dropin_path: str = ""
+    greeter_command: str = ""
     session_command: str = SESSION_COMMAND
+    session_id: str = SESSION_ID
     greeter_user: str = ""
     greeter_vt: int = GREETD_VT
+    css_source: str = ""
+    background_source: str = ""
+    font_installed: tuple[str, ...] = ()
     service_enabled: bool = False
+    seatd_enabled: bool = False
     default_target: bool = False
+    service_start_suppressed: bool = False
+    backups: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -78,11 +232,24 @@ class GraphicalLoginReport:
             "packages_installed": list(self.packages_installed),
             "config_path": self.config_path,
             "config_backup": self.config_backup,
+            "environments_path": self.environments_path,
+            "greeter_css_path": self.greeter_css_path,
+            "greeter_background_path": self.greeter_background_path,
+            "session_path": self.session_path,
+            "seatd_dropin_path": self.seatd_dropin_path,
+            "greeter_command": self.greeter_command,
             "session_command": self.session_command,
+            "session_id": self.session_id,
             "greeter_user": self.greeter_user,
             "greeter_vt": self.greeter_vt,
+            "css_source": self.css_source,
+            "background_source": self.background_source,
+            "font_installed": list(self.font_installed),
             "service_enabled": self.service_enabled,
+            "seatd_enabled": self.seatd_enabled,
             "default_target": self.default_target,
+            "service_start_suppressed": self.service_start_suppressed,
+            "backups": dict(self.backups),
             "warnings": list(self.warnings),
         }
 
@@ -113,15 +280,21 @@ def _privileged(
         return CommandResult(argv=tuple(command), returncode=127, stdout="", stderr=str(exc))
 
 
-def _tuigreet_command(runner: Runner) -> str:
-    # Prefer absolute tuigreet if present.
-    if os.path.isfile(TUIGREET_BIN):
-        return TUIGREET_BIN
-    return "tuigreet"
-
-
-def _greetd_command_string(runner: Runner) -> str:
-    return _tuigreet_command(runner)
+def _privileged_ok(
+    runner: Runner,
+    privileges: Privileges,
+    argv: list[str],
+    report: GraphicalLoginReport,
+    logger: Logger,
+    action: str,
+    *,
+    timeout: float = 900.0,
+) -> bool:
+    result = _privileged(runner, privileges, argv, timeout=timeout)
+    if result.ok:
+        return True
+    _warn(report, logger, f"{action}: {result.first_error_line}")
+    return False
 
 
 def _resolve_greeter_user() -> str | None:
@@ -141,26 +314,480 @@ def _resolve_greeter_user() -> str | None:
     return None
 
 
+def _resolve_session_command(runner: Runner) -> str:
+    for name in SESSION_COMMANDS:
+        found = runner.which(name)
+        if found:
+            return found
+    return SESSION_COMMAND
+
+
+def _greeter_groups() -> tuple[str, ...]:
+    groups = ["video"]
+    try:
+        grp.getgrnam("render")
+    except (KeyError, OSError):
+        pass
+    else:
+        groups.append("render")
+    return tuple(groups)
+
+
+def _greeter_command(runner: Runner, css_path: Path, session_command: str) -> str:
+    cage = runner.which("cage") or CAGE_BIN
+    gtkgreet = runner.which("gtkgreet") or GTKGREET_BIN
+    return (
+        f"{cage} -s -- {gtkgreet} "
+        f"--command {session_command} --style {css_path}"
+    )
+
+
+def _active_theme(home: Path | None, fallback: str | None) -> str:
+    if home is not None:
+        state = home / ".config" / "theme-system" / "state" / "current-theme"
+        try:
+            value = state.read_text(encoding="utf-8").strip()
+        except OSError:
+            value = ""
+        if value and THEME_RE.fullmatch(value):
+            return value
+    if fallback and THEME_RE.fullmatch(fallback):
+        return fallback
+    return "nord"
+
+
+def _load_palette(home: Path | None, theme: str) -> dict[str, dict[str, str]]:
+    if home is None or not THEME_RE.fullmatch(theme):
+        return DEFAULT_PALETTE
+    path = home / ".config" / "theme-system" / "themes" / theme / "colors.toml"
+    try:
+        with path.open("rb") as handle:
+            doc = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return DEFAULT_PALETTE
+    palette = doc.get("palette")
+    if not isinstance(palette, dict):
+        return DEFAULT_PALETTE
+    resolved: dict[str, dict[str, str]] = {}
+    for group, values in palette.items():
+        if not isinstance(values, dict):
+            continue
+        resolved[group] = {
+            key: value
+            for key, value in values.items()
+            if isinstance(key, str) and isinstance(value, str) and HEX_RE.fullmatch(value)
+        }
+    if not all(group in resolved for group in DEFAULT_PALETTE):
+        return DEFAULT_PALETTE
+    return {
+        group: {**DEFAULT_PALETTE[group], **resolved.get(group, {})}
+        for group in DEFAULT_PALETTE
+    }
+
+
+def _load_font_mono(home: Path | None) -> str:
+    if home is None:
+        return "monospace"
+    root = home / ".config" / "theme-system"
+    state = root / "state" / "font"
+    try:
+        font_id = state.read_text(encoding="utf-8").strip()
+    except OSError:
+        font_id = ""
+    try:
+        with (root / "fonts" / "fonts.toml").open("rb") as handle:
+            doc = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return "monospace"
+    fonts = doc.get("fonts")
+    if not isinstance(fonts, dict) or not fonts:
+        return "monospace"
+    if not font_id:
+        meta = doc.get("meta")
+        if isinstance(meta, dict):
+            font_id = str(meta.get("default") or "")
+    entry = fonts.get(font_id)
+    if not isinstance(entry, dict):
+        return "monospace"
+    mono = entry.get("mono")
+    return mono if isinstance(mono, str) and mono.strip() else "monospace"
+
+
+def _render_template(text: str, palette: dict[str, dict[str, str]], font: str) -> str:
+    def replace_token(match: re.Match[str]) -> str:
+        token = match.group(1).strip()
+        if token == "font.mono":
+            return font
+        parsed = TOKEN_RE.fullmatch(token)
+        if not parsed:
+            raise ValueError(f"unsupported greeter token: {token}")
+        group, key, derived, alpha = parsed.groups()
+        value = palette[group][key]
+        if derived is None:
+            return value
+        if derived == "rgb":
+            return value[1:]
+        channels = [int(value[i : i + 2], 16) for i in (1, 3, 5)]
+        return f"rgba({channels[0]}, {channels[1]}, {channels[2]}, {alpha})"
+
+    rendered = PLACEHOLDER_RE.sub(replace_token, text)
+    if "{{" in rendered or "}}" in rendered:
+        raise ValueError("unresolved greeter token")
+    return rendered
+
+
+def _greeter_css(
+    home: Path | None,
+    theme: str | None,
+    repo_root: Path | None,
+) -> tuple[str, str]:
+    """Return the stylesheet and a human-readable source description."""
+
+    if home is not None:
+        generated = home / ".config" / "theme-system" / "generated" / "greetd" / "gtkgreet.css"
+        try:
+            text = generated.read_text(encoding="utf-8")
+        except OSError:
+            pass
+        else:
+            if text.strip() and "{{" not in text:
+                return text, str(generated)
+
+    palette = _load_palette(home, _active_theme(home, theme))
+    font = _load_font_mono(home)
+    if repo_root is not None:
+        template = (
+            repo_root
+            / "src"
+            / "theme-system"
+            / "templates"
+            / "greetd"
+            / "gtkgreet.css.template"
+        )
+        try:
+            source = template.read_text(encoding="utf-8")
+            return _render_template(source, palette, font), str(template)
+        except (OSError, ValueError, KeyError):
+            pass
+    try:
+        return _render_template(FALLBACK_CSS, palette, font), "built-in fallback"
+    except (ValueError, KeyError):
+        return FALLBACK_CSS, "built-in fallback"
+
+
+def _theme_metadata(home: Path, theme: str) -> dict[str, Any]:
+    if not THEME_RE.fullmatch(theme):
+        return {}
+    path = home / ".config" / "theme-system" / "themes" / theme / "colors.toml"
+    try:
+        with path.open("rb") as handle:
+            doc = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    metadata = doc.get("metadata")
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def _solid_png(color: str) -> bytes:
+    """Return a 1x1 RGB PNG so the CSS background is always loadable."""
+
+    if not HEX_RE.fullmatch(color):
+        color = DEFAULT_PALETTE["background"]["primary"]
+    rgb = bytes(int(color[i : i + 2], 16) for i in (1, 3, 5))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(b"\x00" + rgb))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _wallpaper(
+    home: Path | None, theme: str, palette: dict[str, dict[str, str]]
+) -> tuple[bytes, str]:
+    if home is not None:
+        current = home / ".config" / "theme-system" / "generated" / "wallpaper" / "current"
+        try:
+            resolved = current.resolve(strict=True)
+        except OSError:
+            resolved = None
+        if resolved is not None and resolved.is_file():
+            try:
+                return resolved.read_bytes(), str(resolved)
+            except OSError:
+                pass
+
+        metadata = _theme_metadata(home, theme)
+        wallpaper = metadata.get("wallpaper")
+        if isinstance(wallpaper, str) and wallpaper:
+            candidate = (
+                home
+                / ".config"
+                / "theme-system"
+                / "themes"
+                / theme
+                / wallpaper
+            )
+            try:
+                if candidate.is_file():
+                    return candidate.read_bytes(), str(candidate)
+            except OSError:
+                pass
+
+    return _solid_png(palette["background"]["primary"]), "solid palette fallback"
+
+
+def _merge_environments(existing: str, session: str) -> str:
+    kept: list[str] = []
+    session_name = Path(session).name
+    for line in existing.splitlines():
+        value = line.strip()
+        if not value or value.startswith("#"):
+            continue
+        same_session = value == session or (
+            " " not in value and Path(value).name == session_name
+        )
+        if same_session or value in kept:
+            continue
+        kept.append(value)
+    return "\n".join([session, *kept]) + "\n"
+
+
+def _backup_existing(
+    runner: Runner,
+    privileges: Privileges,
+    path: Path,
+    report: GraphicalLoginReport,
+    logger: Logger,
+) -> bool:
+    """Preserve an existing system file once; never overwrite a first backup."""
+
+    if not path.exists() and not path.is_symlink():
+        return True
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        _warn(report, logger, f"cannot read existing {path}: {exc}; leaving it untouched")
+        return False
+    backup = path.with_name(path.name + ".znertia-backup")
+    if backup.exists():
+        report.backups[str(path)] = str(backup)
+        return True
+    if not _privileged_ok(
+        runner,
+        privileges,
+        ["mkdir", "-p", str(path.parent)],
+        report,
+        logger,
+        f"could not create {path.parent}",
+    ):
+        return False
+    if not _install_bytes(runner, privileges, data, backup, report, logger):
+        return False
+    report.backups[str(path)] = str(backup)
+    return True
+
+
+def _install_bytes(
+    runner: Runner,
+    privileges: Privileges,
+    data: bytes,
+    destination: Path,
+    report: GraphicalLoginReport,
+    logger: Logger,
+    *,
+    mode: str = "0644",
+) -> bool:
+    if not _privileged_ok(
+        runner,
+        privileges,
+        ["mkdir", "-p", str(destination.parent)],
+        report,
+        logger,
+        f"could not create {destination.parent}",
+    ):
+        return False
+    fd, tmp = tempfile.mkstemp(prefix=f"znertia-{destination.name}.")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        return _privileged_ok(
+            runner,
+            privileges,
+            ["install", "-m", mode, tmp, str(destination)],
+            report,
+            logger,
+            f"could not write {destination}",
+        )
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def _install_font(
+    runner: Runner,
+    privileges: Privileges,
+    home: Path | None,
+    font_dir: Path,
+    report: GraphicalLoginReport,
+    logger: Logger,
+) -> tuple[str, ...]:
+    """Copy the mono font family used by the greeter to a system font dir.
+
+    The greeter runs as `_greetd`; user-local fonts are not visible to it.
+    Only the CaskaydiaCove Mono files are copied, keeping the system copy small
+    and leaving the user's font runtime untouched. A missing runtime is not
+    fatal: the stylesheet falls back to monospace.
+    """
+
+    if home is None:
+        return ()
+    source = home / ".local" / "share" / "fonts" / "CaskaydiaCove"
+    if not source.is_dir():
+        _warn(
+            report,
+            logger,
+            f"font runtime not found at {source}; greeter falls back to monospace",
+        )
+        return ()
+    files = sorted(
+        path
+        for path in source.iterdir()
+        if path.is_file() and "Mono" in path.name and path.suffix.lower() in {".ttf", ".otf"}
+    )
+    if not files:
+        _warn(report, logger, f"no mono font files found in {source}; greeter falls back to monospace")
+        return ()
+    if not _privileged_ok(
+        runner,
+        privileges,
+        ["mkdir", "-p", str(font_dir)],
+        report,
+        logger,
+        f"could not create {font_dir}",
+    ):
+        return ()
+    installed: list[str] = []
+    for font in files:
+        if _privileged_ok(
+            runner,
+            privileges,
+            ["install", "-m", "0644", str(font), str(font_dir / font.name)],
+            report,
+            logger,
+            f"could not install font {font.name}",
+        ):
+            installed.append(font.name)
+    if installed:
+        _privileged_ok(
+            runner,
+            privileges,
+            ["fc-cache", "-f", str(font_dir)],
+            report,
+            logger,
+            "could not refresh the system font cache",
+        )
+    return tuple(installed)
+
+
+def _suppress_service_start(
+    runner: Runner,
+    privileges: Privileges,
+    policy_rc: Path,
+    report: GraphicalLoginReport,
+    logger: Logger,
+) -> bool:
+    """Install a temporary policy-rc.d so apt cannot start the greeter.
+
+    Returns True only when this call created the file and therefore owns its
+    removal. A pre-existing policy-rc.d is never modified: the administrator
+    may already use it to control service starts.
+    """
+
+    if policy_rc.exists() or policy_rc.is_symlink():
+        return False
+    if not _install_bytes(
+        runner,
+        privileges,
+        POLICY_RC_CONTENT,
+        policy_rc,
+        report,
+        logger,
+        mode="0755",
+    ):
+        return False
+    report.service_start_suppressed = True
+    return True
+
+
+def _release_service_start(
+    runner: Runner,
+    privileges: Privileges,
+    policy_rc: Path,
+    report: GraphicalLoginReport,
+    logger: Logger,
+) -> None:
+    _privileged_ok(
+        runner,
+        privileges,
+        ["rm", "-f", str(policy_rc)],
+        report,
+        logger,
+        f"could not remove temporary {policy_rc}; service starts stay blocked until it is removed",
+    )
+
+
 def apply_graphical_login(
     *,
     runner: Runner,
     privileges: Privileges,
     logger: Logger,
     dry_run: bool = False,
-    session_command: str = SESSION_COMMAND,
-    config_path: Path = GREETD_CONFIG,
+    home: Path | None = None,
+    repo_root: Path | None = None,
+    theme: str | None = None,
+    session_id: str = SESSION_ID,
+    session_command: str | None = None,
+    paths: GreeterPaths = GREETER_PATHS,
+    config_path: Path | None = None,
     packages: tuple[str, ...] = PACKAGES,
     greeter_user: str | None = None,
+    policy_rc: Path = POLICY_RC_D,
 ) -> GraphicalLoginReport:
-    """Install + configure greetd + tuigreet for a ZNERTIA Hyprland session.
+    """Install and configure greetd + cage + gtkgreet for ZNERTIA.
 
-    Never raises. Safe failure + restore. Does not touch GRUB/Plymouth.
+    Never raises. Existing system files are backed up before replacement, no
+    live unit is restarted, and a failure leaves the previous login
+    configuration in place where possible.
     """
+
+    if config_path is not None:
+        paths = replace(paths, config=config_path)
+    if session_id != SESSION_ID and paths.session == GREETER_SESSION:
+        paths = replace(paths, session=Path(f"/usr/share/wayland-sessions/{session_id}.desktop"))
 
     report = GraphicalLoginReport(
         dry_run=dry_run,
-        config_path=str(config_path),
-        session_command=session_command,
+        config_path=str(paths.config),
+        environments_path=str(paths.environments),
+        greeter_css_path=str(paths.css),
+        greeter_background_path=str(paths.background),
+        session_path=str(paths.session),
+        seatd_dropin_path=str(paths.seatd_dropin),
+        session_id=session_id,
+        session_command=session_command or SESSION_COMMAND,
     )
 
     try:
@@ -174,22 +801,45 @@ def apply_graphical_login(
             _warn(report, logger, "systemctl not available; cannot enable graphical login")
             return report
 
-        # 1. Install minimal login manager.
+        # 1. Install the greeter stack. greetd is installed here rather than in
+        # the early package stage so it cannot take over a VT before its
+        # configuration and assets exist.
         missing = tuple(p for p in packages if not _installed(runner, p))
         if missing:
             if dry_run:
                 logger.info("graphical-login: dry run: would install " + ", ".join(missing))
             else:
-                _privileged(runner, privileges, ["apt-get", *APT_OPTS, "update"], timeout=600.0)
-                result = _privileged(
-                    runner, privileges, ["apt-get", *APT_OPTS, *INSTALL_OPTS, "install", *missing]
+                suppressed = _suppress_service_start(
+                    runner, privileges, policy_rc, report, logger
                 )
+                try:
+                    _privileged(
+                        runner,
+                        privileges,
+                        ["apt-get", *APT_OPTS, "update"],
+                        timeout=600.0,
+                    )
+                    result = _privileged(
+                        runner,
+                        privileges,
+                        ["apt-get", *APT_OPTS, *INSTALL_OPTS, "install", *missing],
+                    )
+                finally:
+                    if suppressed:
+                        _release_service_start(
+                            runner, privileges, policy_rc, report, logger
+                        )
                 if not result.ok:
-                    _warn(report, logger, f"could not install {', '.join(missing)}: {result.first_error_line}")
+                    _warn(
+                        report,
+                        logger,
+                        f"could not install {', '.join(missing)}: {result.first_error_line}",
+                    )
                     return report
                 report.packages_installed = tuple(p for p in missing if _installed(runner, p))
 
-        # 2. Render config. Preserve existing via backup; don't clobber.
+        # 2. Resolve accounts before writing any configuration greetd cannot
+        # start with.
         resolved_user = greeter_user or _resolve_greeter_user()
         if resolved_user is None:
             if not dry_run:
@@ -206,96 +856,182 @@ def apply_graphical_login(
                 f"graphical-login: dry run: no greeter account yet; would use {resolved_user}"
             )
         report.greeter_user = resolved_user
+
+        cage = runner.which("cage")
+        gtkgreet = runner.which("gtkgreet")
+        if not dry_run and (cage is None or gtkgreet is None):
+            _warn(
+                report,
+                logger,
+                "cage/gtkgreet are not installed; refusing to replace the existing login",
+            )
+            return report
+
+        resolved_session = session_command or _resolve_session_command(runner)
+        report.session_command = resolved_session
+        report.greeter_command = _greeter_command(runner, paths.css, resolved_session)
         report.greeter_vt = GREETD_VT
 
-        greeter = _greetd_command_string(runner)
-        rendered = GREETD_TEMPLATE.format(
-            command=greeter,
-            session=session_command,
-            greeter=resolved_user,
+        # 3. Resolve theme-derived assets before touching system files.
+        active_theme = _active_theme(home, theme)
+        palette = _load_palette(home, active_theme)
+        css_text, css_source = _greeter_css(home, theme, repo_root)
+        # The generated stylesheet names the canonical system path. Rewrite it
+        # to the path this run actually installs so an override stays coherent.
+        css_text = css_text.replace(str(GREETER_BACKGROUND), str(paths.background))
+        background, background_source = _wallpaper(home, active_theme, palette)
+        report.css_source = css_source
+        report.background_source = background_source
+
+        existing_environments = ""
+        try:
+            existing_environments = paths.environments.read_text(encoding="utf-8")
+        except OSError:
+            pass
+        environments = _merge_environments(existing_environments, resolved_session)
+
+        config = GREETD_TEMPLATE.format(
             vt=GREETD_VT,
+            command=report.greeter_command,
+            greeter=resolved_user,
         )
+        desktop = SESSION_TEMPLATE.format(command=resolved_session)
+        dropin = SEATD_DROPIN_TEMPLATE
 
         if dry_run:
-            logger.info(f"graphical-login: dry run: would write {config_path} + enable {GREETD_SERVICE} + set-default graphical.target")
+            logger.info(
+                "graphical-login: dry run: would write "
+                f"{paths.config}, {paths.environments}, {paths.css}, "
+                f"{paths.background}, {paths.session}, {paths.seatd_dropin}; "
+                f"add {resolved_user} to {', '.join(_greeter_groups())}; "
+                f"enable {SEATD_SERVICE} + {GREETD_SERVICE}; set graphical.target"
+            )
             return report
 
-        # Backup existing config.
-        backup_made = False
-        if config_path.exists():
-            try:
-                original = config_path.read_bytes()
-            except OSError:
-                original = b""
-            backup_path = config_path.with_suffix(config_path.suffix + ".znertia-backup")
-            fd, tmp = tempfile.mkstemp(prefix="znertia-greetd-backup.")
-            try:
-                with os.fdopen(fd, "wb") as handle:
-                    handle.write(original)
-                result = _privileged(runner, privileges, ["mkdir", "-p", str(config_path.parent)])
-                result = _privileged(runner, privileges, ["install", "-m", "0644", tmp, str(backup_path)])
-                if result.ok:
-                    report.config_backup = str(backup_path)
-                    backup_made = True
-                else:
-                    _warn(report, logger, f"could not back up {config_path}: {result.first_error_line}")
-            finally:
-                try:
-                    os.unlink(tmp)
-                except OSError:
-                    pass
+        # 4. Seat access: cage runs as the unprivileged greeter user and needs
+        # the video/render groups granted by seatd (`seatd -g video`).
+        groups = _greeter_groups()
+        if groups:
+            if not _privileged_ok(
+                runner,
+                privileges,
+                ["usermod", "-aG", ",".join(groups), resolved_user],
+                report,
+                logger,
+                f"could not add {resolved_user} to {', '.join(groups)}; refusing to write a greeter that cannot open the seat",
+            ):
+                return report
 
-        mkdir = _privileged(runner, privileges, ["mkdir", "-p", str(config_path.parent)])
-        if not mkdir.ok:
-            _warn(report, logger, f"could not create {config_path.parent}: {mkdir.first_error_line}")
+        # 5. Preserve every file we are about to own.
+        for path in (
+            paths.config,
+            paths.environments,
+            paths.css,
+            paths.background,
+            paths.session,
+            paths.seatd_dropin,
+        ):
+            if not _backup_existing(runner, privileges, path, report, logger):
+                return report
+
+        report.config_backup = report.backups.get(str(paths.config))
+
+        # 6. Install system-owned assets. The config is written last so a
+        # partial asset failure cannot leave greetd pointed at missing files.
+        if not _install_bytes(runner, privileges, environments.encode("utf-8"), paths.environments, report, logger):
+            return report
+        if not _install_bytes(runner, privileges, css_text.encode("utf-8"), paths.css, report, logger):
+            return report
+        if not _install_bytes(runner, privileges, background, paths.background, report, logger):
+            return report
+        if not _install_bytes(runner, privileges, desktop.encode("utf-8"), paths.session, report, logger):
+            return report
+        if not _install_bytes(runner, privileges, dropin.encode("utf-8"), paths.seatd_dropin, report, logger):
             return report
 
-        fd, tmp = tempfile.mkstemp(prefix="znertia-greetd.")
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(rendered.encode("utf-8"))
-            result = _privileged(runner, privileges, ["install", "-m", "0644", tmp, str(config_path)])
-        finally:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
+        report.font_installed = _install_font(
+            runner, privileges, home, paths.font_dir, report, logger
+        )
 
-        if not result.ok:
-            _warn(report, logger, f"could not write {config_path}: {result.first_error_line}")
+        if not _install_bytes(runner, privileges, config.encode("utf-8"), paths.config, report, logger):
             return report
 
-        # 3. Enable greetd; make graphical.target default. Preserve other config.
-        enable = _privileged(runner, privileges, ["systemctl", "enable", GREETD_SERVICE])
-        if not enable.ok:
-            _warn(report, logger, f"could not enable {GREETD_SERVICE}: {enable.first_error_line}")
+        # 7. Enable the seat and greeter, then select the graphical target.
+        # No live start/restart: the next boot is the first real test.
+        _privileged_ok(
+            runner,
+            privileges,
+            ["systemctl", "daemon-reload"],
+            report,
+            logger,
+            "could not reload units; the seatd ordering drop-in applies on next boot",
+        )
+
+        if not _privileged_ok(
+            runner,
+            privileges,
+            ["systemctl", "enable", SEATD_SERVICE],
+            report,
+            logger,
+            f"could not enable {SEATD_SERVICE}",
+        ):
+            return report
+        report.seatd_enabled = True
+
+        if not _privileged_ok(
+            runner,
+            privileges,
+            ["systemctl", "enable", GREETD_SERVICE],
+            report,
+            logger,
+            f"could not enable {GREETD_SERVICE}",
+        ):
             return report
         report.service_enabled = True
 
-        target = _privileged(runner, privileges, ["systemctl", "set-default", "graphical.target"])
-        if not target.ok:
-            _warn(report, logger, f"could not set graphical.target: {target.first_error_line}")
+        if not _privileged_ok(
+            runner,
+            privileges,
+            ["systemctl", "set-default", "graphical.target"],
+            report,
+            logger,
+            "could not set graphical.target",
+        ):
             return report
         report.default_target = True
 
         report.applied = True
         logger.ok(
-            f"graphical login: greetd + tuigreet ({resolved_user}, vt {GREETD_VT}) "
-            f"-> {session_command}; graphical.target default"
+            f"graphical login: greetd + gtkgreet under cage ({resolved_user}, vt {GREETD_VT}) "
+            f"-> {resolved_session}; graphical.target default (active on next boot)"
         )
     except Exception as exc:  # noqa: BLE001 - never break installation
-        _warn(report, logger, f"unexpected error: {exc}; existing login configuration preserved where possible")
+        _warn(
+            report,
+            logger,
+            f"unexpected error: {exc}; existing login configuration preserved where possible",
+        )
     return report
 
 
 __all__ = [
     "GREETD_CONFIG",
+    "GREETD_ENVIRONMENTS",
     "GREETD_SERVICE",
     "GREETD_USER",
     "GREETD_USERS",
     "GREETD_VT",
-    "PACKAGES",
-    "SESSION_COMMAND",
+    "GREETER_BACKGROUND",
+    "GREETER_CSS",
+    "GREETER_PATHS",
+    "GREETER_SESSION",
+    "GreeterPaths",
     "GraphicalLoginReport",
+    "PACKAGES",
+    "SEATD_DROPIN",
+    "SEATD_SERVICE",
+    "SESSION_COMMAND",
+    "SESSION_ID",
+    "SYSTEM_FONT_DIR",
     "apply_graphical_login",
 ]

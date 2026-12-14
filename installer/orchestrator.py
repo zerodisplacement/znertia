@@ -306,14 +306,19 @@ def run_install(
             )
 
             # ZNERTIA graphical login (Stage E; safe, never fatal).
-            # Minimal greetd + tuigreet -> Hyprland; graphical.target default;
-            # preserve existing config + backup; no root desktop.
+            # greetd + gtkgreet under cage -> configured Hyprland session;
+            # graphical.target default; preserve existing config + backup; no
+            # autologin and no root desktop.
             try:
                 graphical = apply_graphical_login(
                     runner=ctx.runner,
                     privileges=ctx.privileges,
                     logger=ctx.logger,
                     dry_run=dry_run,
+                    home=ctx.privileges.target_home,
+                    repo_root=ctx.repo_root,
+                    theme=ctx.profile.desktop.default_theme,
+                    session_id=ctx.profile.desktop.session_id,
                 )
                 for warning in graphical.warnings:
                     journal.add_warning(warning)

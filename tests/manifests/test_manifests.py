@@ -210,7 +210,23 @@ class UpstreamManifestTests(unittest.TestCase):
         self.assertIn("python3", required)
         self.assertIn("systemctl", required)
         self.assertIn("hyprctl", required)
+        self.assertIn("cage", required)
+        self.assertIn("gtkgreet", required)
         self.assertEqual(len(required), len(set(required)))
+
+    def test_graphical_login_packages_are_declared(self) -> None:
+        runtime = self.data["apt"]["runtime"]
+        for package in ("cage", "gtkgreet", "seatd"):
+            self.assertIn(package, runtime)
+        # greetd is installed by Stage E with service starts suppressed, after
+        # its configuration and greeter assets exist.
+        self.assertNotIn("greetd", runtime)
+        self.assertNotIn("tuigreet", runtime)
+
+    def test_no_stale_tty_only_warning(self) -> None:
+        warnings = " ".join(self.data["warnings"]["items"])
+        self.assertNotIn("No display manager or autologin", warnings)
+        self.assertIn("greetd + gtkgreet", warnings)
 
     def test_no_hardcoded_home_paths(self) -> None:
         text = UPSTREAM_MANIFEST.read_text(encoding="utf-8")

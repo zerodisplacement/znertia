@@ -65,6 +65,9 @@ TOKEN_RE = re.compile(
 TEMPLATE_MAP: dict[str, str] = {
     "hyprland/colors.conf": "hyprland/colors.conf.template",
     "hyprlock/hyprlock.conf": "hyprlock/hyprlock.conf.template",
+    # Stage E copies this theme-derived stylesheet to /etc/greetd; the
+    # greeter runs as _greetd and never reads the user's home.
+    "greetd/gtkgreet.css": "greetd/gtkgreet.css.template",
     "waybar/style.css": "waybar/style.css.template",
     "walker/style.css": "walker/style.css.template",
     # Walker's Font selector is generated from the font registry.
@@ -775,6 +778,7 @@ def validate_rendered(rendered: dict[str, str]) -> None:
     validators = {
         "hyprland/colors.conf": lambda t: validate_hyprland_colors(t, "hyprland/colors.conf"),
         "hyprlock/hyprlock.conf": lambda t: validate_hyprlock_config(t, "hyprlock/hyprlock.conf"),
+        "greetd/gtkgreet.css": lambda t: validate_css(t, "greetd/gtkgreet.css"),
         "waybar/style.css": lambda t: validate_css(t, "waybar/style.css"),
         "walker/style.css": lambda t: validate_css(t, "walker/style.css"),
         "elephant/font-selector.toml": lambda t: validate_menu(t, "elephant/font-selector.toml"),

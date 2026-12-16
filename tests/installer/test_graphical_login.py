@@ -89,9 +89,9 @@ class Workspace:
             environments=root / "etc/greetd/environments",
             css=root / "etc/greetd/znertia-greeter.css",
             background=root / "etc/greetd/znertia-greeter-wallpaper",
+            wordmark=root / "etc/greetd/znertia-greeter-wordmark.png",
             session=root / "usr/share/wayland-sessions/znertia.desktop",
             seatd_dropin=root / "etc/systemd/system/greetd.service.d/10-znertia-seatd.conf",
-            font_dir=root / "usr/local/share/fonts/znertia",
         )
 
 
@@ -128,6 +128,7 @@ def run_login(
     *,
     greeter_user: str | None = "_greetd",
     dry_run: bool = False,
+    repo_root: Path | None = REPO_ROOT,
 ):
     return apply_graphical_login(
         runner=runner,
@@ -135,7 +136,7 @@ def run_login(
         logger=quiet(),
         dry_run=dry_run,
         home=workspace.home,
-        repo_root=REPO_ROOT,
+        repo_root=repo_root,
         paths=workspace.paths,
         greeter_user=greeter_user,
         policy_rc=workspace.root / "usr/sbin/policy-rc.d",
@@ -155,8 +156,8 @@ class GraphicalLoginTests(unittest.TestCase):
             text = workspace.paths.config.read_text(encoding="utf-8")
             self.assertIn("[default_session]", text)
             self.assertIn('user = "_greetd"', text)
-            self.assertIn("vt = 7", text)
-            self.assertIn("/usr/bin/cage -s -- /usr/bin/gtkgreet", text)
+            self.assertIn("vt = 1", text)
+            self.assertIn("/usr/bin/cage -d -s -- /usr/bin/gtkgreet", text)
             self.assertIn("--command /usr/bin/start-hyprland", text)
             self.assertIn(f"--style {workspace.paths.css}", text)
             self.assertNotIn("tuigreet", text)
@@ -165,7 +166,7 @@ class GraphicalLoginTests(unittest.TestCase):
             self.assertNotIn("autologin =", text)
 
             document = tomllib.loads(text)
-            self.assertEqual(document["terminal"]["vt"], 7)
+            self.assertEqual(document["terminal"]["vt"], 1)
             self.assertEqual(document["default_session"]["user"], "_greetd")
             self.assertIn(
                 "gtkgreet", document["default_session"]["command"]
@@ -190,7 +191,7 @@ class GraphicalLoginTests(unittest.TestCase):
             report = run_login(workspace, runner)
             self.assertTrue(report.applied, report.warnings)
             self.assertEqual(report.greeter_user, "_greetd")
-            self.assertEqual(report.greeter_vt, 7)
+            self.assertEqual(report.greeter_vt, 1)
             self.assertNotIn('user = "greeter"', workspace.paths.config.read_text(encoding="utf-8"))
 
     @mock.patch("installer.lib.graphical_login.pwd.getpwnam")
@@ -306,7 +307,7 @@ class GraphicalLoginTests(unittest.TestCase):
             self.assertEqual(workspace.paths.environments.read_text(encoding="utf-8"), "/usr/bin/start-hyprland\nsway\n")
             self.assertFalse(any(c[0] == "sudo" and c[1] == "cp" for c in runner.commands))
 
-    def test_copies_theme_css_and_wallpaper_from_user_generated_assets(self) -> None:
+    def test_copies_theme_css_from_generated_asset(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Workspace(Path(tmp))
             runner = FakeRunner(handler_factory())
@@ -316,9 +317,35 @@ class GraphicalLoginTests(unittest.TestCase):
                 workspace.paths.css.read_text(encoding="utf-8"),
                 "/* generated */\n#input-field { color: #D3C6AA; }\n",
             )
-            self.assertEqual(workspace.paths.background.read_bytes(), b"\x89PNG\r\n\x1a\nwallpaper")
             self.assertIn("generated/greetd/gtkgreet.css", report.css_source)
-            self.assertIn("generated/wallpaper/current", report.background_source)
+
+    def test_background_is_theme_svg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Workspace(Path(tmp))
+            runner = FakeRunner(handler_factory())
+            report = run_login(workspace, runner)
+            self.assertTrue(report.applied, report.warnings)
+            background = workspace.paths.background.read_text(encoding="utf-8")
+            self.assertTrue(background.startswith('<?xml version="1.0"'))
+            self.assertIn("<svg", background)
+            self.assertIn("#2D353B", background)
+            # The wordmark is a separate asset; no image data is baked in.
+            self.assertNotIn("<image", background)
+            self.assertNotIn("data:image", background)
+            self.assertNotIn("{{", background)
+            self.assertIn("gtkgreet-background.svg.template", report.background_source)
+
+    def test_installs_wordmark_and_references_it_from_css(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Workspace(Path(tmp))
+            (workspace.home / ".config/theme-system/generated/greetd/gtkgreet.css").unlink()
+            runner = FakeRunner(handler_factory())
+            report = run_login(workspace, runner)
+            self.assertTrue(report.applied, report.warnings)
+            self.assertTrue(workspace.paths.wordmark.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+            css = workspace.paths.css.read_text(encoding="utf-8")
+            self.assertIn(f"file://{workspace.paths.wordmark}", css)
+            self.assertEqual(report.to_dict()["greeter_wordmark_path"], str(workspace.paths.wordmark))
 
     def test_missing_generated_css_renders_repo_template_from_palette(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -330,23 +357,39 @@ class GraphicalLoginTests(unittest.TestCase):
             text = workspace.paths.css.read_text(encoding="utf-8")
             self.assertIn("#2D353B", text)
             self.assertIn("#D3C6AA", text)
-            self.assertIn("CaskaydiaCove Nerd Font Mono", text)
+            self.assertIn('"Cantarell", "Noto Sans", sans-serif', text)
             self.assertIn("#input-field", text)
             self.assertIn("#clock", text)
+            self.assertIn(f"file://{workspace.paths.wordmark}", text)
+            self.assertIn("border-radius: 20px", text)
             self.assertIn(f"file://{workspace.paths.background}", text)
             self.assertNotIn("{{", text)
             self.assertIn("gtkgreet.css.template", report.css_source)
 
-    def test_missing_wallpaper_falls_back_to_palette_png(self) -> None:
+    def test_background_without_repo_template_falls_back_to_palette_png(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Workspace(Path(tmp))
-            (workspace.home / ".config/theme-system/generated/wallpaper/current").unlink()
-            (workspace.home / ".config/theme-system/themes/everforest/wallpapers/test.png").unlink()
             runner = FakeRunner(handler_factory())
-            report = run_login(workspace, runner)
+            report = run_login(workspace, runner, repo_root=None)
             self.assertTrue(report.applied, report.warnings)
             self.assertTrue(workspace.paths.background.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
             self.assertEqual(report.background_source, "solid palette fallback")
+
+    def test_missing_wordmark_warns_but_installs_background(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Workspace(Path(tmp))
+            repo = workspace.root / "repo"
+            (repo / "src/theme-system/templates/greetd").mkdir(parents=True)
+            shutil.copyfile(
+                REPO_ROOT / "src/theme-system/templates/greetd/gtkgreet-background.svg.template",
+                repo / "src/theme-system/templates/greetd/gtkgreet-background.svg.template",
+            )
+            runner = FakeRunner(handler_factory())
+            report = run_login(workspace, runner, repo_root=repo)
+            self.assertTrue(report.applied, report.warnings)
+            self.assertTrue(any("wordmark" in warning for warning in report.warnings))
+            self.assertFalse(workspace.paths.wordmark.exists())
+            self.assertIn("<svg", workspace.paths.background.read_text(encoding="utf-8"))
 
     def test_installs_znertia_session_and_seatd_ordering(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -362,20 +405,6 @@ class GraphicalLoginTests(unittest.TestCase):
             dropin = workspace.paths.seatd_dropin.read_text(encoding="utf-8")
             self.assertIn("Wants=seatd.service", dropin)
             self.assertIn("After=seatd.service", dropin)
-
-    def test_installs_system_font_copy_for_greeter(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            workspace = Workspace(Path(tmp))
-            runner = FakeRunner(handler_factory())
-            report = run_login(workspace, runner)
-            self.assertTrue(report.applied, report.warnings)
-            installed = workspace.paths.font_dir / "CaskaydiaCoveNerdFontMono-Regular.ttf"
-            self.assertTrue(installed.exists())
-            self.assertFalse((workspace.paths.font_dir / "CaskaydiaCoveNerdFont-Regular.ttf").exists())
-            self.assertIn("CaskaydiaCoveNerdFontMono-Regular.ttf", report.font_installed)
-            self.assertTrue(
-                any(c[:2] == ("sudo", "fc-cache") for c in runner.commands)
-            )
 
     def test_dry_run_no_writes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

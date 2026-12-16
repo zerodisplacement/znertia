@@ -52,35 +52,41 @@ class GreetdTemplateTests(unittest.TestCase):
                     self.assertIn("#clock", css)
                     self.assertIn("#command-selector", css)
                     self.assertIn("file:///etc/greetd/znertia-greeter-wallpaper", css)
-                    self.assertIn("CaskaydiaCove Nerd Font Mono", css)
+                    self.assertIn('"Cantarell", "Noto Sans", sans-serif', css)
                     palette = module.load_palette(theme)["palette"]
                     self.assertIn(palette["background"]["primary"], css)
                     self.assertIn(palette["accent"]["primary"], css)
-                    self.assertIn(palette["foreground"]["primary"], css)
+                    self.assertIn(palette["foreground"]["secondary"], css)
 
-    def test_stylesheet_keeps_hyprlock_geometry_and_colors(self) -> None:
+    def test_stylesheet_is_the_znertia_login_panel(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             module = load_engine(Path(tmp))
             css = render(module, "everforest")["greetd/gtkgreet.css"]
             self.assertIn("#2D353B", css)
-            self.assertIn("rgba(71, 82, 88, 0.40)", css)
-            self.assertIn("rgba(127, 187, 179, 0.80)", css)
-            self.assertIn("rgba(52, 63, 68, 0.75)", css)
-            self.assertIn("min-width: 380px", css)
+            self.assertIn("rgba(136, 192, 208, 0.18)", css)
+            self.assertIn("rgba(129, 161, 193, 0.28)", css)
+            self.assertIn("rgba(22, 27, 35, 0.80)", css)
+            self.assertIn("min-width: 400px", css)
             self.assertIn("min-height: 52px", css)
-            self.assertIn("border-bottom: 2px solid", css)
-            self.assertIn("border-radius: 0", css)
-            self.assertIn("opacity: 0", css)
+            self.assertIn("min-width: 504px", css)
+            self.assertIn("border-radius: 12px", css)
+            self.assertIn("border-radius: 20px", css)
+            self.assertIn("linear-gradient(135deg", css)
             self.assertIn("background-size: cover", css)
-            # The Hyprlock-like panel must live on the centered body box; the
-            # full-width gtkgreet "window" box must stay transparent.
+            # The panel lives on the centered body box; the full-width
+            # gtkgreet "window" box must stay transparent.
             body = css.split("#body {", 1)[1].split("}", 1)[0]
             self.assertIn("background-color", body)
             self.assertIn("border: 1px solid", body)
-            self.assertIn("border-bottom: 2px solid", body)
             window_box = css.split("#window {", 1)[1].split("}", 1)[0]
             self.assertIn("transparent", window_box)
             self.assertIn("border: none", window_box)
+            # The clock is repurposed as the brand lockup: hidden text with the
+            # wordmark painted as its background.
+            clock = css.split("#clock {", 1)[1].split("}", 1)[0]
+            self.assertIn("color: transparent", clock)
+            self.assertIn("znertia-greeter-wordmark.png", clock)
+            self.assertIn("background-size: contain", clock)
 
 
 if __name__ == "__main__":

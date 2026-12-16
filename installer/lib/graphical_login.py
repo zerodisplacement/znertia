@@ -11,10 +11,11 @@ minimal graphical login stack:
   input seat; the account is added to the ``video``/``render`` groups.
 
 The greeter never reads the target user's home. Stage D generates the
-stylesheet from the active theme; Stage E copies it, the wallpaper, and the
-font needed by the greeter into system-owned locations under ``/etc/greetd``
-and ``/usr/local/share/fonts``. Existing configuration is backed up before it
-is replaced, the graphical target is selected, and no autologin or
+stylesheet from the active theme; Stage E renders the login backdrop (a
+theme-coloured gradient field with an accent glow), installs the ZNERTIA
+wordmark used by the lockup above the panel, and copies everything into
+system-owned locations under ``/etc/greetd``. Existing configuration is backed
+up before it is replaced, the graphical target is selected, and no autologin or
 ``[initial_session]`` is configured. Failures are reported and never break an
 installation.
 
@@ -43,15 +44,16 @@ from .log import Logger
 from .privileges import Privileges
 from .runner import CommandNotFound, CommandResult, Runner, RunnerError
 
-PACKAGES = ("cage", "greetd", "gtkgreet", "seatd")
+PACKAGES = ("cage", "fonts-cantarell", "greetd", "gtkgreet", "seatd")
 
 GREETD_CONFIG = Path("/etc/greetd/config.toml")
 GREETD_ENVIRONMENTS = Path("/etc/greetd/environments")
 GREETER_CSS = Path("/etc/greetd/znertia-greeter.css")
 GREETER_BACKGROUND = Path("/etc/greetd/znertia-greeter-wallpaper")
+GREETER_WORDMARK = Path("/etc/greetd/znertia-greeter-wordmark.png")
 GREETER_SESSION = Path("/usr/share/wayland-sessions/znertia.desktop")
 SEATD_DROPIN = Path("/etc/systemd/system/greetd.service.d/10-znertia-seatd.conf")
-SYSTEM_FONT_DIR = Path("/usr/local/share/fonts/znertia")
+WORDMARK_ASSET = Path("src") / "branding" / "znertia-wordmark-alpha.png"
 
 GREETD_SERVICE = "greetd.service"
 SEATD_SERVICE = "seatd.service"
@@ -75,9 +77,11 @@ exit 101
 GREETD_USERS = ("_greetd", "greeter")
 GREETD_USER = GREETD_USERS[0]
 
-# Debian's package defaults to VT 7, which does not collide with the standard
-# getty@tty1 login service. VT 1 is already owned by getty after boot.
-GREETD_VT = 7
+# greetd runs on the VT Plymouth used for the splash. The hand-off from the
+# splash to the greeter therefore happens on one VT, with no text console in
+# between. getty@tty1 is disabled by the boot-tuning stage, so nothing competes
+# for this VT; other gettys remain available for recovery.
+GREETD_VT = 1
 
 # Debian's Hyprland package ships this wrapper; fall back to the executable if
 # a local build does not provide the wrapper.
@@ -93,7 +97,9 @@ INSTALL_OPTS = ("-y", "--no-install-recommends")
 GREETD_TEMPLATE = """\
 # ZNERTIA graphical login (generated; existing file backed up).
 # greetd authenticates through PAM; cage is the kiosk seat and gtkgreet is the
-# only client. No autologin and no initial_session are configured.
+# only client. cage -d keeps its title bar/close button off the screen; -s
+# preserves VT switching for recovery. No autologin and no initial_session are
+# configured.
 
 [terminal]
 vt = {vt}
@@ -123,36 +129,74 @@ After=seatd.service
 FALLBACK_CSS = """\
 window {
   background-color: #2E3440;
-  background-image: linear-gradient(rgba(46, 52, 64, 0.78), rgba(46, 52, 64, 0.78)), url("file:///etc/greetd/znertia-greeter-wallpaper");
+  background-image: url("file:///etc/greetd/znertia-greeter-wallpaper");
   background-repeat: no-repeat;
   background-size: cover;
   background-position: center;
   color: #D8DEE9;
-  font-family: monospace;
-  font-size: 13px;
+  font-family: "Cantarell", "Noto Sans", sans-serif;
+  font-size: 15px;
 }
-#window {
-  background: none;
-  border: none;
-  border-radius: 0;
+#window { background: none; border: none; border-radius: 0; padding: 0; min-width: 0; }
+#clock {
+  color: transparent;
+  font-size: 1px;
+  min-width: 500px;
+  min-height: 86px;
+  margin: 0 0 34px 0;
   padding: 0;
-  min-width: 0;
+  background-image: url("file:///etc/greetd/znertia-greeter-wordmark.png");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
 }
-#clock { color: transparent; opacity: 0; font-size: 1px; min-height: 0; margin: -34px 0 -10px 0; padding: 0; }
 #body {
-  background-color: rgba(46, 52, 64, 0.80);
-  border: 1px solid rgba(76, 86, 106, 0.40);
-  border-bottom: 2px solid rgba(136, 192, 208, 0.80);
-  border-radius: 0;
+  background-color: rgba(22, 27, 35, 0.80);
+  border: 1px solid rgba(136, 192, 208, 0.18);
+  border-radius: 20px;
   margin: 0;
-  padding: 12px 14px 10px 14px;
+  padding: 36px 40px 32px 40px;
   min-width: 0;
 }
-#body label { color: #E5E9F0; font-family: monospace; font-size: 11px; margin: 0 0 4px 0; padding: 0; }
-#input-field { min-width: 380px; min-height: 52px; padding: 0 14px; border: 1px solid rgba(76, 86, 106, 0.53); border-radius: 0; background-color: rgba(59, 66, 82, 0.75); color: #D8DEE9; font-family: monospace; font-size: 13px; }
-#input-field:focus { border-color: rgba(136, 192, 208, 0.80); }
-#command-selector { opacity: 0; min-width: 0; min-height: 0; margin: -30px 0 0 0; padding: 0; border: none; background: transparent; color: transparent; font-size: 1px; }
-#body button { background: none; border: none; border-radius: 0; color: rgba(136, 192, 208, 0.90); font-family: monospace; font-size: 11px; padding: 4px 8px; min-width: 0; min-height: 0; }
+#body label { color: rgba(157, 180, 206, 0.80); font-family: "Cantarell", "Noto Sans", sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0.4px; min-width: 96px; }
+#input-field { min-width: 400px; min-height: 52px; padding: 0 18px; border: 1px solid rgba(129, 161, 193, 0.28); border-radius: 12px; background-color: rgba(16, 21, 28, 0.62); color: #ECEFF4; font-family: "Cantarell", "Noto Sans", sans-serif; font-size: 16px; }
+#input-field:focus { border-color: rgba(136, 192, 208, 0.85); }
+#command-selector { opacity: 0; min-width: 0; min-height: 0; margin: -60px 0 0 0; padding: 0; border: none; background: transparent; color: transparent; font-size: 1px; }
+#body button { background-image: linear-gradient(135deg, #88C0D0, #8FBCBB); background-color: #88C0D0; border: none; border-radius: 12px; color: #141A22; font-family: "Cantarell", "Noto Sans", sans-serif; font-size: 15px; font-weight: 700; padding: 14px 24px; min-width: 504px; margin: 20px 0 0 0; }
+"""
+
+
+# Used only when the repository template cannot be read. Mirrors the template
+# with the default Nord palette; the wordmark is optional.
+FALLBACK_BACKGROUND = """\
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3B4252"/>
+      <stop offset="0.55" stop-color="#2E3440"/>
+      <stop offset="1" stop-color="#2E3440"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.48" r="0.62">
+      <stop offset="0" stop-color="#88C0D0" stop-opacity="0.20"/>
+      <stop offset="0.45" stop-color="#88C0D0" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#88C0D0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.5" r="0.78">
+      <stop offset="0.5" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.55"/>
+    </radialGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.18"/>
+      <stop offset="0.5" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.38"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#base)"/>
+  <rect width="1920" height="1080" fill="url(#glow)"/>
+  <rect width="1920" height="1080" fill="url(#shade)"/>
+  <rect width="1920" height="1080" fill="url(#vignette)"/>
+</svg>
 """
 
 DEFAULT_PALETTE: dict[str, dict[str, str]] = {
@@ -187,9 +231,9 @@ class GreeterPaths:
     environments: Path = GREETD_ENVIRONMENTS
     css: Path = GREETER_CSS
     background: Path = GREETER_BACKGROUND
+    wordmark: Path = GREETER_WORDMARK
     session: Path = GREETER_SESSION
     seatd_dropin: Path = SEATD_DROPIN
-    font_dir: Path = SYSTEM_FONT_DIR
 
 
 GREETER_PATHS = GreeterPaths()
@@ -206,6 +250,7 @@ class GraphicalLoginReport:
     environments_path: str = ""
     greeter_css_path: str = ""
     greeter_background_path: str = ""
+    greeter_wordmark_path: str = ""
     session_path: str = ""
     seatd_dropin_path: str = ""
     greeter_command: str = ""
@@ -215,7 +260,6 @@ class GraphicalLoginReport:
     greeter_vt: int = GREETD_VT
     css_source: str = ""
     background_source: str = ""
-    font_installed: tuple[str, ...] = ()
     service_enabled: bool = False
     seatd_enabled: bool = False
     default_target: bool = False
@@ -235,6 +279,7 @@ class GraphicalLoginReport:
             "environments_path": self.environments_path,
             "greeter_css_path": self.greeter_css_path,
             "greeter_background_path": self.greeter_background_path,
+            "greeter_wordmark_path": self.greeter_wordmark_path,
             "session_path": self.session_path,
             "seatd_dropin_path": self.seatd_dropin_path,
             "greeter_command": self.greeter_command,
@@ -244,7 +289,6 @@ class GraphicalLoginReport:
             "greeter_vt": self.greeter_vt,
             "css_source": self.css_source,
             "background_source": self.background_source,
-            "font_installed": list(self.font_installed),
             "service_enabled": self.service_enabled,
             "seatd_enabled": self.seatd_enabled,
             "default_target": self.default_target,
@@ -337,7 +381,7 @@ def _greeter_command(runner: Runner, css_path: Path, session_command: str) -> st
     cage = runner.which("cage") or CAGE_BIN
     gtkgreet = runner.which("gtkgreet") or GTKGREET_BIN
     return (
-        f"{cage} -s -- {gtkgreet} "
+        f"{cage} -d -s -- {gtkgreet} "
         f"--command {session_command} --style {css_path}"
     )
 
@@ -413,9 +457,18 @@ def _load_font_mono(home: Path | None) -> str:
     return mono if isinstance(mono, str) and mono.strip() else "monospace"
 
 
-def _render_template(text: str, palette: dict[str, dict[str, str]], font: str) -> str:
+def _render_template(
+    text: str,
+    palette: dict[str, dict[str, str]],
+    font: str,
+    assets: dict[str, str] | None = None,
+) -> str:
+    assets = assets or {}
+
     def replace_token(match: re.Match[str]) -> str:
         token = match.group(1).strip()
+        if token in assets:
+            return assets[token]
         if token == "font.mono":
             return font
         parsed = TOKEN_RE.fullmatch(token)
@@ -475,19 +528,6 @@ def _greeter_css(
         return FALLBACK_CSS, "built-in fallback"
 
 
-def _theme_metadata(home: Path, theme: str) -> dict[str, Any]:
-    if not THEME_RE.fullmatch(theme):
-        return {}
-    path = home / ".config" / "theme-system" / "themes" / theme / "colors.toml"
-    try:
-        with path.open("rb") as handle:
-            doc = tomllib.load(handle)
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
-    metadata = doc.get("metadata")
-    return metadata if isinstance(metadata, dict) else {}
-
-
 def _solid_png(color: str) -> bytes:
     """Return a 1x1 RGB PNG so the CSS background is always loadable."""
 
@@ -513,38 +553,43 @@ def _solid_png(color: str) -> bytes:
 
 
 def _wallpaper(
-    home: Path | None, theme: str, palette: dict[str, dict[str, str]]
+    palette: dict[str, dict[str, str]], repo_root: Path | None
 ) -> tuple[bytes, str]:
-    if home is not None:
-        current = home / ".config" / "theme-system" / "generated" / "wallpaper" / "current"
-        try:
-            resolved = current.resolve(strict=True)
-        except OSError:
-            resolved = None
-        if resolved is not None and resolved.is_file():
-            try:
-                return resolved.read_bytes(), str(resolved)
-            except OSError:
-                pass
+    """Render the login backdrop SVG (theme gradient + accent glow).
 
-        metadata = _theme_metadata(home, theme)
-        wallpaper = metadata.get("wallpaper")
-        if isinstance(wallpaper, str) and wallpaper:
-            candidate = (
-                home
-                / ".config"
-                / "theme-system"
-                / "themes"
-                / theme
-                / wallpaper
-            )
-            try:
-                if candidate.is_file():
-                    return candidate.read_bytes(), str(candidate)
-            except OSError:
-                pass
+    SVG rather than a bitmap: it is palette-driven, stays sharp on any screen,
+    and needs no image library on the target. The wordmark is a separate asset
+    painted by the stylesheet, so this file holds no embedded image data.
 
-    return _solid_png(palette["background"]["primary"]), "solid palette fallback"
+    When no repo is available, a solid palette PNG is returned instead of an
+    SVG because the built-in fallback cannot guarantee librsvg is present on
+    the target system.
+    """
+
+    if repo_root is None:
+        return _solid_png(palette["background"]["primary"]), "solid palette fallback"
+
+    source = FALLBACK_BACKGROUND
+    label = "built-in fallback"
+    template = (
+        repo_root
+        / "src"
+        / "theme-system"
+        / "templates"
+        / "greetd"
+        / "gtkgreet-background.svg.template"
+    )
+    try:
+        source = template.read_text(encoding="utf-8")
+        label = str(template)
+    except OSError:
+        pass
+
+    try:
+        rendered = _render_template(source, palette, "monospace")
+    except (ValueError, KeyError):
+        return _solid_png(palette["background"]["primary"]), "solid palette fallback"
+    return rendered.encode("utf-8"), label
 
 
 def _merge_environments(existing: str, session: str) -> str:
@@ -636,72 +681,6 @@ def _install_bytes(
             pass
 
 
-def _install_font(
-    runner: Runner,
-    privileges: Privileges,
-    home: Path | None,
-    font_dir: Path,
-    report: GraphicalLoginReport,
-    logger: Logger,
-) -> tuple[str, ...]:
-    """Copy the mono font family used by the greeter to a system font dir.
-
-    The greeter runs as `_greetd`; user-local fonts are not visible to it.
-    Only the CaskaydiaCove Mono files are copied, keeping the system copy small
-    and leaving the user's font runtime untouched. A missing runtime is not
-    fatal: the stylesheet falls back to monospace.
-    """
-
-    if home is None:
-        return ()
-    source = home / ".local" / "share" / "fonts" / "CaskaydiaCove"
-    if not source.is_dir():
-        _warn(
-            report,
-            logger,
-            f"font runtime not found at {source}; greeter falls back to monospace",
-        )
-        return ()
-    files = sorted(
-        path
-        for path in source.iterdir()
-        if path.is_file() and "Mono" in path.name and path.suffix.lower() in {".ttf", ".otf"}
-    )
-    if not files:
-        _warn(report, logger, f"no mono font files found in {source}; greeter falls back to monospace")
-        return ()
-    if not _privileged_ok(
-        runner,
-        privileges,
-        ["mkdir", "-p", str(font_dir)],
-        report,
-        logger,
-        f"could not create {font_dir}",
-    ):
-        return ()
-    installed: list[str] = []
-    for font in files:
-        if _privileged_ok(
-            runner,
-            privileges,
-            ["install", "-m", "0644", str(font), str(font_dir / font.name)],
-            report,
-            logger,
-            f"could not install font {font.name}",
-        ):
-            installed.append(font.name)
-    if installed:
-        _privileged_ok(
-            runner,
-            privileges,
-            ["fc-cache", "-f", str(font_dir)],
-            report,
-            logger,
-            "could not refresh the system font cache",
-        )
-    return tuple(installed)
-
-
 def _suppress_service_start(
     runner: Runner,
     privileges: Privileges,
@@ -784,6 +763,7 @@ def apply_graphical_login(
         environments_path=str(paths.environments),
         greeter_css_path=str(paths.css),
         greeter_background_path=str(paths.background),
+        greeter_wordmark_path=str(paths.wordmark),
         session_path=str(paths.session),
         seatd_dropin_path=str(paths.seatd_dropin),
         session_id=session_id,
@@ -879,7 +859,20 @@ def apply_graphical_login(
         # The generated stylesheet names the canonical system path. Rewrite it
         # to the path this run actually installs so an override stays coherent.
         css_text = css_text.replace(str(GREETER_BACKGROUND), str(paths.background))
-        background, background_source = _wallpaper(home, active_theme, palette)
+        css_text = css_text.replace(str(GREETER_WORDMARK), str(paths.wordmark))
+        background, background_source = _wallpaper(palette, repo_root)
+        wordmark = b""
+        if repo_root is not None:
+            try:
+                wordmark = (repo_root / WORDMARK_ASSET).read_bytes()
+            except OSError:
+                wordmark = b""
+        if not wordmark:
+            _warn(
+                report,
+                logger,
+                f"wordmark asset not found ({WORDMARK_ASSET}); the login screen will show the backdrop without the ZNERTIA lockup",
+            )
         report.css_source = css_source
         report.background_source = background_source
 
@@ -902,7 +895,8 @@ def apply_graphical_login(
             logger.info(
                 "graphical-login: dry run: would write "
                 f"{paths.config}, {paths.environments}, {paths.css}, "
-                f"{paths.background}, {paths.session}, {paths.seatd_dropin}; "
+                f"{paths.background}, {paths.wordmark}, {paths.session}, "
+                f"{paths.seatd_dropin}; "
                 f"add {resolved_user} to {', '.join(_greeter_groups())}; "
                 f"enable {SEATD_SERVICE} + {GREETD_SERVICE}; set graphical.target"
             )
@@ -928,6 +922,7 @@ def apply_graphical_login(
             paths.environments,
             paths.css,
             paths.background,
+            paths.wordmark,
             paths.session,
             paths.seatd_dropin,
         ):
@@ -944,14 +939,12 @@ def apply_graphical_login(
             return report
         if not _install_bytes(runner, privileges, background, paths.background, report, logger):
             return report
+        if wordmark and not _install_bytes(runner, privileges, wordmark, paths.wordmark, report, logger):
+            return report
         if not _install_bytes(runner, privileges, desktop.encode("utf-8"), paths.session, report, logger):
             return report
         if not _install_bytes(runner, privileges, dropin.encode("utf-8"), paths.seatd_dropin, report, logger):
             return report
-
-        report.font_installed = _install_font(
-            runner, privileges, home, paths.font_dir, report, logger
-        )
 
         if not _install_bytes(runner, privileges, config.encode("utf-8"), paths.config, report, logger):
             return report
@@ -1023,6 +1016,7 @@ __all__ = [
     "GREETD_VT",
     "GREETER_BACKGROUND",
     "GREETER_CSS",
+    "GREETER_WORDMARK",
     "GREETER_PATHS",
     "GREETER_SESSION",
     "GreeterPaths",
@@ -1032,6 +1026,5 @@ __all__ = [
     "SEATD_SERVICE",
     "SESSION_COMMAND",
     "SESSION_ID",
-    "SYSTEM_FONT_DIR",
     "apply_graphical_login",
 ]

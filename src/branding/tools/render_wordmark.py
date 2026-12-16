@@ -54,8 +54,11 @@ def _draw_cell(
     cell: int,
     glyph: str,
     color: tuple[int, int, int],
+    *,
+    shadow: bool = True,
+    channels: int = 3,
 ) -> None:
-    """Draw one grid cell at pixel offset (ox, oy) into an RGB buffer."""
+    """Draw one grid cell at pixel offset (ox, oy) into an RGB/RGBA buffer."""
 
     if glyph not in SUPPORTED or glyph == " ":
         return
@@ -73,15 +76,16 @@ def _draw_cell(
             row = oy + yy
             if row < 0 or row >= height:
                 continue
-            base = (row * width + ox + x0) * 3
             for xx in range(x0, x1):
                 col = ox + xx
                 if col < 0 or col >= width:
                     continue
-                idx = base + (xx - x0) * 3
+                idx = (row * width + col) * channels
                 pixels[idx] = color[0]
                 pixels[idx + 1] = color[1]
                 pixels[idx + 2] = color[2]
+                if channels == 4:
+                    pixels[idx + 3] = 0xFF
 
     def hbar(x0: int, x1: int) -> None:
         fill(x0, mid - half, x1, mid - half + stroke)
@@ -94,6 +98,10 @@ def _draw_cell(
         return
 
     # Layered shadow outlines are drawn in a subtle dimmer off-white for 3D.
+    # On a transparent background they read as a halo, so callers can omit
+    # them; the face lettering is unaffected.
+    if not shadow:
+        return
     color = SHADOW
 
     if glyph == HORIZ:
@@ -120,16 +128,25 @@ def _draw_cell(
         return
 
 
-def render_grid(grid: list[str], *, cell: int, margin: int, pixels_rgb: tuple) -> tuple[bytearray, int, int]:
+def render_grid(
+    grid: list[str],
+    *,
+    cell: int,
+    margin: int,
+    pixels_rgb: tuple,
+    shadow: bool = True,
+    channels: int = 3,
+) -> tuple[bytearray, int, int]:
     rows = len(grid)
     cols = max((len(line) for line in grid), default=0)
     width = cols * cell + margin * 2
     height = rows * cell + margin * 2
-    pixels = bytearray(width * height * 3)
-    for i in range(0, len(pixels), 3):
-        pixels[i] = BACKGROUND[0]
-        pixels[i + 1] = BACKGROUND[1]
-        pixels[i + 2] = BACKGROUND[2]
+    pixels = bytearray(width * height * channels)
+    if channels == 3:
+        for i in range(0, len(pixels), 3):
+            pixels[i] = BACKGROUND[0]
+            pixels[i + 1] = BACKGROUND[1]
+            pixels[i + 2] = BACKGROUND[2]
     for ry, line in enumerate(grid):
         for cx, glyph in enumerate(line):
             _draw_cell(
@@ -141,6 +158,8 @@ def render_grid(grid: list[str], *, cell: int, margin: int, pixels_rgb: tuple) -
                 cell,
                 glyph,
                 pixels_rgb,
+                shadow=shadow,
+                channels=channels,
             )
     return pixels, width, height
 
@@ -151,16 +170,17 @@ def _png_chunk(tag: bytes, data: bytes) -> bytes:
     return chunk + struct.pack(">I", crc)
 
 
-def encode_png(pixels: bytearray, width: int, height: int) -> bytes:
-    """Encode an RGB buffer as a PNG (8-bit, color type 2, no interlace)."""
+def encode_png(pixels: bytearray, width: int, height: int, channels: int = 3) -> bytes:
+    """Encode an RGB (type 2) or RGBA (type 6) buffer as a PNG, no interlace."""
 
+    color_type = 2 if channels == 3 else 6
     raw = bytearray()
-    stride = width * 3
+    stride = width * channels
     for y in range(height):
         raw.append(0)  # filter type 0 (None)
         raw.extend(pixels[y * stride : (y + 1) * stride])
     signature = b"\x89PNG\r\n\x1a\n"
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0)
     idat = zlib.compress(bytes(raw), 9)
     return (
         signature
@@ -170,10 +190,19 @@ def encode_png(pixels: bytearray, width: int, height: int) -> bytes:
     )
 
 
-def render_wordmark_png(text: str, *, cell: int = 18, margin: int = 36) -> bytes:
+def render_wordmark_png(
+    text: str, *, cell: int = 18, margin: int = 36, transparent: bool = False
+) -> bytes:
     grid = _normalize(text)
-    pixels, width, height = render_grid(grid, cell=cell, margin=margin, pixels_rgb=FACE)
-    return encode_png(pixels, width, height)
+    if transparent:
+        # Only the letter face is opaque; the dim 3D shadow layer would read as
+        # a halo over an arbitrary (non-black) login background.
+        pixels, width, height = render_grid(
+            grid, cell=cell, margin=margin, pixels_rgb=FACE, shadow=False, channels=4
+        )
+    else:
+        pixels, width, height = render_grid(grid, cell=cell, margin=margin, pixels_rgb=FACE)
+    return encode_png(pixels, width, height, channels=4 if transparent else 3)
 
 
 def solid_png(width: int, height: int, color: tuple[int, int, int]) -> bytes:
@@ -195,11 +224,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=None, help="output PNG path")
     parser.add_argument("--cell", type=int, default=18, help="pixels per glyph cell")
     parser.add_argument("--margin", type=int, default=36, help="pixel margin around the wordmark")
+    parser.add_argument(
+        "--transparent",
+        action="store_true",
+        help="write RGBA with a transparent background (for non-black backdrops)",
+    )
     args = parser.parse_args(argv)
 
     text = args.text.read_text(encoding="utf-8")
-    out = args.out or (here.parent.parent / "znertia-wordmark.png")
-    png = render_wordmark_png(text, cell=args.cell, margin=args.margin)
+    if args.out is not None:
+        out = args.out
+    elif args.transparent:
+        out = here.parent.parent / "znertia-wordmark-alpha.png"
+    else:
+        out = here.parent.parent / "znertia-wordmark.png"
+    png = render_wordmark_png(
+        text, cell=args.cell, margin=args.margin, transparent=args.transparent
+    )
     out.write_bytes(png)
     print(f"wrote {out} ({len(png)} bytes)")
     return 0

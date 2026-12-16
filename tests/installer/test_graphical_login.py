@@ -90,6 +90,7 @@ class Workspace:
             css=root / "etc/greetd/znertia-greeter.css",
             background=root / "etc/greetd/znertia-greeter-wallpaper",
             wordmark=root / "etc/greetd/znertia-greeter-wordmark.png",
+            arrow=root / "etc/greetd/znertia-greeter-arrow.svg",
             session=root / "usr/share/wayland-sessions/znertia.desktop",
             seatd_dropin=root / "etc/systemd/system/greetd.service.d/10-znertia-seatd.conf",
         )
@@ -328,7 +329,8 @@ class GraphicalLoginTests(unittest.TestCase):
             background = workspace.paths.background.read_text(encoding="utf-8")
             self.assertTrue(background.startswith('<?xml version="1.0"'))
             self.assertIn("<svg", background)
-            self.assertIn("#2D353B", background)
+            self.assertIn('fill="#000000"', background)
+            self.assertNotIn("#2D353B", background)
             # The wordmark is a separate asset; no image data is baked in.
             self.assertNotIn("<image", background)
             self.assertNotIn("data:image", background)
@@ -343,8 +345,10 @@ class GraphicalLoginTests(unittest.TestCase):
             report = run_login(workspace, runner)
             self.assertTrue(report.applied, report.warnings)
             self.assertTrue(workspace.paths.wordmark.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertIn(b"<svg", workspace.paths.arrow.read_bytes())
             css = workspace.paths.css.read_text(encoding="utf-8")
             self.assertIn(f"file://{workspace.paths.wordmark}", css)
+            self.assertIn(f"file://{workspace.paths.arrow}", css)
             self.assertEqual(report.to_dict()["greeter_wordmark_path"], str(workspace.paths.wordmark))
 
     def test_missing_generated_css_renders_repo_template_from_palette(self) -> None:
@@ -355,13 +359,13 @@ class GraphicalLoginTests(unittest.TestCase):
             report = run_login(workspace, runner)
             self.assertTrue(report.applied, report.warnings)
             text = workspace.paths.css.read_text(encoding="utf-8")
-            self.assertIn("#2D353B", text)
-            self.assertIn("#D3C6AA", text)
-            self.assertIn('"Cantarell", "Noto Sans", sans-serif', text)
+            self.assertIn("#000000", text)
+            self.assertIn('"CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace', text)
             self.assertIn("#input-field", text)
             self.assertIn("#clock", text)
             self.assertIn(f"file://{workspace.paths.wordmark}", text)
-            self.assertIn("border-radius: 20px", text)
+            self.assertIn(f"file://{workspace.paths.arrow}", text)
+            self.assertIn("border-radius: 5px", text)
             self.assertIn(f"file://{workspace.paths.background}", text)
             self.assertNotIn("{{", text)
             self.assertIn("gtkgreet.css.template", report.css_source)

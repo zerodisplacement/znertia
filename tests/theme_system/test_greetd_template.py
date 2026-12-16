@@ -52,32 +52,27 @@ class GreetdTemplateTests(unittest.TestCase):
                     self.assertIn("#clock", css)
                     self.assertIn("#command-selector", css)
                     self.assertIn("file:///etc/greetd/znertia-greeter-wallpaper", css)
-                    self.assertIn('"Cantarell", "Noto Sans", sans-serif', css)
-                    palette = module.load_palette(theme)["palette"]
-                    self.assertIn(palette["background"]["primary"], css)
-                    self.assertIn(palette["accent"]["primary"], css)
-                    self.assertIn(palette["foreground"]["secondary"], css)
+                    self.assertIn('"CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace', css)
+                    # The login design is monochrome by intent; it does not
+                    # follow the theme palette.
+                    self.assertIn("#000000", css)
+                    self.assertIn("#D8D8D8", css)
 
     def test_stylesheet_is_the_znertia_login_panel(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             module = load_engine(Path(tmp))
             css = render(module, "everforest")["greetd/gtkgreet.css"]
-            self.assertIn("#2D353B", css)
-            self.assertIn("rgba(136, 192, 208, 0.18)", css)
-            self.assertIn("rgba(129, 161, 193, 0.28)", css)
-            self.assertIn("rgba(22, 27, 35, 0.80)", css)
-            self.assertIn("min-width: 400px", css)
-            self.assertIn("min-height: 52px", css)
-            self.assertIn("min-width: 504px", css)
-            self.assertIn("border-radius: 12px", css)
-            self.assertIn("border-radius: 20px", css)
-            self.assertIn("linear-gradient(135deg", css)
+            self.assertIn("rgba(216, 216, 216, 0.55)", css)
+            self.assertIn("min-width: 470px", css)
+            self.assertIn("min-height: 56px", css)
+            self.assertIn("min-width: 454px", css)
+            self.assertIn("border-radius: 5px", css)
             self.assertIn("background-size: cover", css)
             # The panel lives on the centered body box; the full-width
             # gtkgreet "window" box must stay transparent.
             body = css.split("#body {", 1)[1].split("}", 1)[0]
-            self.assertIn("background-color", body)
-            self.assertIn("border: 1px solid", body)
+            self.assertIn("transparent", body)
+            self.assertIn("border: none", body)
             window_box = css.split("#window {", 1)[1].split("}", 1)[0]
             self.assertIn("transparent", window_box)
             self.assertIn("border: none", window_box)
@@ -87,6 +82,12 @@ class GreetdTemplateTests(unittest.TestCase):
             self.assertIn("color: transparent", clock)
             self.assertIn("znertia-greeter-wordmark.png", clock)
             self.assertIn("background-size: contain", clock)
+            # The login button carries the arrow asset, and the monochrome
+            # override strips the theme's suggested-action accent.
+            button = css.split("#body button {", 1)[1].split("}", 1)[0]
+            self.assertIn("znertia-greeter-arrow.svg", button)
+            suggested = css.split("#body button.suggested-action {", 1)[1].split("}", 1)[0]
+            self.assertIn("background-color: @zn_bg", suggested)
 
 
 if __name__ == "__main__":

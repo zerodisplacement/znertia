@@ -117,11 +117,22 @@ window {
   min-width: 0;
   min-height: 0;
   margin-top: -100px;
+  /* The selector is right-aligned and its natural width would push the whole
+   * form off-center; a negative margin removes it from the layout. */
+  margin-left: -400px;
   padding: 0;
   border: none;
   background: transparent;
   color: transparent;
   font-size: 1px;
+}
+
+/* The selector's entry keeps the session command as its text, and its natural
+ * width would push the whole form off-center. Shrink it to nothing. */
+#command-selector entry {
+  min-width: 0;
+  font-size: 1px;
+  padding: 0;
 }
 
 #command-selector button {

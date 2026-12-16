@@ -78,6 +78,8 @@ class GreetdTemplateTests(unittest.TestCase):
             self.assertIn("border: none", window_box)
             # The clock is repurposed as the brand lockup: hidden text with the
             # wordmark painted as its background.
+            selector = css.split("#command-selector {", 1)[1].split("}", 1)[0]
+            self.assertIn("margin-left: -400px", selector)
             clock = css.split("#clock {", 1)[1].split("}", 1)[0]
             self.assertIn("color: transparent", clock)
             self.assertIn("znertia-greeter-wordmark.png", clock)

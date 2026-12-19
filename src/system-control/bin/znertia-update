@@ -17,6 +17,7 @@ import os
 import queue
 import shutil
 import sys
+import textwrap
 import threading
 import time
 from dataclasses import dataclass, field
@@ -68,6 +69,21 @@ except Exception as exc:  # noqa: BLE001 - render a concise terminal error
     print("Set ZNERTIA_SOURCE_DIR to the installed ZNERTIA checkout.", file=sys.stderr)
     raise SystemExit(70) from exc
 
+# Theme binding shared with the packages TUI: colours come from the active
+# theme-system palette (nord/everforest), never from a local copy. Optional:
+# without it the TUI falls back to plain/bold terminal attributes.
+_THEME: Any = None
+_COLOUR_READY = False
+try:
+    _SCRIPT_DIR = Path(__file__).resolve().parent
+    if str(_SCRIPT_DIR) not in sys.path:
+        sys.path.insert(0, str(_SCRIPT_DIR))
+    import znertia_update_theme as _theme_module
+
+    _THEME = _theme_module
+except Exception:  # noqa: BLE001 - theme binding is decorative
+    _THEME = None
+
 
 @dataclass
 class View:
@@ -93,6 +109,9 @@ class View:
     recovery: str = ""
     changed_count: int = 0
     unchanged_count: int = 0
+    help: bool = False
+    detail_scroll: int = 0
+    modal_scroll: int = 0
 
 
 ACTIONS = ("CHECK FOR UPDATES", "APPLY UPDATE")
@@ -121,179 +140,635 @@ def _pad(text: object, width: int) -> str:
     return _clip(text, width).ljust(max(0, width))
 
 
-def _box(title: str, body: Sequence[str], width: int, *, max_body: int | None = None) -> list[str]:
-    width = max(24, width)
-    inside = width - 4
-    top_title = " " + _clip(title, inside - 1) + " "
-    fill = max(0, width - 2 - len(top_title))
-    lines = ["┌" + top_title + "─" * fill + "┐"]
-    selected = list(body) if max_body is None else list(body)[:max_body]
-    if not selected:
-        selected = ["—"]
-    for item in selected:
-        lines.append("│ " + _pad(item, inside - 1) + " │")
-    lines.append("└" + "─" * (width - 2) + "┘")
-    return lines
+NAV_ITEMS = (
+    ("Check for updates", "Check", "\uf021"),
+    ("Apply update", "Apply", "\uf0aa"),
+    ("Switch channel", "Channel", "\uf205"),
+)
+ICON_SPINNER = "\uf110"
+ICON_WARNING = "\uf071"
+ICON_INFO = "\uf05a"
+
+
+@dataclass(frozen=True)
+class _Layout:
+    width: int
+    height: int
+    sidebar_width: int
+    divider_x: int
+    content_x: int
+    content_right: int
+    content_width: int
+    body_top: int
+    body_bottom: int
+    title_y: int
+    subtitle_y: int
+    panel_top: int
+    detail_top: int
+    footer_rule: int
+    footer_y: int
+    sidebar_labels: bool
+    show_sidebar_label: bool
+
+
+def _compute_layout(width: int, height: int) -> _Layout:
+    body_top = 3
+    footer_rule = height - 3
+    footer_y = height - 2
+    body_bottom = footer_rule - 1
+    if width >= 106:
+        sidebar_width = 20
+    elif width >= 96:
+        sidebar_width = 19
+    elif width >= 86:
+        sidebar_width = 18
+    elif width >= 76:
+        sidebar_width = 7
+    else:
+        sidebar_width = 6
+    divider_x = 1 + sidebar_width
+    content_x = divider_x + 2
+    content_right = width - 3
+    return _Layout(
+        width=width,
+        height=height,
+        sidebar_width=sidebar_width,
+        divider_x=divider_x,
+        content_x=content_x,
+        content_right=content_right,
+        content_width=max(8, content_right - content_x + 1),
+        body_top=body_top,
+        body_bottom=body_bottom,
+        title_y=body_top,
+        subtitle_y=body_top + 1,
+        panel_top=body_top + 3,
+        detail_top=0,
+        footer_rule=footer_rule,
+        footer_y=footer_y,
+        sidebar_labels=sidebar_width >= 13,
+        show_sidebar_label=sidebar_width >= 13 and (body_bottom - body_top + 1) >= 18,
+    )
+
+
+def _status_pair(view: View) -> str:
+    status = (view.status or "").upper()
+    if status in {"FAILED", "REMOTE UNAVAILABLE"}:
+        return "window_error"
+    if status == "CONFLICT":
+        return "window_warn"
+    if status == "UPDATE AVAILABLE":
+        return "window_info"
+    if status in {"UP TO DATE", "CHECKING", "APPLYING"}:
+        return "window_accent"
+    return "window_subtle"
+
+
+def _subtitle(view: View) -> str:
+    status = (view.status or "").upper()
+    if view.error:
+        return "Review the problem below, then check again."
+    if view.conflicts:
+        return "Conflicts must be resolved before this update can be applied."
+    if view.busy:
+        return "Fetching the verified remote revision — nothing is applied yet." \
+            if status == "CHECKING" else "Applying the verified update — please wait."
+    if status == "UPDATE AVAILABLE":
+        return f"Verified remote revision {_short(view.available_revision)} is ready to review."
+    if status == "UP TO DATE":
+        return "Installed revision matches the remote channel."
+    if view.selected == CHANNEL_INDEX:
+        return f"Currently tracking {view.channel}. Switching only changes the tracked branch."
+    if view.selected == 1:
+        return "Available after a check finds a verified update." if not view.can_apply \
+            else "Review the verified revision, then confirm to apply."
+    return "Fetch the selected channel and report any verified update."
+
+
+def _status_rows(view: View) -> list[tuple[str, str, str]]:
+    return [
+        ("Installed", _short(view.installed_revision), "window"),
+        ("Available", _short(view.available_revision),
+         "window_info" if view.update_available else "window_soft"),
+        ("Status", _clip(view.status, 24), _status_pair(view)),
+        ("Last success", _clip(view.last_successful_update or "never", 24), "window_soft"),
+        ("Source", _clip(view.repo_name or REPO_NAME, 40), "window_soft"),
+    ]
+
+
+def _detail(view: View) -> tuple[str, list[tuple[str, str]]]:
+    """(panel title, (text, kind) lines) for the contextual detail panel."""
+
+    lines: list[tuple[str, str]] = []
+    if view.busy or view.progress:
+        lines.append(("Progress", "head"))
+        for item in (view.progress[-8:] or ["Working…"]):
+            lines.append((_clip(item, 300), "soft"))
+    if view.conflicts:
+        lines.append(("Conflicts", "head"))
+        lines.extend((item, "warn") for item in view.conflicts)
+    elif view.changed_files:
+        lines.append(("What will change", "head"))
+        lines.extend((item, "soft") for item in view.changed_files)
+    elif view.changelog:
+        lines.append(("Changelog", "head"))
+        lines.extend((item, "soft") for item in view.changelog)
+    elif view.checked and not view.busy:
+        lines.append(("Changelog", "head"))
+        lines.append(("No managed changes in this update.", "soft"))
+    if view.result:
+        lines.append(("Result", "head"))
+        lines.append((view.result, "accent"))
+    if view.error:
+        lines.append(("Error", "head"))
+        lines.append((view.error, "error"))
+        lines.append((view.recovery or "Run R to check again.", "warn"))
+    if not lines:
+        lines = [
+            ("Nothing checked yet", "head"),
+            ("Press R, or select Check and press Enter, to fetch the selected channel.", "soft"),
+            ("Nothing is downloaded or changed until you confirm an update.", "soft"),
+        ]
+        return "Overview", lines
+    if view.error:
+        title = "Needs attention"
+    elif view.conflicts:
+        title = "Conflicts"
+    elif view.busy:
+        title = "Progress"
+    elif view.changed_files:
+        title = "What will change"
+    elif view.changelog:
+        title = "Changelog"
+    else:
+        title = "Overview"
+    return title, lines
+
+
+def _wrap_lines(lines: Sequence[tuple[str, str]], width: int) -> list[tuple[str, str]]:
+    wrapped: list[tuple[str, str]] = []
+    for text, kind in lines:
+        for chunk in textwrap.wrap(text, width=max(8, width), break_long_words=True,
+                                   break_on_hyphens=False) or [""]:
+            wrapped.append((chunk, kind))
+    return wrapped
+
+
+class _TextSurface:
+    """Character grid used by render_frame (attributes are discarded)."""
+
+    def __init__(self, width: int, height: int) -> None:
+        self.width = width
+        self.height = height
+        self.grid = [[" "] * width for _ in range(height)]
+
+    def put(self, y: int, x: int, text: str, pair: str = "window",
+            bold: bool = False, width: int | None = None) -> None:
+        if y < 0 or y >= self.height or x < 0 or x >= self.width:
+            return
+        limit = self.width - x if width is None else min(width, self.width - x)
+        for offset, char in enumerate(_clip(text, max(0, limit))):
+            if offset < limit:
+                self.grid[y][x + offset] = char
+
+    def fill(self, y: int, x: int, width: int, pair: str = "window",
+             bold: bool = False, char: str = " ") -> None:
+        self.put(y, x, char * max(0, width), pair, bold, max(0, width))
+
+    def lines(self) -> list[str]:
+        return ["".join(row) for row in self.grid]
+
+
+class _CursesSurface:
+    """Same paint() target writing directly to a curses window."""
+
+    def __init__(self, screen: Any, *, color: bool) -> None:
+        self.screen = screen
+        self.color = color
+        self.height, self.width = screen.getmaxyx()
+
+    def put(self, y: int, x: int, text: str, pair: str = "window",
+            bold: bool = False, width: int | None = None) -> None:
+        try:
+            if y < 0 or y >= self.height or x < 0 or x >= self.width:
+                return
+            limit = self.width - x if width is None else min(width, self.width - x)
+            if limit <= 0:
+                return
+            self.screen.addnstr(y, x, text, limit, _attr_for(pair, bold, color=self.color))
+        except curses.error:
+            pass
+
+    def fill(self, y: int, x: int, width: int, pair: str = "window",
+             bold: bool = False, char: str = " ") -> None:
+        self.put(y, x, char * max(0, width), pair, bold, max(0, width))
+
+
+def _attr_for(pair: str, bold: bool, *, color: bool = True) -> int:
+    if color and _COLOUR_READY and _THEME is not None:
+        return _THEME.bold(pair) if bold else _THEME.attr(pair)
+    if not color:
+        return curses.A_BOLD if bold else 0
+    # Basic-pairs fallback when the theme module is unavailable.
+    if bold or pair in {"window_accent", "window_error", "window_warn", "tab_active", "danger"}:
+        return curses.A_BOLD
+    if pair in {"window_subtle", "window_muted", "window_border"}:
+        return curses.A_DIM
+    return 0
+
+
+def _put_right(surface: Any, y: int, right: int, text: str, pair: str,
+               bold: bool = False, max_width: int | None = None) -> None:
+    if max_width is not None:
+        text = _clip(text, max_width)
+    text = _clip(text, right + 1)
+    if text:
+        surface.put(y, max(0, right - len(text) + 1), text, pair, bold, len(text))
+
+
+def _rounded_box(surface: Any, y: int, x: int, height: int, width: int,
+                 title: str, *, hint: str = "") -> None:
+    if height <= 0 or width <= 0:
+        return
+    for row in range(height):
+        surface.fill(y + row, x, width, "window")
+    surface.put(y, x, "┌", "window", True)
+    surface.put(y, x + width - 1, "┐", "window", True)
+    surface.put(y + height - 1, x, "└", "window", True)
+    surface.put(y + height - 1, x + width - 1, "┘", "window", True)
+    surface.put(y, x + 1, "─" * (width - 2), "window", True, width - 2)
+    surface.put(y + height - 1, x + 1, "─" * (width - 2), "window", True, width - 2)
+    for row in range(1, height - 1):
+        surface.put(y + row, x, "│", "window", True)
+        surface.put(y + row, x + width - 1, "│", "window", True)
+    if title and width > 8:
+        label = f" {title} "
+        surface.put(y, x + 2, label, "window_accent", True, min(len(label), width - 4))
+    if hint:
+        _put_right(surface, y, x + width - 3, hint, "window_subtle")
+
+
+def _paint_too_small(surface: Any, view: View, layout: _Layout) -> None:
+    title = "ZNERTIA Updates"
+    hint = f"Window too small · {layout.width} × {layout.height} · minimum 70 × 20"
+    if layout.width < len(hint):
+        hint = "Window too small · minimum 70 × 20"
+    for text, pair, bold, y in (
+        (title, "window_accent", True, max(0, layout.height // 2 - 1)),
+        (hint, "window_subtle", False, max(0, layout.height // 2)),
+    ):
+        shown = _clip(text, layout.width)
+        surface.put(y, max(0, (layout.width - len(shown)) // 2), shown, pair, bold)
+
+
+def _paint_frame(surface: Any, layout: _Layout) -> None:
+    height, width = layout.height, layout.width
+    for y in range(1, height - 1):
+        surface.put(y, 0, "│", "window", True)
+        surface.put(y, width - 1, "│", "window", True)
+    surface.put(0, 0, "┌" + "─" * (width - 2) + "┐", "window", True, width)
+    surface.put(height - 1, 0, "└" + "─" * (width - 2) + "┘", "window", True, width)
+
+
+def _paint_header(surface: Any, view: View, layout: _Layout, theme_name: str) -> None:
+    y = 1
+    surface.put(y, 2, "ZNERTIA", "window_accent", True)
+    divider = 2 + len("ZNERTIA") + 2
+    surface.put(y, divider, "│", "window", True)
+    surface.put(y, divider + 2, "System Update", "window")
+    right = layout.width - 3
+    if view.busy:
+        label = "Applying update" if (view.status or "").upper() == "APPLYING" else "Checking remote"
+        start = max(divider + 20, right - len(label) - 3)
+        surface.put(y, start, ICON_SPINNER, "window_accent", True)
+        surface.put(y, start + 2, _clip(label, right - start - 2), "window_subtle")
+    elif view.error:
+        label = "Needs attention"
+        start = max(divider + 20, right - len(label) - 3)
+        surface.put(y, start, ICON_WARNING, "window_error", True)
+        surface.put(y, start + 2, _clip(label, right - start - 2), "window_error")
+    elif theme_name:
+        _put_right(surface, y, right, theme_name, "window_subtle",
+                   max_width=max(1, right - (divider + 18)))
+    # Header rule with sidebar junction.
+    ry = 2
+    surface.put(ry, 0, "├", "window", True)
+    surface.put(ry, 1, "─" * (layout.width - 2), "window", True, layout.width - 2)
+    surface.put(ry, layout.width - 1, "┤", "window", True)
+    surface.put(ry, layout.divider_x, "┬", "window", True)
+
+
+def _paint_sidebar(surface: Any, view: View, layout: _Layout, theme_name: str) -> None:
+    x = 1
+    width = layout.sidebar_width
+    for y in range(layout.body_top, layout.body_bottom + 1):
+        surface.fill(y, x, width, "window")
+        surface.put(y, layout.divider_x, "│", "window_soft", True)
+    if layout.show_sidebar_label:
+        surface.put(layout.body_top + 1, x + 2, "Actions", "window_subtle")
+    nav_top = layout.body_top + (2 if layout.show_sidebar_label else 1)
+    body_height = layout.body_bottom - layout.body_top + 1
+    gap = 1 if body_height >= 24 else 0
+    row = nav_top
+    for index, (full, short, icon) in enumerate(NAV_ITEMS):
+        if row > layout.body_bottom - 1:
+            break
+        active = index == view.selected and not view.confirm and not view.help
+        if active:
+            surface.fill(row, x, width, "window")
+            surface.put(row, x, "›", "window_accent", True)
+        if layout.sidebar_labels:
+            icon_x, label_x = x + 2, x + 4
+        else:
+            icon_x, label_x = x + max(0, (width - 1) // 2), x + 2
+        icon_pair = "window_accent" if active else "window_subtle"
+        surface.put(row, icon_x, icon, icon_pair, active)
+        if layout.sidebar_labels:
+            label_pair = "window_accent" if active else "window_soft"
+            available = max(1, layout.divider_x - label_x - 1)
+            surface.put(row, label_x, _clip(short, available), label_pair, active, available)
+            badge = ""
+            badge_pair = "window_info"
+            if index == CHANNEL_INDEX:
+                badge = _clip(view.channel or REPO_REF, 8)
+                badge_pair = "window_accent" if active else "window_subtle"
+            elif index == 1 and view.update_available:
+                badge = "1"
+            if badge:
+                _put_right(surface, row, layout.divider_x - 2, badge, badge_pair,
+                           active, max(1, width - 10))
+        row += 1 + gap
+    footer_rows = 2 if body_height >= 20 else 1
+    footer_top = layout.body_bottom - footer_rows + 1
+    if footer_top > row:
+        if layout.sidebar_labels:
+            room = max(1, layout.divider_x - x - 12)
+            surface.put(footer_top, x + 2, _clip(theme_name, room), "window_subtle", width=room)
+            _put_right(surface, footer_top, layout.divider_x - 2, "?  Help",
+                       "window_subtle", max_width=7)
+        else:
+            surface.put(layout.body_bottom, x + max(0, (width - 1) // 2), "?", "window_subtle")
+
+
+def _paint_title(surface: Any, view: View, layout: _Layout) -> None:
+    surface.put(layout.title_y, layout.content_x, "System Update", "window_accent", True,
+                layout.content_width)
+    status = view.status or "NOT CHECKED"
+    _put_right(surface, layout.title_y, layout.content_right, status, _status_pair(view), True,
+               max(1, layout.content_width // 2))
+    surface.put(layout.subtitle_y, layout.content_x, _clip(_subtitle(view), layout.content_width),
+                "window_soft", width=layout.content_width)
+
+
+def _paint_status_panel(surface: Any, view: View, layout: _Layout) -> int:
+    rows = _status_rows(view)
+    two_col = layout.content_width >= 64
+    inner_width = layout.content_width - 4
+    if two_col:
+        col_width = max(12, (inner_width - 3) // 2)
+        body_lines: list[list[tuple[str, str, str]]] = [
+            [rows[0], rows[2]],
+            [rows[1], rows[3]],
+            [rows[4]],
+        ]
+    else:
+        col_width = inner_width
+        body_lines = [[row] for row in rows]
+    height = len(body_lines) + 2
+    y = layout.panel_top
+    _rounded_box(surface, y, layout.content_x, height, layout.content_width, "Revision status")
+    label_width = 13
+    for offset, cols in enumerate(body_lines):
+        row_y = y + 1 + offset
+        # A lone final row (Source) spans the full panel width in two-col mode.
+        span = inner_width if two_col and len(cols) == 1 else col_width
+        for col_index, (label, value, pair) in enumerate(cols):
+            col_x = layout.content_x + 2 + col_index * (col_width + (3 if two_col else 0))
+            surface.put(row_y, col_x, _pad(label, label_width), "window_accent", True, label_width)
+            surface.put(row_y, col_x + label_width, _clip(value, max(1, span - label_width)),
+                        pair, width=max(1, span - label_width))
+    return y + height
+
+
+def _paint_detail(surface: Any, view: View, layout: _Layout, panel_bottom: int) -> None:
+    top = panel_bottom + 2
+    height = layout.body_bottom - top + 1
+    if height < 3 or top > layout.body_bottom:
+        return
+    title, raw_lines = _detail(view)
+    inner_width = max(8, layout.content_width - 4)
+    lines = _wrap_lines(raw_lines, inner_width)
+    if lines and lines[0][0] == title and lines[0][1] == "head":
+        lines = lines[1:]
+    # Error tail must stay visible; otherwise show from the scroll offset.
+    visible = height - 2
+    scroll = max(0, min(view.detail_scroll, max(0, len(lines) - visible)))
+    if view.error and len(lines) > visible and scroll == 0:
+        scroll = len(lines) - visible
+    shown = lines[scroll:scroll + visible]
+    hint = f" {scroll + 1}-{scroll + len(shown)}/{len(lines)} " if len(lines) > visible else ""
+    _rounded_box(surface, top, layout.content_x, height, layout.content_width, title, hint=hint)
+    kind_pairs = {"head": ("window_accent", True), "soft": ("window_soft", False),
+                  "warn": ("window_warn", False), "error": ("window_error", False),
+                  "accent": ("window_accent", False)}
+    for offset, (text, kind) in enumerate(shown):
+        pair, bold = kind_pairs.get(kind, ("window_soft", False))
+        surface.put(top + 1 + offset, layout.content_x + 2, text, pair, bold, inner_width)
+
+
+def _footer_primary(view: View) -> tuple[str, str]:
+    if view.confirm:
+        return "Confirm", "danger"
+    if view.busy:
+        return "Working", "tab_active"
+    if view.can_apply:
+        return "Apply", "tab_active"
+    return "Check", "tab_active"
+
+
+def _footer_summary(view: View) -> list[tuple[str, str]]:
+    if view.help:
+        return [("Help", "window"), ("· keyboard shortcuts", "window_soft")]
+    if view.confirm:
+        changed = view.changed_count or len(view.changed_files)
+        return [("Confirm update", "window"),
+                (f"· {changed} changed · {view.unchanged_count} unchanged", "window_soft")]
+    if view.error:
+        return [("Needs attention", "window_error"), ("· press ? for help", "window_soft")]
+    if view.busy:
+        return [(view.status.title(), "window"), ("· please wait", "window_soft")]
+    full = NAV_ITEMS[view.selected][0] if 0 <= view.selected < len(NAV_ITEMS) else "Update"
+    return [(full, "window"),
+            (f"· {view.channel or REPO_REF} · {(view.status or '').lower()}", "window_soft")]
+
+
+def _draw_button(surface: Any, y: int, right: int, label: str, pair: str) -> int:
+    text = f" {label} "
+    start = right - len(text) + 1
+    if start < 1:
+        return right
+    if pair in {"tab_active", "danger"}:
+        surface.fill(y, start, len(text), pair)
+        surface.put(y, start, text, pair, True, len(text))
+    else:
+        surface.put(y, start, text, "window_accent", True, len(text))
+    return start
+
+
+def _paint_footer(surface: Any, view: View, layout: _Layout) -> None:
+    y = layout.footer_rule
+    surface.put(y, 0, "├", "window", True)
+    surface.put(y, 1, "─" * (layout.width - 2), "window", True, layout.width - 2)
+    surface.put(y, layout.width - 1, "┤", "window", True)
+    surface.put(y, layout.divider_x, "┴", "window", True)
+    fy = layout.footer_y
+    surface.fill(fy, 1, layout.width - 2, "window")
+    right = layout.width - 3
+    primary_label, primary_pair = _footer_primary(view)
+    primary_start = _draw_button(surface, fy, right, primary_label, primary_pair)
+    secondary_label = "Cancel" if view.confirm else "Help"
+    secondary_start = _draw_button(surface, fy, primary_start - 2, secondary_label, "selected")
+    summary_right = secondary_start - 3
+    cursor = 2
+    for index, (text, pair) in enumerate(_footer_summary(view)):
+        if cursor > summary_right:
+            break
+        shown = _clip(text, summary_right - cursor + 1)
+        if shown:
+            surface.put(fy, cursor, shown, pair, index == 0, len(shown))
+            cursor += len(shown)
+        if index < len(_footer_summary(view)) - 1:
+            cursor += 1
+
+
+def _confirm_lines(view: View) -> tuple[str, list[str], str]:
+    lines = [
+        "+Apply update",
+        "",
+        f"  Apply verified remote revision {_short(view.available_revision, 16)}.",
+        f"  Plan: {view.changed_count or len(view.changed_files)} changed · {view.unchanged_count} unchanged",
+        "  Backups are created. Conflicts and user-owned files are refused.",
+        "  Deployment is validated before success is recorded.",
+    ]
+    if view.changed_files:
+        lines.append("")
+        lines.append("+Will change")
+        lines.extend(f"  {item}" for item in view.changed_files[:8])
+        if len(view.changed_files) > 8:
+            lines.append(f"  … and {len(view.changed_files) - 8} more")
+    if view.conflicts:
+        lines.append("")
+        lines.append("+Conflicts")
+        lines.extend(f"!{item}" for item in view.conflicts[:4])
+    return "Confirm update", lines, "ENTER CONFIRM   ESC CANCEL"
+
+
+def _help_lines(view: View) -> tuple[str, list[str], str]:
+    lines = [
+        "+Navigation",
+        "  ↑ ↓ / J K        move selection",
+        "  Enter              run selected action",
+        "  R                  check for updates",
+        "  A                  apply update (after a check)",
+        "  C                  switch channel (main / develop)",
+        "  [ / ]              scroll the detail panel",
+        "  ?                  this help",
+        "  Esc / Q            cancel / quit",
+        "",
+        "+Safety",
+        "  Nothing is downloaded until you check.",
+        "  Nothing is applied until you confirm.",
+        "  Backups are created; conflicts are refused.",
+        "",
+        "+Current state",
+        f"  Channel            {view.channel or REPO_REF}",
+        f"  Status             {view.status or 'NOT CHECKED'}",
+        f"  Installed          {_short(view.installed_revision)}",
+        f"  Available          {_short(view.available_revision)}",
+    ]
+    return "Keyboard shortcuts", lines, "ESC / ENTER CLOSE"
+
+
+def _paint_modal(surface: Any, view: View, layout: _Layout) -> None:
+    if view.confirm:
+        title, lines, footer = _confirm_lines(view)
+        scroll = view.modal_scroll
+    elif view.help:
+        title, lines, footer = _help_lines(view)
+        scroll = view.modal_scroll
+    else:
+        return
+    width, height = layout.width, layout.height
+    box_width = min(width - 6, 88)
+    box_height = min(height - 4, max(11, len(lines) + 5))
+    if box_width < 24 or box_height < 7:
+        return
+    x = max(1, (width - box_width) // 2)
+    y = max(1, (height - box_height) // 2)
+    _rounded_box(surface, y, x, box_height, box_width, title)
+    inner_width = max(8, box_width - 4)
+    wrapped = _wrap_lines([(line, "soft") for line in lines], inner_width)
+    content_top = y + 1
+    max_lines = max(1, box_height - 3)
+    scroll = max(0, min(scroll, max(0, len(wrapped) - max_lines)))
+    for offset in range(max_lines):
+        index = scroll + offset
+        if index >= len(wrapped):
+            break
+        text, _kind = wrapped[index]
+        pair, bold = "window_soft", False
+        if text.startswith("+"):
+            pair, bold, text = "window_accent", True, text[1:]
+        elif text.startswith("!"):
+            pair, text = "window_warn", text[1:]
+        elif text.startswith("-"):
+            pair, text = "window_subtle", text[1:]
+        surface.put(content_top + offset, x + 2, text, pair, bold, inner_width)
+    if len(wrapped) > max_lines:
+        end = min(scroll + max_lines, len(wrapped))
+        _put_right(surface, y, x + box_width - 3, f" {scroll + 1}-{end}/{len(wrapped)} ",
+                   "window_subtle")
+    surface.put(y + box_height - 2, x + 2, _clip(footer, inner_width),
+                "window_accent", True, inner_width)
+
+
+def _paint(surface: Any, view: View, width: int, height: int, theme_name: str = "") -> None:
+    width = max(32, int(width))
+    height = max(12, int(height))
+    layout = _compute_layout(width, height)
+    if width < 70 or height < 20:
+        _paint_too_small(surface, view, layout)
+        return
+    _paint_frame(surface, layout)
+    _paint_header(surface, view, layout, theme_name)
+    _paint_sidebar(surface, view, layout, theme_name)
+    _paint_title(surface, view, layout)
+    panel_bottom = _paint_status_panel(surface, view, layout)
+    _paint_detail(surface, view, layout, panel_bottom)
+    _paint_footer(surface, view, layout)
+    _paint_modal(surface, view, layout)
 
 
 def render_frame(view: View, width: int, height: int) -> list[str]:
-    """Render a complete responsive frame; no I/O or rendering side effects."""
+    """Render a complete responsive frame as plain text; no I/O."""
 
     width = max(32, int(width))
     height = max(12, int(height))
-    inner = width
-    status = _clip(view.status, 24)
-    header_left = PROGRAM_TITLE
-    header_right = "CHANNEL " + _clip(view.channel or REPO_REF, 18)
-    if len(header_left) + len(header_right) + 3 <= inner:
-        header = header_left + " " * (inner - len(header_left) - len(header_right)) + header_right
-    else:
-        header = _clip(header_left + "  " + header_right, inner)
-    lines = [_pad(header, inner), "─" * inner]
-
-    installed = _short(view.installed_revision)
-    available = _short(view.available_revision)
-    last = _clip(view.last_successful_update or "never", 19)
-    if inner >= 76:
-        key = 13
-        value = max(4, (inner - 5 - 3 - (key * 2)) // 2)
-        repo = _clip(view.repo_name or REPO_NAME, inner - key - 5)
-        left = [
-            _pad("INSTALLED", key) + _pad(installed, value),
-            _pad("STATUS", key) + _pad(status, value),
-        ]
-        right = [
-            _pad("AVAILABLE", key) + _pad(available, value),
-            _pad("LAST SUCCESS", key) + _pad(last, value),
-        ]
-        body = [left[i] + "   " + right[i] for i in range(2)]
-        body.append(_pad("SOURCE", key) + repo)
-    else:
-        repo = _clip(view.repo_name or REPO_NAME, inner - 17)
-        body = [
-            _pad("INSTALLED", 11) + installed,
-            _pad("AVAILABLE", 11) + available,
-            _pad("STATUS", 11) + status,
-            _pad("LAST", 11) + last,
-            _pad("SOURCE", 11) + repo,
-        ]
-    lines.extend(_box("SYSTEM", body, inner))
-    lines.append("")
-
-    if view.confirm:
-        details = [
-            "Apply verified remote revision " + _short(view.available_revision, 16) + ".",
-            f"Plan: {view.changed_count or len(view.changed_files)} changed · {view.unchanged_count} unchanged",
-            "Backups are created. Conflicts and user-owned files are refused.",
-            "Deployment is validated before success is recorded.",
-        ]
-        if view.changed_files:
-            details.append("WILL CHANGE")
-            details.extend(view.changed_files[:5])
-        if view.conflicts:
-            details.append("CONFLICTS")
-            details.extend(view.conflicts[:3])
-        lines.extend(_box("CONFIRM UPDATE", details, inner, max_body=12))
-    else:
-        display_actions = [
-            *ACTIONS,
-            f"SWITCH CHANNEL — {_clip(view.channel or REPO_REF, 18)}",
-        ]
-        action_lines = []
-        for index, action in enumerate(display_actions):
-            marker = "▸" if index == view.selected else " "
-            suffix = ""
-            if action == "APPLY UPDATE":
-                if view.busy:
-                    suffix = "  in progress"
-                elif not view.can_apply:
-                    suffix = "  check first" if not view.checked else "  no update"
-            if action == "CHECK FOR UPDATES" and view.busy:
-                suffix = "  in progress"
-            if view.busy and index == CHANNEL_INDEX:
-                suffix = "  in progress"
-            action_lines.append(f"{marker} {action}{suffix}")
-        lines.extend(_box("ACTIONS", action_lines, inner))
-        lines.append("")
-
-        if view.busy or view.progress:
-            title = "PROGRESS" if view.busy else "LAST RUN"
-            lines.extend(_box(title, view.progress[-5:] or ["Working…"], inner, max_body=5))
-            lines.append("")
-
-        if view.conflicts:
-            lines.extend(_box("CONFLICTS", view.conflicts, inner, max_body=4))
-            lines.append("")
-        elif view.changed_files:
-            lines.extend(_box("WHAT WILL CHANGE", view.changed_files, inner, max_body=5))
-            lines.append("")
-        elif view.changelog:
-            lines.extend(_box("CHANGELOG", view.changelog, inner, max_body=5))
-            lines.append("")
-        elif view.checked:
-            lines.extend(_box("CHANGELOG", ["No managed changes in this update."], inner, max_body=1))
-            lines.append("")
-
-        if view.result:
-            lines.extend(_box("RESULT", [view.result], inner, max_body=1))
-            lines.append("")
-        if view.error:
-            lines.extend(_box("ERROR", [view.error, view.recovery or "Run R to check again."], inner, max_body=3))
-            lines.append("")
-
-    footer = (
-        "↑↓ navigate   enter confirm   esc cancel"
-        if view.confirm
-        else "↑↓ navigate   enter select   r check   a apply   c channel   esc exit   q quit"
-    )
-    # Keep final lines; compact terminals see hierarchy + actions + hints.
-    if len(lines) + 2 > height:
-        # Preserve header, actions, progress, result tail, footer. Rendering is
-        # compact normally; terminal scroll is never required for core state.
-        lines = lines[: max(0, height - 3)] + ["…"]
-    lines.extend(["", _clip(footer, inner)])
-    return [_pad(line, inner) for line in lines[:height]] + [""] * max(0, height - len(lines))
-
-
-def _addstr(screen: Any, y: int, x: int, text: str, attr: int = 0) -> None:
-    try:
-        height, width = screen.getmaxyx()
-        if y < 0 or y >= height or x >= width:
-            return
-        screen.addnstr(y, x, text, max(0, width - x), attr)
-    except curses.error:
-        pass
+    surface = _TextSurface(width, height)
+    _paint(surface, view, width, height)
+    return surface.lines()
 
 
 def _render_curses(screen: Any, view: View, *, color: bool) -> None:
     screen.erase()
     height, width = screen.getmaxyx()
-    lines = render_frame(view, max(32, width), max(12, height))
-    title_attr = curses.A_BOLD
-    dim_attr = curses.A_DIM
-    green_attr = curses.A_BOLD
-    warn_attr = curses.A_BOLD
-    error_attr = curses.A_BOLD
-    if color:
-        title_attr |= curses.color_pair(1)
-        dim_attr |= curses.color_pair(2)
-        green_attr |= curses.color_pair(3)
-        warn_attr |= curses.color_pair(4)
-        error_attr |= curses.color_pair(5)
-    for y, line in enumerate(lines[:height]):
-        attr = 0
-        stripped = line.strip()
-        if y == 0 or stripped == PROGRAM_TITLE:
-            attr = title_attr
-        elif "▸" in line:
-            attr = green_attr
-        elif "CONFIRM" in stripped or "ERROR" in stripped or "CONFLICTS" in stripped:
-            attr = error_attr if "ERROR" in stripped or "CONFLICTS" in stripped else warn_attr
-        elif stripped in {"SYSTEM", "ACTIONS", "PROGRESS", "RESULT"} or stripped.startswith("┌"):
-            attr = dim_attr
-        elif view.status in {"FAILED", "CONFLICT", "REMOTE UNAVAILABLE"} and "ERROR" in stripped:
-            attr = error_attr
-        _addstr(screen, y, 0, line.rstrip(), attr)
+    theme_name = ""
+    if color and _COLOUR_READY and _THEME is not None:
+        try:
+            theme_name = _THEME.current_theme()
+        except Exception:  # noqa: BLE001 - theme label is decorative
+            theme_name = ""
+    _paint(_CursesSurface(screen, color=color), view, max(32, width), max(12, height),
+           theme_name)
     try:
         screen.refresh()
     except curses.error:
@@ -301,6 +776,7 @@ def _render_curses(screen: Any, view: View, *, color: bool) -> None:
 
 
 def _apply_check(view: View, result: UpdateCheck) -> None:
+    view.detail_scroll = 0
     view.installed_revision = result.installed_revision
     view.available_revision = result.available_revision
     if getattr(result, "channel", ""):
@@ -356,6 +832,7 @@ def _start_check(view: View, events: queue.Queue[tuple[str, Any]], engine: Updat
         return
     view.busy = True
     view.confirm = False
+    view.detail_scroll = 0
     view.status = "CHECKING"
     view.error = ""
     view.recovery = ""
@@ -422,6 +899,7 @@ def _start_confirm(view: View) -> None:
     if not view.can_apply:
         return
     view.confirm = True
+    view.modal_scroll = 0
     view.error = ""
 
 
@@ -501,42 +979,89 @@ def run_tui(engine: UpdateEngine) -> int:
         except curses.error:
             pass
         screen.timeout(100)
+        global _COLOUR_READY
+        color = False
         try:
-            curses.use_default_colors()
-            if curses.has_colors():
+            if curses.has_colors() and _THEME is not None:
+                _THEME.init_colors()
+                _COLOUR_READY = True
+                color = True
+                try:
+                    screen.bkgd(" ", _THEME.attr("window"))
+                except curses.error:
+                    pass
+            elif curses.has_colors():
+                # Fallback pairs when the theme module is unavailable.
                 curses.start_color()
-                # ANSI colours resolve through the themed Foot palette:
-                # green=success, white=foreground, yellow=warning, red=error
-                # for both nord and everforest (see themes/*/colors.toml).
-                curses.init_pair(1, curses.COLOR_GREEN, -1)  # title
-                curses.init_pair(2, curses.COLOR_WHITE, -1)  # muted borders
-                curses.init_pair(3, curses.COLOR_GREEN, -1)  # selected accent
-                curses.init_pair(4, curses.COLOR_YELLOW, -1)  # confirm
-                curses.init_pair(5, curses.COLOR_RED, -1)  # error
-            color = curses.has_colors()
+                try:
+                    curses.use_default_colors()
+                except curses.error:
+                    pass
+                curses.init_pair(1, curses.COLOR_GREEN, -1)
+                curses.init_pair(2, curses.COLOR_WHITE, -1)
+                curses.init_pair(3, curses.COLOR_GREEN, -1)
+                curses.init_pair(4, curses.COLOR_YELLOW, -1)
+                curses.init_pair(5, curses.COLOR_RED, -1)
+                color = True
         except curses.error:
+            _COLOUR_READY = False
             color = False
         events: queue.Queue[tuple[str, Any]] = queue.Queue()
         _render_curses(screen, view, color=color)
         while True:
             _drain_events(view, events)
+            if _COLOUR_READY and _THEME is not None and _THEME.refresh_if_changed():
+                try:
+                    screen.bkgd(" ", _THEME.attr("window"))
+                except curses.error:
+                    pass
             _render_curses(screen, view, color=color)
             try:
                 key = screen.getch()
             except curses.error:
                 key = -1
+            if view.help:
+                if key in (curses.KEY_UP, ord("k"), ord("K")):
+                    view.modal_scroll = max(0, view.modal_scroll - 1)
+                elif key in (curses.KEY_DOWN, ord("j"), ord("J")):
+                    view.modal_scroll += 1
+                elif key == curses.KEY_PPAGE:
+                    view.modal_scroll = max(0, view.modal_scroll - 10)
+                elif key == curses.KEY_NPAGE:
+                    view.modal_scroll += 10
+                elif key in (27, 10, 13, curses.KEY_ENTER, ord("q"), ord("Q"), ord("?")):
+                    view.help = False
+                    view.modal_scroll = 0
+                continue
+            if view.confirm:
+                if key in (curses.KEY_UP, ord("k"), ord("K")):
+                    view.modal_scroll = max(0, view.modal_scroll - 1)
+                elif key in (curses.KEY_DOWN, ord("j"), ord("J")):
+                    view.modal_scroll += 1
+                elif key == curses.KEY_PPAGE:
+                    view.modal_scroll = max(0, view.modal_scroll - 10)
+                elif key == curses.KEY_NPAGE:
+                    view.modal_scroll += 10
+                elif key in (10, 13, curses.KEY_ENTER, ord("y"), ord("Y")):
+                    view.modal_scroll = 0
+                    _start_apply(view, events, engine)
+                elif key == 27:
+                    view.confirm = False
+                    view.modal_scroll = 0
+                continue
             if key in (ord("q"), ord("Q")):
                 if view.busy:
                     view.result = "Update in progress; please wait for rollback/validation."
                 else:
                     return 0
             elif key == 27:
-                if view.confirm:
-                    view.confirm = False
-                elif view.busy:
+                if view.busy:
                     view.result = "Update in progress; please wait for safe completion."
                 else:
                     return 0
+            elif key == ord("?"):
+                view.help = True
+                view.modal_scroll = 0
             elif key in (ord("r"), ord("R")):
                 _start_check(view, events, engine)
             elif key in (ord("a"), ord("A")):
@@ -545,18 +1070,19 @@ def run_tui(engine: UpdateEngine) -> int:
                 else:
                     _start_check(view, events, engine)
             elif key in (ord("c"), ord("C")):
-                if not view.confirm:
-                    _switch_channel(view, engine)
+                _switch_channel(view, engine)
+            elif key == ord("["):
+                view.detail_scroll = max(0, view.detail_scroll - 5)
+            elif key == ord("]"):
+                view.detail_scroll += 5
             elif key in (curses.KEY_UP, ord("k"), ord("K")):
-                if not view.confirm:
-                    view.selected = (view.selected - 1) % ACTION_COUNT
+                view.selected = (view.selected - 1) % ACTION_COUNT
+                view.detail_scroll = 0
             elif key in (curses.KEY_DOWN, ord("j"), ord("J")):
-                if not view.confirm:
-                    view.selected = (view.selected + 1) % ACTION_COUNT
+                view.selected = (view.selected + 1) % ACTION_COUNT
+                view.detail_scroll = 0
             elif key in (10, 13, curses.KEY_ENTER):
-                if view.confirm:
-                    _start_apply(view, events, engine)
-                elif view.selected == CHANNEL_INDEX:
+                if view.selected == CHANNEL_INDEX:
                     _switch_channel(view, engine)
                 elif view.selected == 0:
                     _start_check(view, events, engine)

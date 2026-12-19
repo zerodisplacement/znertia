@@ -26,40 +26,79 @@ def load_tui() -> Any:
 def test_first_frame_is_compact_aligned_and_rendered_without_io() -> None:
     tui = load_tui()
     view = tui.View(installed_revision="a" * 40, status="NOT CHECKED", last_successful_update="never")
-    frame = tui.render_frame(view, 90, 32)
+    frame = tui.render_frame(view, 110, 36)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
-    assert "ZNERTIA / SYSTEM UPDATE" in text
-    assert "CHANNEL main" in text
-    assert "SWITCH CHANNEL" in text
-    assert "c channel" in text
-    assert "INSTALLED" in text
-    assert "AVAILABLE" in text
+    # Packages-TUI shell: framed window, wordmark header, sidebar nav.
+    assert "ZNERTIA" in text
+    assert "System Update" in text
+    assert "Revision status" in text
+    assert "Actions" in text
+    assert "Check" in text
+    assert "Apply" in text
+    assert "Channel" in text
+    assert "main" in text
+    assert "Installed" in text
+    assert "Available" in text
     assert "UP TO DATE" not in text or view.status == "UP TO DATE"
     assert "NOT CHECKED" in text
-    assert "LAST SUCCESS" in text
-    assert "SOURCE" in text
+    assert "Last success" in text
+    assert "Source" in text
     assert "zerodisplacement/znertia" in text
-    assert "CHECK FOR UPDATES" in text
-    assert "APPLY UPDATE" in text
-    assert "r check" in text
-    assert "a apply" in text
-    assert "q quit" in text
-    assert "esc exit" in text
-    assert len(frame) <= 32
-    assert all(len(line) <= 90 for line in frame)
-    assert text.count("CHECK FOR UPDATES") == 1
-    assert text.count("APPLY UPDATE") == 1
+    assert "Check for updates" in text
+    assert "Help" in text
+    # Footer summary names the selected action in full.
+    for selected, full_label in ((1, "Apply update"), (2, "Switch channel")):
+        selected_view = tui.View(selected=selected, status="NOT CHECKED")
+        selected_text = "\n".join(
+            line.rstrip() for line in tui.render_frame(selected_view, 110, 36) if line.strip()
+        )
+        assert full_label in selected_text
+    assert text.count("Check for updates") == 1
+    assert len(frame) <= 36
+    assert all(len(line) <= 110 for line in frame)
     assert "Matrix" not in text
     assert view.installed_revision == "a" * 40
+
+
+def test_help_modal_lists_shortcuts() -> None:
+    tui = load_tui()
+    view = tui.View(help=True)
+    frame = "\n".join(line.rstrip() for line in tui.render_frame(view, 110, 36) if line.strip())
+    assert "Keyboard shortcuts" in frame
+    assert "check for updates" in frame
+    assert "apply update (after a check)" in frame
+    assert "switch channel (main / develop)" in frame
+    assert "ESC / ENTER CLOSE" in frame
+
+
+def test_theme_binding_module_is_wired() -> None:
+    tui = load_tui()
+    # The shared packages-TUI theme binding sits next to this script; loading
+    # the TUI must resolve it so nord/everforest colours are used live.
+    assert tui._THEME is not None
+    assert tui._THEME.current_theme() in {"Nord", "Everforest", "terminal-default"} or \
+        "fallback" in tui._THEME.describe()
 
 
 def test_narrow_render_and_revision_shortening() -> None:
     tui = load_tui()
     view = tui.View(installed_revision="a" * 40, available_revision="b" * 40, status="UPDATE AVAILABLE")
-    frame = tui.render_frame(view, 42, 24)
+    frame = tui.render_frame(view, 72, 24)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
-    assert "ZNERTIA / SYSTEM UPDATE" in text
-    assert "CHECK FOR UPDATES" in text
+    assert "ZNERTIA" in text
+    assert "System Update" in text
+    assert "Installed" in text
+    assert "UPDATE AVAILABLE" in text
+    assert all(len(line) <= 72 for line in frame)
+    assert len(frame) <= 24
+
+
+def test_too_small_window_shows_minimum_hint() -> None:
+    tui = load_tui()
+    frame = tui.render_frame(tui.View(), 42, 24)
+    text = "\n".join(line.rstrip() for line in frame if line.strip())
+    assert "ZNERTIA Updates" in text
+    assert "minimum 70 × 20" in text
     assert all(len(line) <= 42 for line in frame)
 
 
@@ -75,15 +114,15 @@ def test_confirmation_and_progress_rendering() -> None:
         unchanged_count=149,
         progress=["Fetching…", "Validating…"],
     )
-    frame = "\n".join(line.rstrip() for line in tui.render_frame(view, 90, 32) if line.strip())
-    assert "CONFIRM UPDATE" in frame
+    frame = "\n".join(line.rstrip() for line in tui.render_frame(view, 110, 36) if line.strip())
+    assert "Confirm update" in frame
     assert "2 changed · 149 unchanged" in frame
     assert "Backups are created" in frame
     assert "Deployment is validated" in frame
-    assert "WILL CHANGE" in frame
+    assert "Will change" in frame
     assert "~/.config/waybar/config.jsonc" in frame
-    assert "enter confirm" in frame
-    assert "esc cancel" in frame
+    assert "ENTER CONFIRM" in frame
+    assert "ESC CANCEL" in frame
 
 
 def test_check_application_maps_clean_results_and_conflicts() -> None:

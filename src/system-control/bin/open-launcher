@@ -4,8 +4,13 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
 
-# Escape is consumed only while this launcher is visible, so Walker never sees
-# it as a close key and the provider switch back to the menu stays instant.
+require_walker
+set_walker_mode launcher
+close_walker
+
+# Arm Escape only after the previous Walker layer is gone. Starting the watcher
+# before that close could reset the new launcher's submap prematurely.
 hyprctl dispatch submap walker-launcher >/dev/null 2>&1 || true
 "$SCRIPT_DIR/walker-submap-watcher" >/dev/null 2>&1 &
-open_walker_provider launcher desktopapplications Applications --width 460 --height 460
+exec walker --provider desktopapplications --placeholder Applications \
+  --nohints --hideqa --width 460 --height 460

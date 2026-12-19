@@ -7,8 +7,16 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 [ "$(walker_mode)" = launcher ] || exit 0
 
-# Leave the launcher-only submap before switching. Walker keeps its layer open
-# because Escape was consumed here, so the provider switch happens in place.
+# Leave the launcher-only submap before switching. Apply the root presentation
+# first, then use Elephant's native provider update to reset provider-global
+# actions and query state without a close/wait/reopen cycle.
 hyprctl dispatch submap reset >/dev/null 2>&1 || true
-set_walker_mode control-center
+if walker --provider menus:control-center --placeholder "System Control" \
+    --width 460 --height 460 --nohints --hideqa >/dev/null 2>&1 \
+    && elephant menu control-center >/dev/null 2>&1; then
+    set_walker_mode control-center
+    exit 0
+fi
+
+# Preserve the safe clean-switch behavior if the native fast path is unavailable.
 exec "$SCRIPT_DIR/open-control-center"

@@ -67,8 +67,8 @@ set_walker_mode() {
     rm -f "$WALKER_PENDING_FILE"
 }
 
-# Kept for compatibility with existing helper scripts. Provider switches now
-# happen in place, so this is intentionally not used by the launcher flows.
+# Hide a visible Walker and wait for its layer to disappear. External provider
+# switches must not reuse an instance with pending queries or provider state.
 close_walker() {
     walker_is_visible || return 0
 
@@ -88,10 +88,13 @@ open_walker_provider() {
     shift 3
 
     require_walker
+
+    # A running Walker owns provider-global actions, query responses and list
+    # state. Reusing it for another top-level provider can mix those states.
+    # Native Elephant submenu/parent transitions do not use this helper.
+    close_walker
     set_walker_mode "$mode"
 
-    # Walker switches providers in place. Avoiding a quit/relaunch here keeps
-    # menu -> launcher -> menu transitions instant.
     exec walker --provider "$provider" --placeholder "$placeholder" \
         --nohints --hideqa "$@"
 }

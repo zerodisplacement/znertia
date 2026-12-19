@@ -10,12 +10,14 @@ action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
 text = "Themes"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["theme", "palette", "nord", "everforest"]
+submenu = "theme-selector"
 value = "theme-selector"
 
 [[entries]]
 text = "Font"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.font.png"
 keywords = ["font", "typography", "nerd", "caskaydia"]
+submenu = "font-selector"
 value = "font-selector"
 
 [[entries]]

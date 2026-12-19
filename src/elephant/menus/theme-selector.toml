@@ -1,7 +1,7 @@
 name = "theme-selector"
 name_pretty = "Theme"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
-parent = "control-center"
+parent = "control-style"
 fixed_order = true
 hide_from_providerlist = false
 search_name = true

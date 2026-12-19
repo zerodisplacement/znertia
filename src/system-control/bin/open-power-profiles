@@ -4,6 +4,7 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
 require_walker
+close_walker
 set_walker_mode power-profiles
 exec walker --provider menus:control-power-profiles --nosearch \
   --minwidth 300 --maxwidth 300 --maxheight 160 --nohints --hideqa

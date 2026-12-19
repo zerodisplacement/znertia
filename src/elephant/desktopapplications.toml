@@ -1,5 +1,5 @@
 action_min_score = 20
-blacklist = []
+blacklist = ['^vim$']
 history = true
 history_when_empty = false
 icon_placeholder = 'applications-other'

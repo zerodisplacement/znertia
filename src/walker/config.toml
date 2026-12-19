@@ -46,15 +46,6 @@ anchor_right = true
 "menus:font-selector" = { input = "Font", list = "No fonts available" }
 "menus:control-wallpaper" = { input = "Wallpaper", list = "No wallpapers available" }
 
-# Keep these providers on the normal single-column list. This also makes
-# Walker reset its list columns if a provider is ever switched in place.
-[columns]
-"desktopapplications" = 1
-"menus:control-center" = 1
-"menus:control-power-profiles" = 1
-"menus:theme-selector" = 1
-"menus:font-selector" = 1
-
 [keybinds]
 close = ["Escape"]
 next = ["Down"]

@@ -17,7 +17,7 @@ This directory is the user-scoped control-center layer for the Zero Displacement
 Architecture:
 
 - **Interface:** Walker config + native Elephant TOML menus.
-- **Navigation:** Elephant `submenu`/`parent` fields, not a custom UI or daemon.
+- **Navigation:** Elephant `submenu`/`parent` fields, not a custom UI or daemon. Style's Themes, Font and Wallpapers entries all use this native parent chain.
 - **Actions:** small POSIX scripts in `bin/`; no arbitrary command execution from menu data.
 - **Theme & typography:** `~/.config/theme-system/bin/theme-engine.py` remains authoritative; fonts come from `~/.config/theme-system/fonts/fonts.toml`.
 - **Icons:** custom-menu icon fields resolve through `~/.config/theme-system/icons/registry/icons.toml`. The native `desktopapplications` provider and its artwork are not modified.
@@ -33,7 +33,7 @@ Architecture:
 | Battery icon in Waybar | Power Profile menu | `bin/open-power-profiles` (Walker `menus:control-power-profiles`) |
 | `Escape` in the launcher | System Control Center | `bin/launcher-escape` via a non-consuming Hyprland bind |
 
-All provider openers close any visible Walker instance before launching the new provider, so provider switches start from a clean Walker state instead of inheriting stale list/selection state. Escape in the application launcher switches to the same System Control Center as `Super + Alt + Space`; Escape elsewhere is passed through unchanged.
+All provider openers close any visible Walker instance before launching the new provider, so provider switches start from a clean Walker state instead of inheriting stale list/selection state. Escape in the application launcher switches to the same System Control Center as `Super + Alt + Space` through Elephant's native provider update, avoiding the close/wait/reopen cycle while still resetting Walker state; the clean opener remains its fallback. Escape elsewhere is passed through unchanged.
 
 Escape closes the top-level menu without activating anything. Inside a submenu, Elephant's native parent action returns to the previous menu; the Power Profile menu is the deliberate exception and Escape closes it directly instead of returning to System Control. Power actions run immediately from the System menu after a logind capability check; the old confirmation submenus are no longer referenced. Package install/remove/update actions are intentionally approval-gated.
 
@@ -51,11 +51,11 @@ Escape closes the top-level menu without activating anything. Inside a submenu, 
 
 ## ZNERTIA Updates
 
-**Walker → Updates** opens `bin/open-updates`, which launches `bin/znertia-update` in Foot at 960×605 with 0.75 alpha. The `ZNERTIA / SYSTEM UPDATE` TUI shows installed and available revisions, the selected channel (`main` by default, or `develop`), update status, last successful update, changed components/files, conflicts, progress and results. **SWITCH CHANNEL** (or `C`) persists the other channel in update state without checking or installing anything; installed revisions are tracked per channel. **CHECK FOR UPDATES** checks remote repository `zerodisplacement/znertia` on the selected channel. **APPLY UPDATE** requires a separate confirmation.
+**Walker → Updates** opens `bin/open-updates`, which launches `bin/znertia-update` in Foot at 960×605 with 0.75 alpha. The TUI uses the same framed shell, sidebar navigation and theme-system palette binding (`bin/znertia_update_theme.py`, colours from the active nord/everforest theme) as the packages TUI. It shows installed and available revisions, the selected channel (`main` by default, or `develop`), update status, last successful update, changed components/files, conflicts, progress and results. **Switch channel** (or `C`) persists the other channel in update state without checking or installing anything; installed revisions are tracked per channel. **Check for updates** checks remote repository `zerodisplacement/znertia` on the selected channel. **Apply update** requires a separate confirmation modal.
 
 The engine fetches a verified temporary checkout of the exact remote commit, reuses `plan_deploy`, `DeployEngine`, user overrides, ownership checks and conflicts, backs up affected files, applies only changed output, regenerates only required generated output, validates, and records revision/history. Interrupted transactions restore snapshots; failed validation rolls back; repeated up-to-date checks do nothing. Package management remains separate. User-owned unrelated files and overrides are preserved; no force mode, arbitrary repo scripts as root, reset, clean, stash, or checkout of the user checkout is used.
 
-Keyboard: arrows + Enter, `R` check, `A` apply, `C` switch channel, `Esc` cancel/exit, `Q` quit. Read-only CLI check: `znertia-update --check [--json]` (uses the persisted selected channel). Recovery: `znertia-update --recover`; rollback: `znertia-update --rollback`. Update state is `~/.local/state/znertia/update-state.json`; backups are under `~/.local/state/znertia/backups/update-transactions/`, plus `DeployEngine` per-file backups. `ZNERTIA_SOURCE_DIR` can point to the shared checkout when it cannot be auto-discovered.
+Keyboard: arrows + Enter, `R` check, `A` apply, `C` switch channel, `[`/`]` scroll details, `?` help, `Esc` cancel/exit, `Q` quit. Read-only CLI check: `znertia-update --check [--json]` (uses the persisted selected channel). Recovery: `znertia-update --recover`; rollback: `znertia-update --rollback`. Update state is `~/.local/state/znertia/update-state.json`; backups are under `~/.local/state/znertia/backups/update-transactions/`, plus `DeployEngine` per-file backups. `ZNERTIA_SOURCE_DIR` can point to the shared checkout when it cannot be auto-discovered.
 
 ## Installed runtime
 

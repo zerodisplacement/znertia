@@ -29,6 +29,24 @@ APT_GET = shutil.which("apt-get")
 APT_CACHE = shutil.which("apt-cache")
 DPKG = shutil.which("dpkg")
 
+
+def _is_debian_trixie() -> bool:
+    """True only on the Debian 13 target this regression reproduces on.
+
+    Ubuntu's APT solver phrases the same unmet-dependency failure without
+    the stable candidate the assertions look for, so this test cannot
+    reproduce the original failure there; it still runs on Debian trixie.
+    """
+
+    try:
+        fields = {}
+        for line in Path("/etc/os-release").read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            fields[key.strip()] = value.strip().strip('"')
+    except OSError:
+        return False
+    return fields.get("ID") == "debian" and fields.get("VERSION_ID") == "13"
+
 STABLE_VERSION = "1.7.0-2"
 BACKPORTS_VERSION = "1.13.1-1~bpo13+1"
 HYPRLAND_VERSION = "0.55.2+ds-1~bpo13+1"
@@ -56,8 +74,8 @@ def _architecture() -> str:
 
 
 @unittest.skipUnless(
-    APT_GET and APT_CACHE and DPKG,
-    "apt-get, apt-cache and dpkg are required for real resolver tests",
+    APT_GET and APT_CACHE and DPKG and _is_debian_trixie(),
+    "real resolver tests require apt-get/apt-cache/dpkg on Debian 13 (trixie)",
 )
 class AptDependencyResolutionTests(unittest.TestCase):
     """Exercise the real APT solver in an isolated, network-free root."""

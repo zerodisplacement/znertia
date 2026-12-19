@@ -165,7 +165,9 @@ class IndexPolicyTests(unittest.TestCase):
     def test_build_overlay_uses_the_deployed_config_base(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            overlay = build_overlay(repo_root=REPO_ROOT, home=home)
+            overlay = build_overlay(
+                repo_root=REPO_ROOT, home=home, env={"HOME": str(home)}
+            )
             self.assertEqual(
                 overlay.overrides_root,
                 home / ".config" / "znertia" / "overrides",

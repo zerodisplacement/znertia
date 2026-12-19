@@ -1,9 +1,11 @@
 # Migration plan
 
+
+> Status: Migration planning document. Keep it aligned with actual imports and deployment behavior; do not treat historical notes as current runtime state.
 ## Scope
 
 This migration moves the ZNERTIA-owned desktop implementation into Git without
-breaking the working desktop. It does not move third-party runtimes, generated
+breaking a working desktop. It does not move third-party runtimes, generated
 output, state, backups, secrets, or machine-specific system configuration.
 
 ## Boundaries
@@ -46,7 +48,7 @@ output, state, backups, secrets, or machine-specific system configuration.
 6. **Deploy tooling** — preflight, render, backup, symlink repair, service
    reload, rollback.
 7. **Clean-install validation** — disposable home or temporary user.
-8. **Dexter cutover** — backups, staged deploy, verification.
+8. **Reference-machine cutover** — backups, staged deploy, verification on a controlled machine.
 9. **System infrastructure** — separate approved phase, not part of Beta source
    migration.
 
@@ -101,7 +103,7 @@ python3 src/theme-system/bin/theme-engine.py font-list
 python3 src/theme-system/bin/theme-engine.py wallpapers
 ```
 
-## Cutover verification
+## Cutover verification (reference machine)
 
 ```bash
 hyprctl reload

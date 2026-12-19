@@ -10,7 +10,7 @@
 | Stage B - system preparation | Implemented (APT simulation, narrow `sudo`, backports) |
 | Stage C - runtime installation | Implemented (verified download, extraction, versioned runtimes) |
 | Stage D - ZNERTIA deployment | Implemented (planning, conflicts, backups, rollback) |
-| Stage E - first-login preparation | Implemented (enable user units, no live starts) |
+| Stage E - first-login/session preparation | Implemented (enable user units; graphical login config path exists in code) |
 | Stage F - validation and completion | Implemented (commands, plan, drift, theme validate) |
 | Public release channel and signing | Design only |
 | Display manager / autologin | Not implemented |
@@ -22,22 +22,20 @@
 
 1. Rejects root execution.
 2. Checks for `python3` 3.11 or newer.
-3. Accepts `--channel stable|devs`.
-4. Runs the Python installer from the checkout when `installer/__main__.py` is
-   present.
-5. Fails closed when no local installer is present. It does not download or
-   execute anything until signed-manifest and checksum verification exist.
+3. Accepts `--channel stable|devs` (and forwards installer options).
+4. Runs the Python installer from a local checkout when `installer/__main__.py` is present.
+5. Supports a private, authenticated GitHub release download path for internal/pre-release use (requires `gh` auth/token, release asset, and SHA-256 verification before execution).
+6. Fails closed for public/unsigned unauthenticated distribution: no public signed-manifest bootstrap is published yet.
 
-The end-user invocation will eventually be:
+Planned public end-user invocation (not published yet):
 
 ```sh
 curl -fsSLO https://<public-release-host>/install.sh
 less install.sh
-sh install.sh
+sh install.sh --install
 ```
 
-The download-and-inspect form is documented now so the public instructions are
-reviewed before release. No public installer is published yet.
+This command is illustrative only. Do not publish it until release hosting, signing, and checksum verification are implemented and validated.
 
 ### Source branch model
 
@@ -105,6 +103,11 @@ run_validation(...) -> ValidationReport
 A stage is complete only after its work succeeds and its report is journaled
 atomically. Stage A and Stage F are read-only. Stage D applies through the deploy
 engine, which rolls the transaction back if any write fails.
+
+Stage E currently enables deployed user units and also triggers a best-effort
+graphical-login configuration helper (greetd/tuigreet) from the orchestrator.
+That graphical-login path is implemented in code but must still be validated by
+VM acceptance tests.
 
 ## Sequence and dependency graph
 

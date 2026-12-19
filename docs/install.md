@@ -1,48 +1,20 @@
-# Installing ZNERTIA
+# Installation guide
 
-## Current status
+This document describes the current installer behavior in this repository.
 
-The installer pipeline is implemented end-to-end from a local checkout:
+> **Status:** The installer pipeline is implemented and unit-tested, but a full fresh-install acceptance run on a disposable Debian 13 VM has not been completed in this environment. Do not treat this as a validated public install flow yet.
 
-- **Stage A — Preflight:** read-only host and target validation.
-- **Stage B — System preparation:** installs the declared Debian packages,
-  enabling `trixie-backports` when Hyprland packages require it.
-- **Stage C — Runtime installation:** downloads and SHA-256 verifies user-local
-  Walker, Elephant, Elephant providers, and the CaskaydiaCove Nerd Font.
-- **Stage D — ZNERTIA deployment:** plans and applies `deploy/manifest.toml`
-  with conflict detection, backups, atomic writes, ownership state, and
-  automatic rollback.
-- **Stage E — First-login preparation:** enables deployed systemd user units
-  without starting them in the TTY.
-- **Stage F — Validation:** checks required commands, re-plans deployment,
-  verifies deployed drift, and runs `theme-engine.py validate`.
+## Supported target (design target)
 
-This has **not** yet been run against a fresh Debian 13 VM in this environment,
-and no display manager or autologin is configured. A clean system is expected to
-boot to a TTY, where you start Hyprland manually:
-
-```sh
-Hyprland
-```
-
-Do not advertise this as a bootable, login-managed product until the VM
-acceptance test in [`testing.md`](testing.md) passes. The public release channel
-and signing pipeline are still design-only; only local-checkout installs are
-wired up.
-
-## Target system
-
-The supported target for the first release is:
+The intended first supported target is:
 
 - Debian GNU/Linux 13 (trixie)
 - `amd64`
-- Debian installer software selection: **Standard system utilities only**
-- No GNOME, KDE, XFCE, or other desktop environment
+- Debian installer selection: **Standard system utilities only** (no desktop environment)
 - A normal non-root user with `sudo`
 - Network access during installation
 
-Unsupported systems are rejected with an explanation rather than partially
-modified.
+Systems outside this target should be rejected by preflight or handled as unsupported.
 
 ## Branch and download model
 
@@ -54,109 +26,111 @@ The recommended Debian 13 bootstrap uses `main` by default. A development user
 can explicitly choose `develop`. Details:
 [`bootstrap.md`](bootstrap.md#stable-and-development-downloads).
 
-## Trying the current build from a checkout
+## Current install methods
 
-Run as your normal user, not as root. Preflight first:
+### 1. Local checkout (available now)
+
+This is the current working method from this repository.
 
 ```sh
 cd /path/to/znertia
 sh install.sh --preflight-only
 ```
 
-Then dry-run the full pipeline (no writes):
+Run the full pipeline as a dry-run first:
 
 ```sh
 python3 -m installer --install --dry-run --verbose
 ```
 
-Then run the real installation:
+Run the actual installation:
 
 ```sh
 sh install.sh --install
 ```
 
-Useful forms:
+### 2. Private authenticated release bootstrap (internal/dev path)
+
+`install.sh` and `bootstrap.sh` contain logic for downloading a verified source artifact from a **private** GitHub release using authenticated access (`gh auth login` or `GH_TOKEN`/`GITHUB_TOKEN` with appropriate repo scope).
+
+This is **not** a public end-user install path. It depends on private repository access and release assets.
+
+### 3. Public bootstrap (planned, not ready)
+
+A public, unauthenticated bootstrap is intentionally not enabled yet. Do not publish public install commands until the signed-manifest + checksum verification flow and release hosting are ready.
+
+## What the installer does (Stages A-F)
+
+| Stage | Purpose | Typical behavior |
+|---|---|---|
+| A. Preflight | Validate host and target | Checks OS/arch/user/sudo/disk/network/conflicts; read-only. |
+| B. System preparation | Install system packages | Uses narrow `sudo apt-get` commands; configures backports when required; deploys Plymouth theme assets when applicable. |
+| C. Runtime installation | Install user-local runtimes | Downloads/verifies declared runtime artifacts (Walker, Elephant, providers, fonts) into user-local versioned directories. |
+| D. Deployment | Apply ZNERTIA desktop config | Renders/copies/links managed files from `src/` using `deploy/manifest.toml`; backups and rollback on failure. |
+| E. First-login/session preparation | Enable user services / login integration | Enables user units; includes graphical-login configuration path (greetd + tuigreet) in code. |
+| F. Validation | Verify result | Checks commands, deployment state/drift, and theme validation. |
+
+## Useful commands
 
 ```sh
-sh install.sh --preflight-only --json       # machine-readable preflight
-python3 -m installer --plan                 # show stage status
-python3 -m installer --install --verbose
-```
+# Read-only checks
+sh install.sh --preflight-only
+sh install.sh --preflight-only --json
 
-`--preflight-only` and `--install` are mutually exclusive and exit with code `2`
-when combined. `--state-dir` and `--log-file` keep installer state and logs out
-of your user state:
+# Show planned stages
+python3 -m installer --plan
 
-```sh
+# Simulate full install
+python3 -m installer --install --dry-run --verbose
+
+# Install (local checkout)
+sh install.sh --install
+
+# Keep state/logs out of the default user state dir (useful for testing)
 python3 -m installer --install --dry-run \
   --state-dir /tmp/znertia-install \
   --log-file /tmp/znertia-install/install.log
 ```
 
-## What gets installed where
+Notes:
 
-Debian packages (via narrow `sudo apt-get` calls):
+- `--preflight-only` and `--install` are mutually exclusive.
+- The installer should be run as a normal user, not root.
+- `--dry-run` is the safest way to inspect behavior before a real install.
 
-- Hyprland, Hyprlock, Hyprsunset, Hyprland GUI utilities, Hyprpolkitagent from
-  `trixie-backports`
-- Waybar, foot, mako, swaybg, Neovim, and the supporting Wayland/desktop stack
-  from Debian `trixie`
+## What gets installed / managed
 
-User-local, versioned, checksum-verified runtimes:
+### APT packages (system-level, via sudo)
+Declared in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml), including Hyprland stack, Waybar/foot/mako/swaybg, desktop utilities, and supporting runtime packages.
 
-- `~/.local/share/walker-runtime/<version>` with a `current` symlink
-- `~/.local/share/elephant/<version>` with a `current` symlink
-- `~/.config/elephant/providers/*.so`
-- `~/.local/share/fonts/CaskaydiaCove`
-- `~/.local/bin/walker` and `~/.local/bin/elephant` launcher wrappers
+### User-local runtimes (verified)
+Declared in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml), including:
+- Walker
+- Elephant
+- Elephant provider `.so` files
+- CaskaydiaCove Nerd Font
 
-Desktop configuration is rendered from `src/` into `~/.config` and `~/.local`.
-Unknown files and user modifications are preserved rather than overwritten.
+### ZNERTIA-managed desktop files
+Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [`src/`](../src/).
 
-## Expected user journey after release
+## Known limitations (current)
 
-1. Install Debian 13 with Standard system utilities only.
-2. Reboot into the TTY and log in as your normal user.
-3. Download `install.sh` from the public release host.
-4. Inspect the script with `less install.sh`.
-5. Run `sh install.sh` as your user.
-6. Review the preflight summary and confirm.
-7. Wait for the modular installer to complete and report success or failure.
-8. Reboot.
-9. Start the session from the TTY with `Hyprland` (no display manager yet).
+- Full VM acceptance (fresh install, reboot, graphical login/session validation) is **not completed** in this environment.
+- Public release/bootstrap channel is **not published** (no signed public manifests/release host).
+- `nmrs-tui` and `bluetui` are referenced by desktop components but are not installed by the manifest (see upstream warnings).
+- Debian package versions for some components may differ from the originally audited desktop versions.
+- `--resume` / `--repair` CLI commands are not implemented. Re-running the installer is the intended convergence path.
 
-The future public bootstrap will verify a signed channel manifest and the
-release artifact checksum before executing anything. It will never require a
-GitHub account, GitHub token, or access to the private development repository.
+## Security and safety notes
 
-## Known limitations
+- Do not run the installer as root.
+- Review the source before running it, especially on a real machine.
+- Use a disposable Debian 13 VM for first validation.
+- The installer writes logs/state under `~/.local/state/znertia/` by default (or custom `--state-dir`).
 
-- No display manager or autologin: graphical login is not configured.
-- VM integration, reboot, and graphical login have not been performed.
-- `nmrs-tui` and `bluetui` are referenced by the audited desktop but are not
-  installed by the manifest.
-- Debian ships older Waybar, foot, mako, and swaybg than the audited desktop;
-  the manifest records this version skew as a warning.
-- An automated `--resume`/`--repair` command is not implemented. Re-run the
-  installer to converge; it is idempotent and backs up before changing files.
+## Troubleshooting and support
 
-## Channels
-
-Only two channels are planned:
-
-- `stable` — tested releases.
-- `devs` — development releases.
-
-There are no `beta`, `nightly`, or `edge` aliases.
-
-## Recovery
-
-See [`recovery.md`](recovery.md) for state paths, journals, logs, exit codes, and
-what deployment rollback does and does not cover.
-
-## Requirements for contributors
-
-The installer must remain modular, idempotent, logged, reversible where
-practical, and safe to rerun. See [`installer-architecture.md`](installer-architecture.md)
-for the module boundaries and [`testing.md`](testing.md) for the required test
-gates.
+- Recovery/log locations: [`docs/recovery.md`](recovery.md)
+- Test/validation commands: [`docs/testing.md`](testing.md)
+- Bug reports and support process: [`../SUPPORT.md`](../SUPPORT.md)
+- Security reports: [`../SECURITY.md`](../SECURITY.md)

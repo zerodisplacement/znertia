@@ -1,29 +1,30 @@
-# ZNERTIA
+<p align="center">
+  <img src="src/branding/znertia-wordmark.png" alt="ZNERTIA wordmark" width="720">
+</p>
 
-Cool, Fun & Agentic Debian + Hyprland based Linux.
+<h3 align="center">A Debian-based Linux desktop built around Hyprland.</h3>
 
-## Status
+<p align="center">
+  Everything you need. One cohesive environment. No unnecessary friction.
+</p>
 
-This repository is the source of truth for the ZNERTIA desktop implementation.
+<p align="center">
+  <sub>Developed by <strong>ZERO DISPLACEMENT</strong></sub>
+</p>
 
-**Desktop source:** the theme system, Hyprland, Waybar, Walker, Elephant,
-System Control, systemd user units, wallpapers, and app integrations are
-imported under `src/` with machine-specific values templated. Generated state,
-caches, backups, and upstream binaries are not committed.
+---
 
-**Installer stage:** Stages A-F are implemented behind the existing
-orchestrator: preflight, Debian package preparation, verified user-local
-runtime installation, manifest-driven deployment, user-service enablement, and
-read-only validation. The deploy engine supports planning, conflicts, backups,
-atomic writes, ownership state, idempotency, verification, and automatic
-transaction rollback.
+## What is ZNERTIA?
 
-**Not yet release-ready:** the full install has not been run on a disposable
-Debian 13 VM in this environment, and no display manager or autologin is
-configured yet. A fresh system is expected to boot to a TTY and start Hyprland
-manually. Do not present this as a bootable product until the VM acceptance
-test in [`docs/testing.md`](docs/testing.md) passes. See
-[`docs/installer-architecture.md`](docs/installer-architecture.md).
+**ZNERTIA** is a Linux desktop project by **ZERO DISPLACEMENT**. It brings together a Debian base, the Hyprland Wayland compositor, and a curated set of desktop components, configuration, services, themes, and tooling into one coherent environment.
+
+ZNERTIA is not a generic dotfiles collection. It has its own installer, deployment engine, theme system, desktop integration layer, branding, and documentation. The goal is a desktop that feels intentional: consistent visuals, predictable behavior, and practical workflows without unnecessary setup friction.
+
+### Philosophy
+
+> **Everything you need. One cohesive environment. No unnecessary friction.**
+
+ZNERTIA aims to make the desktop feel assembled as a system, not patched together after installation.
 
 ## Branch and download model
 
@@ -39,68 +40,165 @@ replacement branches. The bootstrap installer uses `main` by default; a
 development user can explicitly select `develop`. See
 [Bootstrap installation](docs/bootstrap.md#stable-and-development-downloads).
 
-## Platform baseline
+## Project status
 
-- Debian GNU/Linux 13 (trixie), `amd64`
-- Hyprland from Debian (backports; currently 0.55.2)
-- Wayland session, no display manager assumed
-- Python 3.13 for the theme engine and installer
-- Debian packages for Waybar, foot, mako, swaybg, and Neovim
-- User-local Walker, Elephant, Elephant providers, and CaskaydiaCove Nerd Font
+**Current state: pre-release, under active development (private development repository).**
 
-Versions and installation channels are tracked in
-[`bootstrap/upstream.toml`](bootstrap/upstream.toml). Runtime artifacts are
-declared and verified, not vendored.
+ZNERTIA is being prepared for its first public release. The repository contains implemented code and automated tests, but the full end-to-end installation path has not yet been validated on a disposable Debian 13 VM in this environment.
 
+| Area | Status | Notes |
+|---|---|---|
+| Desktop source (`src/`) | Implemented | Hyprland, Waybar, Walker, Elephant, System Control, theme system, user services, branding, and integration assets are versioned in-repo. |
+| Installer core (CLI/orchestrator/state/logging/privileges) | Implemented | Python installer with staged execution, lock, journal, and structured errors. |
+| Stage A - Preflight | Implemented, unit-tested | Read-only host/target checks. No VM acceptance run recorded. |
+| Stage B - System preparation | Implemented, unit-tested | APT package planning/install with narrow `sudo`; backports handling; Plymouth theme deployment hook. |
+| Stage C - Runtime installation | Implemented, unit-tested | Verifies and installs user-local Walker/Elephant/provider/font artifacts from declared upstream sources. |
+| Stage D - Deployment | Implemented, unit-tested | Manifest-driven planning/apply with conflict detection, backups, ownership state, and rollback. |
+| Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and includes graphical-login (greetd + tuigreet) configuration path. |
+| Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
+| Automated test suite | Passing locally | `232` tests pass (`python3 -m unittest discover -s tests -t . -v`) on 2026-12-07. |
+| Fresh Debian 13 VM acceptance | Pending | Not run in this environment. Required before calling the installer release-ready. |
+| Public bootstrap/release channel | Not ready | No public signed channel manifest or published public install flow. Local checkout install path exists; private authenticated release path exists but is not a public launch channel. |
 
-## Repository layout
+**Important:** ZNERTIA should not be described as production-ready, stable, or publicly installable until the VM acceptance matrix in [`docs/testing.md`](docs/testing.md) passes and the public release checklist in [`docs/public-launch-checklist.md`](docs/public-launch-checklist.md) is complete.
 
-```text
-.
-├── README.md
-├── OWNERSHIP.md
-├── install.sh          public bootstrap entry point (local checkout mode)
-├── installer/          modular Python installer (Stages A-F)
-├── .gitignore
-├── bootstrap/          upstream runtimes, APT/Flatpak dependencies
-├── deploy/             manifest-driven deployment engine and tooling
-├── docs/               architecture, installer, deployment, and migration docs
-├── src/                ZNERTIA-owned desktop source and templates
-├── tests/              validation and regression tests
-└── third_party/        notices and license records for upstream software
+## What ZNERTIA includes
+
+The features below reflect code and manifests present in this repository.
+
+- **Hyprland desktop foundation** - Debian 13 / Wayland session configuration, keybindings, Hyprlock integration, and desktop startup wiring.
+- **Curated shell components** - Waybar, Walker, Elephant, foot, mako, swaybg, and supporting desktop utilities declared in the project manifests.
+- **Theme system** - Palette-driven theme engine with templates, generated outputs, font selection, wallpaper selection, icon rendering, and rollback-aware state.
+- **System Control** - Menu-driven control actions for common desktop tasks (theme/font/wallpaper/style, system actions, status, and utilities) exposed through Walker/Elephant menus.
+- **Managed deployment** - A deployment manifest maps source files to live user paths with render/copy/link strategies, conflict detection, backups, and idempotent apply behavior.
+- **Owned configuration overrides** - Setup can inspect currently effective configuration without creating anything, open an existing user-owned override, or explicitly create a safe no-clobber override. Overrides live under `<config-home>/znertia/overrides/` (`~/.config` unless a valid `XDG_CONFIG_HOME` is set) and deployment composes them with versioned defaults using explicit, format-aware strategies. Overrides survive upgrades and are never written or deleted by deployment. See [`docs/configuration.md`](docs/configuration.md).
+- **Installer pipeline** - Local-checkout installer (`install.sh` / `python3 -m installer`) with preflight, dry-run, install, logging, state journal, and lock handling.
+- **User-local runtime management** - Walker/Elephant/provider/font artifacts are pinned by version and SHA-256 in [`bootstrap/upstream.toml`](bootstrap/upstream.toml).
+- **Branding assets** - ZNERTIA wordmark and Plymouth theme source under [`src/branding/`](src/branding/).
+
+## Visual identity
+
+The repository includes the ZNERTIA wordmark and branding source assets. Desktop screenshots are not included yet.
+
+- Wordmark: [`src/branding/znertia-wordmark.png`](src/branding/znertia-wordmark.png)
+- Branding source notes: [`src/branding/README.md`](src/branding/README.md)
+
+> **Screenshots:** Pending. Real screenshots should be captured from a validated Debian 13 VM or reference machine before public launch. No mockup screenshots are used in this repository.
+
+## Installation (current development path)
+
+The installation flow is implemented in code, but **public one-command install is not available yet**.
+
+### Supported target (design target)
+
+- Debian GNU/Linux 13 (trixie)
+- `amd64`
+- Standard system utilities (no preinstalled desktop environment)
+- A normal non-root user with `sudo`
+- Network access during installation
+
+### Local checkout install (current)
+
+Run as a normal user (not root) from a local checkout:
+
+```sh
+cd /path/to/znertia
+sh install.sh --preflight-only
 ```
 
-`src/` holds portable desktop source. Machine-specific values are rendered from
-tokens (`{{HOME}}`, `{{LOCALE}}`, `{{KEYBOARD_LAYOUT}}`) at deploy time, so the
-repository never contains a live home path.
+Dry-run:
 
-## Safety rules
+```sh
+python3 -m installer --install --dry-run --verbose
+```
 
-- Git is the source of truth, but generated output, state, caches, backups, logs,
-  secrets, third-party binaries, and machine-specific configuration are never
-  committed.
-- Live desktop paths remain unchanged. Deployment renders portable source into
-  the existing `~/.config` and `~/.local` locations.
-- Files owned by ZNERTIA are deployed as managed copies or managed symlinks.
-  Unknown files and user modifications are preserved, not overwritten.
-- Deployment must be preflighted, backed up, and reversible.
-- System-level infrastructure is out of scope for the initial migration.
+Install:
 
-See [`OWNERSHIP.md`](OWNERSHIP.md) for the classification rules and
-[`deploy/manifest.toml`](deploy/manifest.toml) for the intended path mappings.
+```sh
+sh install.sh --install
+```
+
+Useful commands:
+
+```sh
+sh install.sh --preflight-only --json
+python3 -m installer --plan
+python3 -m installer --install --verbose
+python3 -m installer --install --dry-run --state-dir /tmp/znertia-install --log-file /tmp/znertia-install/install.log
+```
+
+For details and limitations, see [`docs/install.md`](docs/install.md).
+
+### Public install (not yet published)
+
+Do not use a public `curl | sh` style command for ZNERTIA until:
+
+- a public release host is configured,
+- signed channel manifests are published,
+- checksums/signatures are verified by the bootstrap,
+- and the documented flow is validated end-to-end.
+
+The release model is documented in [`docs/releases.md`](docs/releases.md).
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — component model and path policy
-- [`docs/installer-architecture.md`](docs/installer-architecture.md) — installer modules, stages, privileges
-- [`docs/install.md`](docs/install.md) — current status and target user journey
-- [`docs/deployment.md`](docs/deployment.md) — clean install, upgrades, preservation
-- [`docs/migration.md`](docs/migration.md) — phased import and cutover plan
-- [`docs/releases.md`](docs/releases.md) — channels, signing, and public artifacts
-- [`docs/recovery.md`](docs/recovery.md) — journals, logs, exit codes, rollback
-- [`docs/testing.md`](docs/testing.md) — automated gates and VM acceptance plan
-- [`third_party/NOTICE.md`](third_party/NOTICE.md) — upstream software notices
+### Getting started
+- [Installation guide](docs/install.md)
+- [Testing and validation](docs/testing.md)
+- [Recovery and troubleshooting](docs/recovery.md)
 
-## License
+### Architecture
+- [Architecture overview](docs/architecture.md)
+- [Configuration and Setup](docs/configuration.md)
+- [Installer architecture](docs/installer-architecture.md)
+- [Deployment model](docs/deployment.md)
+- [Migration plan](docs/migration.md)
 
-MIT. See [`LICENSE`](LICENSE).
+### Project operations
+- [Releases and distribution model](docs/releases.md)
+- [Public launch checklist](docs/public-launch-checklist.md)
+- [Ownership model](OWNERSHIP.md)
+- [Third-party notices](third_party/NOTICE.md)
+
+### Component references
+- [Source tree overview](src/README.md)
+- [Theme system](src/theme-system/README.md)
+- [System Control](src/system-control/README.md)
+- [Branding assets](src/branding/README.md)
+
+## Development
+
+### Prerequisites
+
+- Python 3.11+ (Debian 13 provides Python 3.13)
+- `sh` / POSIX shell tools
+- Git
+
+### Quick checks
+
+```sh
+sh -n install.sh
+python3 -m compileall -q installer deploy tests
+python3 -m unittest discover -s tests -t . -v
+git diff --check
+```
+
+### Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development workflow, validation expectations, and contribution guidance.
+
+For security issues, see [SECURITY.md](SECURITY.md). For support and bug reporting, see [SUPPORT.md](SUPPORT.md).
+
+## License and acknowledgements
+
+ZNERTIA source code in this repository is licensed under the MIT License. See [LICENSE](LICENSE).
+
+ZNERTIA depends on and integrates with upstream open-source projects (including Debian packages and third-party runtimes such as Hyprland ecosystem components, Walker, Elephant, and fonts/icons). Upstream software remains under its respective licenses.
+
+- Notices: [third_party/NOTICE.md](third_party/NOTICE.md)
+- License records: [third_party/licenses/](third_party/licenses/)
+
+---
+
+Built with intent. Engineered with care.<br>
+**ZERO DISPLACEMENT**

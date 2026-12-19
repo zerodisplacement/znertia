@@ -111,7 +111,7 @@ environment: no VM tooling or `/dev/kvm` is available.
 | Bad checksum | Abort before extraction | Unit-tested |
 | Network lost during download | Abort with a recoverable message | Unit-tested via fakes |
 | Rerun after success | No destructive changes, empty package plan | Unit-tested |
-| Reboot and graphical login | greetd/tuigreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Not implemented |
+| Reboot and graphical login | greetd/tuigreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Implemented in code; VM acceptance not run |
 
 ## Acceptance test
 

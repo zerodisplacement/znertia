@@ -1,32 +1,42 @@
-# Public releases and channels
+# Releases and distribution model
 
 ## Status
 
-Design only. No public release host, signing key, channel manifest, or publish
-pipeline exists yet. Nothing in this document is a claim that releases are
-available.
+**Design and partial implementation only.** No public release host, signing key, published channel manifest, or end-to-end publish pipeline exists yet. Nothing in this document is a claim that public releases are available.
 
-## Private source, public artifacts
+Current repository reality:
 
-The development repository stays private. End users must not need:
+- `install.sh` supports local-checkout installation and contains a private GitHub release download path for authenticated users.
+- The private release path requires `gh` authentication (or equivalent approved access), a published release asset, and SHA-256 verification before execution.
+- Public, unsigned, unauthenticated bootstrap is intentionally not enabled.
+- No signed public channel manifest (`stable.json` / `devs.json`) is published.
+- No public release repository or signing-key custody process has been finalized.
+
+## Distribution model (planned)
+
+The intended model separates development from public delivery:
+
+- **Private development repository:** `zerodisplacement/znertia` (source development)
+- **Public release location (planned):** a separate public repository or release host for installer/bootstrap metadata and immutable artifacts
+
+End users should not need:
 
 - a GitHub account;
 - a GitHub personal access token;
-- OpenCode or another coding agent;
-- access to the private repository.
+- access to the private repository;
+- local development tooling.
 
-A separate public release location will publish only:
+## Proposed public artifacts
 
-- `install.sh`;
-- `channels/stable.json` and its signature;
-- `channels/devs.json` and its signature;
-- immutable release artifacts;
-- checksums, notices, and license records.
+A public release location should publish only what end users need, for example:
 
-The recommended host is a public GitHub repository such as
-`zerodisplacement/znertia-releases`, using Releases for immutable artifacts and
-Pages or raw files for the channel pointers. A dedicated HTTPS domain or CDN is
-acceptable if it provides the same integrity properties.
+- `install.sh` (bootstrap)
+- signed channel metadata (`channels/stable.json`, `channels/devs.json`)
+- detached signatures
+- immutable release artifacts (`.tar.zst` or equivalent)
+- checksums
+- release notes
+- licensing/notice files relevant to distributed artifacts
 
 ## Permanent Git branch model
 
@@ -48,16 +58,15 @@ Separately from Git source branches, exactly two release channels are planned:
 
 | Channel | Purpose |
 |---|---|
-| `stable` | Tested releases for normal users |
-| `devs` | Development releases for testing |
+| `stable` | Tested releases for general users |
+| `devs` | Development/testing releases |
 
 No additional `beta`, `nightly`, or `edge` aliases. Release-channel selection
 (`stable` / `devs`) does not rename or create permanent Git branches.
 
-## Channel manifest
+## Channel manifest (illustrative schema)
 
-The schema is illustrative until the publish pipeline exists. No version,
-checksum, or URL in this example is real.
+The schema below is illustrative. Values are placeholders.
 
 ```json
 {
@@ -76,49 +85,47 @@ checksum, or URL in this example is real.
 }
 ```
 
-## Trust chain
+## Trust and verification requirements (before public launch)
 
-1. `install.sh` embeds a pinned public signing key. Only the public key is
-   distributed.
-2. It downloads `channels/<channel>.json` and the detached signature.
-3. It verifies the signature with `minisign` (available in Debian 13).
-4. It validates:
-   - the channel is exactly `stable` or `devs`;
-   - the minimum Debian version and architecture match the host;
-   - the artifact URL is HTTPS and on the release allowlist;
-   - the artifact size is sane;
-   - the SHA-256 checksum matches the signed manifest.
-5. Only then does it extract the artifact and execute installer code.
-6. Extraction rejects absolute paths, `..`, device files, and symlinks that
-   escape the staging directory.
-7. The staging directory is mode 0700 and is removed on exit.
+Before any public install command is published, the bootstrap must:
 
-HTTP is never accepted. A checksum alone is not a trust anchor; the manifest
-signature is.
+1. Download channel metadata from an HTTPS allowlisted location.
+2. Verify a detached signature using a pinned public key.
+3. Validate channel name, supported OS/architecture, artifact URL allowlist, and size.
+4. Download the artifact.
+5. Verify SHA-256 checksum against signed metadata.
+6. Extract safely (no path traversal, no unsafe links/devices).
+7. Execute only after verification succeeds.
 
-## Publish flow
+No checksum-only trust model. No HTTP. No blind execution.
 
-Private CI will:
+## Private-source vs public-source decision
 
-1. run the full test suite and manifest validation;
-2. build a sanitized payload from `src/`, `installer/`, `deploy/`,
-   `bootstrap/`, `docs/`, and license records;
-3. exclude `.git`, credentials, local profiles, generated state, backups,
-   binaries, fonts, and caches;
-4. produce the archive and SHA-256;
-5. sign the channel manifest;
-6. publish immutable artifacts and update the public channel pointer.
+This decision must be made explicitly by the project owner before public launch.
 
-Signing keys live only in CI or offline custody. They are never committed and
-never shipped to users.
+### Option A: Keep source private, publish sanitized public artifacts
+**Pros:** tighter control over release payload; lower risk of accidental secret/history exposure.<br>
+**Cons:** lower transparency; harder for community to audit/build; more release-engineering responsibility.
 
-## Release versioning
+### Option B: Make source repository public
+**Pros:** transparency, community contributions, easier trust/auditing.<br>
+**Cons:** requires full history audit for secrets/sensitive material; support/issue volume expectations; requires cleaner public development hygiene.
 
-Not yet decided. The leading option is SemVer `0.x` with `stable` and `devs`
-channel pointers. A date-based scheme remains an open decision.
+**Recommendation (current):** default to **Option A for the first public installer release** unless/until a full secret/history audit and repository sanitization review are completed. The repository currently contains internal development context and has not been audited for safe public-source publication.
 
-## Unresolved decisions
+This is a recommendation, not an executed decision.
 
-- Public host and signing-key custody/rotation.
-- SemVer versus date-based versioning.
-- Whether `devs` releases share the same artifact retention policy as `stable`.
+## Release checklist (minimum before public announcement)
+
+- [ ] Owner decision: public source vs private source + public artifacts
+- [ ] Secret/history audit completed
+- [ ] Public release host/repo created (if using artifacts model)
+- [ ] Signing key generated, stored, and rotation policy documented
+- [ ] Signed manifest format finalized and tested
+- [ ] CI builds/tests pass on clean environment
+- [ ] Fresh Debian 13 VM acceptance passes
+- [ ] Install docs updated for real public flow
+- [ ] Release notes/changelog prepared
+- [ ] Security/support/contact paths verified
+
+See also: [`docs/public-launch-checklist.md`](public-launch-checklist.md).

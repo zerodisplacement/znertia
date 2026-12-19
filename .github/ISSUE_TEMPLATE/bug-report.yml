@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a problem in ZNERTIA
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please provide enough detail to reproduce the issue.
+        **Do not include secrets, tokens, or private keys.** For security vulnerabilities, use the private security reporting path in SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: ZNERTIA version / commit
+      description: Commit SHA, tag, or branch.
+      placeholder: "e.g. 6b13423 (develop)"
+    validations:
+      required: true
+  - type: input
+    id: debian
+    attributes:
+      label: Debian version / architecture
+      placeholder: "e.g. Debian 13 (trixie), amd64"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / output
+      description: Paste relevant logs (install.log, command output). Redact sensitive data.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I ran this on a supported/test target (or I clearly described the environment).
+          required: false
+        - label: I checked that this is not a security vulnerability report.
+          required: true

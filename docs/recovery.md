@@ -1,5 +1,7 @@
 # Recovery
 
+
+> Status: Recovery behavior described here reflects implemented installer/deploy behavior where noted. VM-validated recovery procedures are still limited.
 ## Current build
 
 Stages A-F are implemented. Preflight and validation are read-only; Stages B,

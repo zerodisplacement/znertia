@@ -8,10 +8,22 @@ theme engine, plus the wordmark and arrow assets in `src/branding/`.
 
 ## One-form patch
 
-Stock `gtkgreet` asks for the username on one screen and the password on the
-next. `gtkgreet-onestep.patch` adds a password entry to the initial screen and
-hands its value to the first PAM secret prompt automatically, so both fields
-and the Log in button appear together.
+Stock `gtkgreet` asks for the username on one screen and rebuilds the window
+into a separate password prompt on the next. `gtkgreet-onestep.patch` changes
+the flow so the form is stable and single-screen:
+
+- The initial form shows the username box, the password box, and the Log in
+  button together.
+- Enter in the username box moves focus to the password box instead of
+  submitting an empty password; Log in / Enter with an empty box focuses that
+  box rather than entering a broken auth flow.
+- Submitting sends `create_session`, and the password is handed to PAM's first
+  secret prompt silently. The form is never destroyed or rebuilt, so the boxes
+  do not move or flicker while authenticating.
+- A rejected password stays on the same form: the password box is cleared,
+  focused, and its placeholder explains the error. Retrying either re-answers
+  the same PAM session (if greetd re-prompts) or starts a fresh session (after
+  an auth error + `cancel_session`), depending on what greetd reports.
 
 Build it against the Debian `gtkgreet` sources (version 0.8):
 
@@ -25,4 +37,10 @@ install -m 0755 build/gtkgreet/gtkgreet /usr/local/bin/gtkgreet-znertia
 ```
 
 Then point greetd at `/usr/local/bin/gtkgreet-znertia` instead of
-`/usr/bin/gtkgreet` in `/etc/greetd/config.toml`.
+`/usr/bin/gtkgreet` in `/etc/greetd/config.toml`:
+
+```toml
+[default_session]
+command = "/usr/bin/cage -d -s -- /usr/local/bin/gtkgreet-znertia --command /usr/bin/start-hyprland --style /etc/greetd/znertia-greeter.css"
+user = "_greetd"
+```

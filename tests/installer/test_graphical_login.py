@@ -141,6 +141,7 @@ def run_login(
         paths=workspace.paths,
         greeter_user=greeter_user,
         policy_rc=workspace.root / "usr/sbin/policy-rc.d",
+        patched_gtkgreet=workspace.root / "usr/local/bin/gtkgreet-znertia",
     )
 
 
@@ -184,6 +185,19 @@ class GraphicalLoginTests(unittest.TestCase):
             self.assertIn("sudo systemctl enable greetd.service", joined)
             self.assertIn("sudo systemctl set-default graphical.target", joined)
             self.assertFalse(any(c[0] == "sudo" and c[1] in {"sh", "bash", "cp"} for c in runner.commands))
+
+    def test_prefers_patched_oneform_gtkgreet_when_installed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Workspace(Path(tmp))
+            patched = workspace.root / "usr/local/bin/gtkgreet-znertia"
+            patched.parent.mkdir(parents=True)
+            patched.write_bytes(b"patched-gtkgreet")
+            runner = FakeRunner(handler_factory())
+            report = run_login(workspace, runner)
+            self.assertTrue(report.applied, report.warnings)
+            text = workspace.paths.config.read_text(encoding="utf-8")
+            self.assertIn(f"/usr/bin/cage -d -s -- {patched} ", text)
+            self.assertIn("--command /usr/bin/start-hyprland", text)
 
     def test_uses_debian_greetd_account_and_free_vt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

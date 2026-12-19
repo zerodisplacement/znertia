@@ -1,85 +1,188 @@
 diff --git a/gtkgreet/actions.c b/gtkgreet/actions.c
-index 6e72a09..19b40fb 100644
+index 6e72a09..9136de6 100644
 --- a/gtkgreet/actions.c
 +++ b/gtkgreet/actions.c
-@@ -12,6 +12,26 @@
+@@ -2,6 +2,7 @@
+ 
+ #include <time.h>
+ #include <assert.h>
++#include <string.h>
+ 
+ #include <glib/gi18n.h>
+ 
+@@ -12,6 +13,31 @@
  #include "gtkgreet.h"
  #include "window.h"
  
-+/* Password typed on the initial form, handed to the first secret prompt so
-+ * that the greeter can ask for username and password on a single screen. */
-+static char *stashed_password = NULL;
++/* Password typed on the initial one-form screen, held only while greetd/PAM
++ * processes the create_session request. It answers the first secret prompt
++ * without touching the on-screen form, so the fields never move. */
++static char *pending_password = NULL;
 +
-+void stash_password(const char *password) {
-+    if (stashed_password != NULL) {
-+        free(stashed_password);
-+        stashed_password = NULL;
-+    }
-+    if (password != NULL && *password != '\0') {
-+        stashed_password = strdup(password);
++static void clear_pending_password(void) {
++    if (pending_password != NULL) {
++        free(pending_password);
++        pending_password = NULL;
 +    }
 +}
 +
-+char* take_stashed_password(void) {
-+    char *password = stashed_password;
-+    stashed_password = NULL;
++static void set_pending_password(const char *password) {
++    clear_pending_password();
++    if (password != NULL && *password != '\0') {
++        pending_password = strdup(password);
++    }
++}
++
++static char *take_pending_password(void) {
++    char *password = pending_password;
++    pending_password = NULL;
 +    return password;
 +}
 +
  static void handle_response(struct response resp, int start_req) {
      switch (resp.response_type) {
          case response_type_success: {
-@@ -73,6 +93,10 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
+@@ -27,6 +53,7 @@ static void handle_response(struct response resp, int start_req) {
+         }
+         case response_type_auth_message: {
+             if (start_req) {
++                clear_pending_password();
+                 struct request req = {
+                     .request_type = request_type_cancel_session,
+                 };
+@@ -37,14 +64,39 @@ static void handle_response(struct response resp, int start_req) {
+                 break;
              }
-             gtkgreet->selected_command = strdup(gtk_combo_box_text_get_active_text((GtkComboBoxText*)ctx->command_selector));
  
-+            if (ctx->password_field != NULL) {
-+                stash_password(gtk_entry_get_text((GtkEntry*)ctx->password_field));
++            enum QuestionType type = (enum QuestionType)resp.body.response_auth_message.auth_message_type;
++            if (type == QuestionTypeSecret) {
++                char *password = take_pending_password();
++                if (password != NULL) {
++                    struct request req = {
++                        .request_type = request_type_post_auth_message_response,
++                    };
++                    strncpy(req.body.request_post_auth_message_response.response, password, 127);
++                    req.body.request_post_auth_message_response.response[127] = '\0';
++                    free(password);
++                    handle_response(roundtrip(req), 0);
++                    break;
++                }
++                if (window_oneform_visible()) {
++                    /* PAM asked for a password again (retry on the same
++                     * session). Keep the one-form in place: the password box
++                     * becomes the response field and shows the error inline. */
++                    gtkgreet->question_type = QuestionTypeSecret;
++                    window_oneform_set_error(_("Incorrect password - try again"));
++                    break;
++                }
 +            }
 +
++            clear_pending_password();
+             gtkgreet_setup_question(gtkgreet,
+-                (enum QuestionType)resp.body.response_auth_message.auth_message_type,
++                type,
+                 resp.body.response_auth_message.auth_message,
+                 NULL);
+             break;
+         }
+         case response_type_roundtrip_error:
+         case response_type_error: {
++            clear_pending_password();
              struct request req = {
-                 .request_type = request_type_create_session,
+                 .request_type = request_type_cancel_session,
              };
-@@ -106,6 +130,7 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
+@@ -53,10 +105,16 @@ static void handle_response(struct response resp, int start_req) {
+             char* error = NULL;
+             if (resp.response_type == response_type_error &&
+                 resp.body.response_error.error_type == error_type_auth) {
+-                error = _("Login failed");
++                error = _("Incorrect password - try again");
+             } else {
+                 error = resp.body.response_error.description;
+             }
++            if (window_oneform_visible()) {
++                /* Stay on the same form and let the user retry in place. */
++                gtkgreet->question_type = QuestionTypeInitial;
++                window_oneform_set_error(error);
++                break;
++            }
+             gtkgreet_setup_question(gtkgreet, QuestionTypeInitial, gtkgreet_get_initial_question(), error);
+             break;
+         }
+@@ -67,6 +125,26 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
+     struct Window *ctx = data;
+     switch (gtkgreet->question_type) {
+         case QuestionTypeInitial: {
++            if (ctx->password_field != NULL) {
++                const char *username = ctx->input_field != NULL
++                    ? gtk_entry_get_text((GtkEntry*)ctx->input_field) : "";
++                const char *password = gtk_entry_get_text((GtkEntry*)ctx->password_field);
++                if (username[0] == '\0') {
++                    if (ctx->input_field != NULL) {
++                        gtk_widget_grab_focus(ctx->input_field);
++                    }
++                    return;
++                }
++                if (password[0] == '\0') {
++                    gtk_widget_grab_focus(ctx->password_field);
++                    return;
++                }
++                set_pending_password(password);
++                window_oneform_clear_error();
++            } else {
++                clear_pending_password();
++            }
++
+             if (gtkgreet->selected_command) {
+                 free(gtkgreet->selected_command);
+                 gtkgreet->selected_command = NULL;
+@@ -87,7 +165,15 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
+             struct request req = {
+                 .request_type = request_type_post_auth_message_response,
+             };
+-            if (ctx->input_field != NULL) {
++            if (ctx->password_field != NULL) {
++                const char *response = gtk_entry_get_text((GtkEntry*)ctx->password_field);
++                if (response[0] == '\0') {
++                    gtk_widget_grab_focus(ctx->password_field);
++                    return;
++                }
++                strncpy(req.body.request_post_auth_message_response.response, response, 127);
++                window_oneform_clear_error();
++            } else if (ctx->input_field != NULL) {
+                 strncpy(req.body.request_post_auth_message_response.response, gtk_entry_get_text((GtkEntry*)ctx->input_field), 127);
+             }
+             handle_response(roundtrip(req), 0);
+@@ -106,6 +192,7 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
  }
  
  void action_cancel_question(GtkWidget *widget, gpointer data) {
-+    stash_password(NULL);
++    clear_pending_password();
      struct request req = {
          .request_type = request_type_cancel_session,
      };
-diff --git a/gtkgreet/actions.h b/gtkgreet/actions.h
-index 34d64b6..e903bb0 100644
---- a/gtkgreet/actions.h
-+++ b/gtkgreet/actions.h
-@@ -5,5 +5,7 @@
- 
- void action_answer_question(GtkWidget *widget, gpointer data);
- void action_cancel_question(GtkWidget *widget, gpointer data);
-+void stash_password(const char *password);
-+char* take_stashed_password(void);
- 
- #endif
 diff --git a/gtkgreet/window.c b/gtkgreet/window.c
-index d6a8886..6286a2d 100644
+index d6a8886..66c241a 100644
 --- a/gtkgreet/window.c
 +++ b/gtkgreet/window.c
-@@ -73,6 +73,14 @@ void on_visibility_icon_press(GtkWidget *widget, gpointer data) {
+@@ -73,6 +73,16 @@ void on_visibility_icon_press(GtkWidget *widget, gpointer data) {
      }
  }
  
-+static gboolean auto_answer_idle(gpointer data) {
++static void username_activate(GtkWidget *widget, gpointer data) {
 +    struct Window *ctx = data;
-+    if (ctx->input_field != NULL) {
-+        action_answer_question(NULL, ctx);
++    if (ctx->password_field != NULL &&
++        gtk_entry_get_text_length(GTK_ENTRY(ctx->password_field)) == 0) {
++        gtk_widget_grab_focus(ctx->password_field);
++        return;
 +    }
-+    return G_SOURCE_REMOVE;
++    action_answer_question(widget, data);
 +}
 +
  void window_setup_question(struct Window *ctx, enum QuestionType type, char* question, char* error) {
      if (gtkgreet->focused_window != NULL && ctx != gtkgreet->focused_window) {
          return;
-@@ -88,6 +96,7 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+@@ -88,6 +98,7 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
  
          // Children of the box
          ctx->input_field = NULL;
@@ -87,27 +190,25 @@ index d6a8886..6286a2d 100644
          ctx->command_selector = NULL;
      }
      ctx->input_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-@@ -114,6 +123,13 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+@@ -112,7 +123,10 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+             }
+             if (gtkgreet->default_username != NULL && type == QuestionTypeInitial)
                  gtk_entry_set_text((GtkEntry*)ctx->input_field, gtkgreet->default_username);
-             g_signal_connect(ctx->input_field, "activate", G_CALLBACK(action_answer_question), ctx);
+-            g_signal_connect(ctx->input_field, "activate", G_CALLBACK(action_answer_question), ctx);
++            if (type == QuestionTypeInitial)
++                g_signal_connect(ctx->input_field, "activate", G_CALLBACK(username_activate), ctx);
++            else
++                g_signal_connect(ctx->input_field, "activate", G_CALLBACK(action_answer_question), ctx);
              gtk_widget_set_size_request(ctx->input_field, 384, -1);
-+
-+            char *stashed = take_stashed_password();
-+            if (type == QuestionTypeSecret && stashed != NULL) {
-+                gtk_entry_set_text((GtkEntry*)ctx->input_field, stashed);
-+                free(stashed);
-+                g_idle_add(auto_answer_idle, ctx);
-+            }
              gtk_widget_set_halign(ctx->input_field, GTK_ALIGN_END);
              gtk_container_add(GTK_CONTAINER(question_box), ctx->input_field);
-             break;
-@@ -129,6 +145,25 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+@@ -129,6 +143,25 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
  
      gtk_container_add(GTK_CONTAINER(ctx->input_box), question_box);
  
 +    /* Single-form login: ask for the password on the same screen as the
 +     * username. The value is stashed and answered automatically when PAM
-+     * asks its first secret question. */
++     * asks its first secret question, without rebuilding this form. */
 +    if (type == QuestionTypeInitial) {
 +        GtkWidget *password_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
 +        gtk_widget_set_halign(password_box, GTK_ALIGN_END);
@@ -127,17 +228,76 @@ index d6a8886..6286a2d 100644
      if (type == QuestionTypeInitial) {
          ctx->command_selector = gtk_combo_box_text_new_with_entry();
          gtk_widget_set_name(ctx->command_selector, "command-selector");
-@@ -203,6 +238,8 @@ static void window_empty(struct Window *ctx) {
+@@ -200,6 +233,7 @@ static void window_empty(struct Window *ctx) {
+     ctx->body = NULL;
+     ctx->input_box = NULL;
+     ctx->input_field = NULL;
++    ctx->password_field = NULL;
      ctx->command_selector = NULL;
  }
  
+@@ -246,6 +280,7 @@ static void window_setup(struct Window *ctx) {
+         ctx->body = NULL;
+         ctx->input_box = NULL;
+         ctx->input_field = NULL;
++        ctx->password_field = NULL;
+         ctx->command_selector = NULL;
+         window_update_clock(ctx);
+     }
+@@ -282,6 +317,10 @@ static void window_set_focus(struct Window *win, struct Window *old) {
+             g_signal_emit_by_name((GtkEntry*)win->input_field, "move-cursor", GTK_MOVEMENT_BUFFER_ENDS, -1, FALSE);
+             g_signal_emit_by_name((GtkEntry*)win->input_field, "move-cursor", GTK_MOVEMENT_LOGICAL_POSITIONS, cursor_pos, FALSE);
+         }
++        if (old->password_field != NULL && win->password_field != NULL) {
++            gtk_entry_set_text((GtkEntry*)win->password_field, gtk_entry_get_text((GtkEntry*)old->password_field));
++            gtk_entry_set_text((GtkEntry*)old->password_field, "");
++        }
+         if (old->command_selector != NULL && win->command_selector != NULL) {
+             gtk_combo_box_set_active((GtkComboBox*)win->command_selector, gtk_combo_box_get_active((GtkComboBox*)old->command_selector));
+         }
+@@ -318,6 +357,40 @@ static gboolean window_background(GtkWidget *widget, cairo_t *cr, gpointer data)
+     return FALSE;
+ }
+ 
++gboolean window_oneform_visible(void) {
++    for (guint idx = 0; idx < gtkgreet->windows->len; idx++) {
++        struct Window *ctx = g_array_index(gtkgreet->windows, struct Window*, idx);
++        if (ctx->password_field != NULL) {
++            return TRUE;
++        }
++    }
++    return FALSE;
++}
 +
++void window_oneform_set_error(const char *message) {
++    for (guint idx = 0; idx < gtkgreet->windows->len; idx++) {
++        struct Window *ctx = g_array_index(gtkgreet->windows, struct Window*, idx);
++        if (ctx->password_field == NULL) {
++            continue;
++        }
++        gtk_entry_set_text((GtkEntry*)ctx->password_field, "");
++        gtk_entry_set_placeholder_text((GtkEntry*)ctx->password_field, message != NULL ? message : _("password"));
++        if (gtkgreet->focused_window == NULL || ctx == gtkgreet->focused_window) {
++            gtk_widget_grab_focus(ctx->password_field);
++        }
++    }
++}
 +
- static void window_setup(struct Window *ctx) {
-     // Create general structure if it is missing
-     if (ctx->revealer == NULL) {
++void window_oneform_clear_error(void) {
++    for (guint idx = 0; idx < gtkgreet->windows->len; idx++) {
++        struct Window *ctx = g_array_index(gtkgreet->windows, struct Window*, idx);
++        if (ctx->password_field == NULL) {
++            continue;
++        }
++        gtk_entry_set_placeholder_text((GtkEntry*)ctx->password_field, _("password"));
++    }
++}
++
+ struct Window *create_window(GdkMonitor *monitor) {
+     struct Window *w = calloc(1, sizeof(struct Window));
+     if (w == NULL) {
 diff --git a/gtkgreet/window.h b/gtkgreet/window.h
-index 24516c2..09386a7 100644
+index 24516c2..04d745a 100644
 --- a/gtkgreet/window.h
 +++ b/gtkgreet/window.h
 @@ -15,6 +15,7 @@ struct Window {
@@ -148,3 +308,12 @@ index 24516c2..09386a7 100644
      GtkWidget *command_selector;
      GtkWidget *clock_label;
  
+@@ -30,5 +31,8 @@ void window_configure(struct Window *win);
+ void window_setup_question(struct Window *ctx, enum QuestionType type, char* question, char* error);
+ void window_update_clock(struct Window *ctx);
+ void window_swap_focus(struct Window *win, struct Window *old);
++gboolean window_oneform_visible(void);
++void window_oneform_set_error(const char *message);
++void window_oneform_clear_error(void);
+ 
+ #endif

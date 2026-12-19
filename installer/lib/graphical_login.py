@@ -93,6 +93,7 @@ SESSION_ID = "znertia"
 
 CAGE_BIN = "/usr/bin/cage"
 GTKGREET_BIN = "/usr/bin/gtkgreet"
+GTKGREET_PATCHED_BIN = Path("/usr/local/bin/gtkgreet-znertia")
 APT_OPTS = ("-o", "Dpkg::Use-Pty=0")
 INSTALL_OPTS = ("-y", "--no-install-recommends")
 
@@ -248,11 +249,22 @@ window {
   min-width: 0;
   min-height: 0;
   margin-top: -100px;
+  /* The selector is right-aligned and its natural width would push the whole
+   * form off-center; a negative margin removes it from the layout. */
+  margin-left: -400px;
   padding: 0;
   border: none;
   background: transparent;
   color: transparent;
   font-size: 1px;
+}
+
+/* The selector's entry keeps the session command as its text, and its natural
+ * width would push the whole form off-center. Shrink it to nothing. */
+#command-selector entry {
+  min-width: 0;
+  font-size: 1px;
+  padding: 0;
 }
 
 #command-selector button {
@@ -497,9 +509,14 @@ def _greeter_groups() -> tuple[str, ...]:
     return tuple(groups)
 
 
-def _greeter_command(runner: Runner, css_path: Path, session_command: str) -> str:
+def _greeter_command(
+    runner: Runner,
+    css_path: Path,
+    session_command: str,
+    gtkgreet_bin: str | None = None,
+) -> str:
     cage = runner.which("cage") or CAGE_BIN
-    gtkgreet = runner.which("gtkgreet") or GTKGREET_BIN
+    gtkgreet = gtkgreet_bin or runner.which("gtkgreet") or GTKGREET_BIN
     return (
         f"{cage} -d -s -- {gtkgreet} "
         f"--command {session_command} --style {css_path}"
@@ -864,6 +881,7 @@ def apply_graphical_login(
     packages: tuple[str, ...] = PACKAGES,
     greeter_user: str | None = None,
     policy_rc: Path = POLICY_RC_D,
+    patched_gtkgreet: Path = GTKGREET_PATCHED_BIN,
 ) -> GraphicalLoginReport:
     """Install and configure greetd + cage + gtkgreet for ZNERTIA.
 
@@ -959,7 +977,9 @@ def apply_graphical_login(
         report.greeter_user = resolved_user
 
         cage = runner.which("cage")
-        gtkgreet = runner.which("gtkgreet")
+        # Prefer the ZNERTIA one-form build when it is installed; fall back to
+        # the distro binary so a fresh install still has a working greeter.
+        gtkgreet = str(patched_gtkgreet) if patched_gtkgreet.is_file() else runner.which("gtkgreet")
         if not dry_run and (cage is None or gtkgreet is None):
             _warn(
                 report,
@@ -970,7 +990,7 @@ def apply_graphical_login(
 
         resolved_session = session_command or _resolve_session_command(runner)
         report.session_command = resolved_session
-        report.greeter_command = _greeter_command(runner, paths.css, resolved_session)
+        report.greeter_command = _greeter_command(runner, paths.css, resolved_session, gtkgreet)
         report.greeter_vt = GREETD_VT
 
         # 3. Resolve theme-derived assets before touching system files.
@@ -1150,6 +1170,7 @@ __all__ = [
     "GREETER_ARROW",
     "GREETER_PATHS",
     "GREETER_SESSION",
+    "GTKGREET_PATCHED_BIN",
     "GreeterPaths",
     "GraphicalLoginReport",
     "PACKAGES",

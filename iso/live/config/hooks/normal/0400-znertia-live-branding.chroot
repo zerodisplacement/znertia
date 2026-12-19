@@ -1,0 +1,40 @@
+#!/bin/sh
+# Deploy and select the ZNERTIA Plymouth boot splash in the live image.
+#
+# The theme source lives in the staged ZNERTIA source tree under
+# /usr/share/znertia, which is the same source used by installer Stage B. The
+# initramfs is rebuilt by live-build's chroot_hacks after hooks run.
+set -eu
+
+SOURCE=/usr/share/znertia/src/branding/plymouth/znertia
+TARGET=/usr/share/plymouth/themes/znertia
+
+if [ ! -d "$SOURCE" ]; then
+    echo "znertia-live-branding: missing Plymouth theme source: $SOURCE" >&2
+    exit 1
+fi
+
+install -d -m 0755 "$TARGET"
+for name in znertia.plymouth znertia.script znertia-wordmark.png bar-track.png bar-fill.png; do
+    if [ ! -f "$SOURCE/$name" ]; then
+        echo "znertia-live-branding: missing Plymouth theme file: $SOURCE/$name" >&2
+        exit 1
+    fi
+    install -m 0644 "$SOURCE/$name" "$TARGET/$name"
+done
+
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+    plymouth-set-default-theme znertia
+elif [ -x /usr/sbin/plymouth-set-default-theme ]; then
+    /usr/sbin/plymouth-set-default-theme znertia
+else
+    echo "znertia-live-branding: plymouth-set-default-theme is not installed" >&2
+    exit 1
+fi
+
+if [ ! -f /etc/plymouth/plymouthd.conf ] || ! grep -q '^Theme=znertia$' /etc/plymouth/plymouthd.conf; then
+    echo "znertia-live-branding: Plymouth theme selection did not persist" >&2
+    exit 1
+fi
+
+echo "znertia-live-branding: Plymouth theme znertia installed and selected"

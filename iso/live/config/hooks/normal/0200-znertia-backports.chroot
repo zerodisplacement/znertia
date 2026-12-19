@@ -1,0 +1,77 @@
+#!/bin/sh
+# Install packages that Debian only ships in trixie-backports.
+#
+# Packages declared under [apt.backports] are excluded from the stable package
+# list rendered by iso/scripts/render-package-lists.py. This hook reads the
+# same bootstrap/upstream.toml staged inside the live image and installs those
+# packages with an explicit target release so APT resolves their newer
+# backports dependencies. Downloaded .deb archives remain in the APT cache for
+# 0300-znertia-offline-payload.chroot to publish in the offline payload repo.
+set -eu
+
+MANIFEST=/usr/share/znertia/bootstrap/upstream.toml
+if [ ! -f "$MANIFEST" ]; then
+    echo "znertia-backports: missing $MANIFEST" >&2
+    exit 1
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "znertia-backports: python3 is required to read $MANIFEST" >&2
+    exit 1
+fi
+
+SUITE=$(python3 - "$MANIFEST" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as handle:
+    data = tomllib.load(handle)
+print(str(data.get("apt", {}).get("backports", {}).get("suite", "")).strip())
+PY
+)
+PACKAGES=$(python3 - "$MANIFEST" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as handle:
+    data = tomllib.load(handle)
+backports = data.get("apt", {}).get("backports", {})
+print(" ".join(str(package) for package in backports.get("packages", [])))
+PY
+)
+
+if [ -z "$PACKAGES" ]; then
+    echo "znertia-backports: no backports packages declared; nothing to do"
+    exit 0
+fi
+if [ -z "$SUITE" ]; then
+    echo "znertia-backports: [apt.backports].suite is empty" >&2
+    exit 1
+fi
+
+# live-build with --backports true usually writes the backports source during
+# bootstrap, but ensure it is present and idempotent before refreshing.
+CREATED_SOURCE=0
+if ! grep -Rqs -- "$SUITE" /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null; then
+    cat > /etc/apt/sources.list.d/znertia-backports.list <<EOF
+deb http://deb.debian.org/debian $SUITE main contrib non-free-firmware
+EOF
+    CREATED_SOURCE=1
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+# Keep downloaded archives: 0300 copies them into the flat offline repository.
+apt-get -y --no-install-recommends \
+    -o APT::Keep-Downloaded-Packages=true \
+    -o Dpkg::Use-Pty=0 \
+    -t "$SUITE" install $PACKAGES
+
+for package in $PACKAGES; do
+    if ! dpkg-query -W -f='${Status}\n' "$package" 2>/dev/null | grep -q "install ok installed"; then
+        echo "znertia-backports: package $package is not installed after backports install" >&2
+        exit 1
+    fi
+done
+
+if [ "$CREATED_SOURCE" = "1" ]; then
+    rm -f /etc/apt/sources.list.d/znertia-backports.list
+fi
+
+echo "znertia-backports: installed $PACKAGES from $SUITE"

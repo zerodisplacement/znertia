@@ -1,0 +1,56 @@
+# ZNERTIA GRUB live menu theme.
+#
+# Overlays live-build's default GRUB theme. The splash image is rendered by
+# live-build from config/bootloaders/grub-pc/splash.svg at build time.
+
+desktop-image: "../splash.png"
+title-color: "#f4f1ea"
+title-font: "Unifont Regular 16"
+title-text: "ZNERTIA"
+message-font: "Unifont Regular 16"
+terminal-font: "Unifont Regular 16"
+
+# Help bar at the bottom.
++ label {
+        top = 100%-50
+        left = 0
+        width = 100%
+        height = 20
+        text = "@KEYMAP_SHORT@"
+        align = "center"
+        color = "#c9c4b8"
+	font = "Unifont Regular 16"
+}
+
+# Boot menu.
++ boot_menu {
+        left = 10%
+        width = 80%
+        top = 52%
+        height = 48%-80
+        item_color = "#c9c4b8"
+	item_font = "Unifont Regular 16"
+        selected_item_color = "#f4f1ea"
+	selected_item_font = "Unifont Regular 16"
+        item_height = 16
+        item_padding = 0
+        item_spacing = 4
+	icon_width = 0
+	icon_heigh = 0
+	item_icon_space = 0
+}
+
+# Timeout progress bar.
++ progress_bar {
+        id = "__timeout__"
+        left = 15%
+        top = 100%-80
+        height = 16
+        width = 70%
+        font = "Unifont Regular 16"
+        text_color = "#000000"
+        fg_color = "#f4f1ea"
+        bg_color = "#4c566a"
+        border_color = "#f4f1ea"
+        text = "@TIMEOUT_NOTIFICATION_LONG@"
+}

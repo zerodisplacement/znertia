@@ -1,0 +1,74 @@
+#!/bin/sh
+# ZNERTIA live installer launcher (offline payload foundation).
+#
+# This ISO is a live Hyprland desktop plus an offline payload. It is NOT a
+# target-disk installer: the existing Python installer only provisions the
+# running Debian 13 system and does not partition disks, copy a base OS, or
+# install/configure a bootloader. This launcher therefore never adds --install
+# on its own. It runs the existing installer against the ISO offline payload
+# and only modifies the running live system when --install is explicitly given.
+set -eu
+
+PROGRAM=znertia-install-live
+REPO_ROOT=/usr/share/znertia
+PAYLOAD_ROOT=/opt/znertia/payload
+
+usage() {
+    cat <<'EOF'
+Usage: znertia-install-live [installer options]
+
+Runs the existing ZNERTIA installer against the ISO offline payload
+(/opt/znertia/payload) with --offline enabled.
+
+This is NOT a disk installer:
+  - it does not partition or format disks;
+  - it does not install a base Debian system;
+  - it does not install or configure a bootloader;
+  - it does not install onto a target disk.
+
+Default behavior is a read-only offline preflight. Examples:
+  znertia-install-live --preflight-only
+  znertia-install-live --preflight-only --json
+  znertia-install-live --install --dry-run
+  znertia-install-live --install
+
+--install explicitly provisions the running live system only (Live session
+overlay; a reboot discards it). No --install flag is added by this launcher.
+All other options are passed to `python3 -m installer`; see --help there.
+EOF
+}
+
+case "${1:-}" in
+    --help|-h)
+        usage
+        exit 0
+        ;;
+esac
+
+# Detect whether the caller already supplied --offline or --payload-path.
+has_offline=0
+has_payload=0
+for arg in "$@"; do
+    case "$arg" in
+        --offline) has_offline=1 ;;
+        --payload-path|--payload-path=*) has_payload=1 ;;
+    esac
+done
+
+set -- "$@"
+if [ "$has_offline" -eq 0 ]; then
+    set -- --offline "$@"
+fi
+if [ "$has_payload" -eq 0 ]; then
+    # Place the default before user arguments so an explicit --payload-path
+    # later on the command line still wins.
+    set -- "--payload-path" "$PAYLOAD_ROOT" "$@"
+fi
+
+if [ ! -f "$REPO_ROOT/installer/__main__.py" ]; then
+    echo "$PROGRAM: staged installer source is missing at $REPO_ROOT" >&2
+    exit 1
+fi
+
+cd "$REPO_ROOT"
+exec python3 -m installer "$@"

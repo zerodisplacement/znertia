@@ -1,0 +1,181 @@
+#!/bin/sh
+# Build the flat APT repository for the ISO offline payload.
+#
+# The live image's own APT cache is the package source: every runtime package
+# and backports package is installed in this chroot, and the packages that
+# were already present in the debootstrap base are downloaded explicitly into
+# the cache if needed. All .deb files are copied into a flat repository with
+# Packages and Release metadata at /opt/znertia/payload/repo. The live
+# installer consumes this repository through an isolated temporary APT
+# environment; it never edits the live /etc/apt/sources.list.d.
+set -eu
+
+REPO_ROOT=/opt/znertia/payload/repo
+RUNTIME_ROOT=/opt/znertia/payload/runtime
+MANIFEST=/usr/share/znertia/bootstrap/upstream.toml
+CACHE=/var/cache/apt/archives
+
+if [ ! -f "$MANIFEST" ]; then
+    echo "znertia-payload: missing $MANIFEST" >&2
+    exit 1
+fi
+if ! command -v dpkg-scanpackages >/dev/null 2>&1; then
+    echo "znertia-payload: dpkg-scanpackages is missing (dpkg-dev must be in the live package set)" >&2
+    exit 1
+fi
+
+RUNTIME_PACKAGES=$(python3 - "$MANIFEST" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as handle:
+    data = tomllib.load(handle)
+apt = data.get("apt", {})
+print(" ".join(str(package) for package in apt.get("runtime", [])))
+PY
+)
+BACKPORTS_SUITE=$(python3 - "$MANIFEST" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as handle:
+    data = tomllib.load(handle)
+print(str(data.get("apt", {}).get("backports", {}).get("suite", "")).strip())
+PY
+)
+BACKPORTS_PACKAGES=$(python3 - "$MANIFEST" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], "rb") as handle:
+    data = tomllib.load(handle)
+print(" ".join(str(package) for package in data.get("apt", {}).get("backports", {}).get("packages", [])))
+PY
+)
+ALL_PACKAGES=$(python3 - "$RUNTIME_PACKAGES" "$BACKPORTS_PACKAGES" <<'PY'
+import sys
+seen = []
+for item in " ".join(sys.argv[1:]).split():
+    if item not in seen:
+        seen.append(item)
+print(" ".join(seen))
+PY
+)
+
+export DEBIAN_FRONTEND=noninteractive
+mkdir -p "$CACHE" "$REPO_ROOT"
+
+# Ensure every declared package has its exact installed archive in the cache.
+for package in $ALL_PACKAGES; do
+    installed_version=$(dpkg-query -W -f='${Version}' "$package" 2>/dev/null || true)
+    if [ -z "$installed_version" ]; then
+        echo "znertia-payload: required package $package is not installed in the live chroot" >&2
+        exit 1
+    fi
+
+    found=0
+    for archive in "$CACHE/${package}_"*.deb; do
+        [ -f "$archive" ] || continue
+        found=1
+        break
+    done
+    if [ "$found" -eq 1 ]; then
+        continue
+    fi
+
+    echo "znertia-payload: downloading missing archive for $package=$installed_version"
+    target_release=""
+    case " $BACKPORTS_PACKAGES " in
+        *" $package "*) target_release="-t $BACKPORTS_SUITE" ;;
+    esac
+    # shellcheck disable=SC2086
+    apt-get -y --no-install-recommends \
+        -o APT::Keep-Downloaded-Packages=true \
+        -o Dpkg::Use-Pty=0 \
+        $target_release --download-only --reinstall install "$package"
+done
+
+# Copy every cached archive into the flat repository.
+for archive in "$CACHE"/*.deb; do
+    [ -f "$archive" ] || continue
+    cp -f "$archive" "$REPO_ROOT/$(basename "$archive")"
+done
+
+# Confirm every declared package now has an archive in the flat repository.
+for package in $ALL_PACKAGES; do
+    found=0
+    for archive in "$REPO_ROOT/${package}_"*.deb; do
+        [ -f "$archive" ] || continue
+        found=1
+        break
+    done
+    if [ "$found" -ne 1 ]; then
+        echo "znertia-payload: no .deb archive for required package $package" >&2
+        exit 1
+    fi
+done
+
+# Generate the flat repository index and Release metadata atomically.
+cd "$REPO_ROOT"
+packages_tmp=$(mktemp Packages.XXXXXX)
+release_tmp=$(mktemp Release.XXXXXX)
+trap 'rm -f "$packages_tmp" "$release_tmp"' EXIT INT TERM
+dpkg-scanpackages -m . /dev/null > "$packages_tmp"
+if [ ! -s "$packages_tmp" ]; then
+    echo "znertia-payload: dpkg-scanpackages produced an empty index" >&2
+    exit 1
+fi
+mv -f "$packages_tmp" Packages
+packages_sha=$(sha256sum Packages | awk '{print $1}')
+packages_size=$(stat -c '%s' Packages)
+release_date=$(LC_ALL=C date -u -R)
+cat > "$release_tmp" <<EOF
+Origin: ZNERTIA
+Label: ZNERTIA offline payload
+Suite: trixie
+Codename: trixie
+Architectures: amd64
+Components: main
+Description: ZNERTIA offline package payload built from the live image package cache
+Date: $release_date
+SHA256:
+ $packages_sha $packages_size Packages
+EOF
+mv -f "$release_tmp" Release
+
+# Verify every required package name is present in Packages, and verify the
+# runtime archive directory staged by fetch-runtime-payload.py is complete.
+python3 - "$MANIFEST" "$REPO_ROOT/Packages" "$RUNTIME_ROOT" <<'PY'
+import pathlib
+import re
+import sys
+import tomllib
+
+manifest, packages_path, runtime_root = sys.argv[1:4]
+with open(manifest, "rb") as handle:
+    data = tomllib.load(handle)
+apt = data.get("apt", {})
+required = list(apt.get("runtime", []))
+required += list(apt.get("backports", {}).get("packages", []))
+text = pathlib.Path(packages_path).read_text(encoding="utf-8", errors="replace")
+available = set(re.findall(r"^Package:\s*(\S+)\s*$", text, re.MULTILINE))
+missing = sorted(set(required) - available)
+if missing:
+    raise SystemExit(
+        "znertia-payload: offline Packages index is missing: " + ", ".join(missing)
+    )
+
+runtime_dir = pathlib.Path(runtime_root)
+if not runtime_dir.is_dir():
+    raise SystemExit(f"znertia-payload: missing runtime payload directory: {runtime_dir}")
+for entry in [*data.get("runtime", []), *data.get("font", [])]:
+    name = entry.get("archive") or ""
+    if not name:
+        url = entry.get("url") or ""
+        name = url.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+    path = runtime_dir / name
+    if not name or not path.is_file() or path.stat().st_size <= 0:
+        raise SystemExit(
+            f"znertia-payload: missing runtime archive for {entry.get('name')}: {path}"
+        )
+print(
+    f"znertia-payload: verified {len(available)} package(s) and "
+    f"{len(data.get('runtime', [])) + len(data.get('font', []))} runtime archive(s)"
+)
+PY
+
+echo "znertia-payload: flat repository ready at $REPO_ROOT"

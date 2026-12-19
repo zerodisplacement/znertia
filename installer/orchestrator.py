@@ -49,6 +49,8 @@ class Context:
     privileges: Privileges
     state_dir: Path
     json_output: bool = False
+    offline: bool = False
+    payload_path: Path | None = None
 
 
 @dataclass
@@ -97,6 +99,9 @@ def run_preflight_only(
         state_dir=ctx.state_dir,
         logger=ctx.logger,
         network_probe=prober,
+        offline=ctx.offline,
+        payload_path=ctx.payload_path,
+        repo_root=ctx.repo_root,
     )
 
     if ctx.json_output:
@@ -174,6 +179,9 @@ def run_install(
                 state_dir=state_dir,
                 logger=ctx.logger,
                 network_probe=prober,
+                offline=ctx.offline,
+                payload_path=ctx.payload_path,
+                repo_root=ctx.repo_root,
             )
             if preflight.fatal:
                 _record_stage(journal, report, "preflight", "failed", preflight)
@@ -191,6 +199,8 @@ def run_install(
                 privileges=ctx.privileges,
                 logger=ctx.logger,
                 dry_run=dry_run,
+                offline=ctx.offline,
+                payload_path=ctx.payload_path,
             )
             _record_stage(
                 journal,
@@ -255,6 +265,8 @@ def run_install(
                 logger=ctx.logger,
                 runner=ctx.runner,
                 dry_run=dry_run,
+                offline=ctx.offline,
+                payload_path=ctx.payload_path,
             )
             _record_stage(
                 journal,

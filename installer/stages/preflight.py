@@ -15,6 +15,7 @@ from ..lib import hardware
 from ..lib.config import Profile
 from ..lib.errors import ExitCode
 from ..lib.log import Logger
+from ..lib.payload import DEFAULT_PAYLOAD_ROOT, PayloadStatus, inspect_payload
 from ..lib.privileges import Privileges
 from ..lib.runner import Runner
 
@@ -54,6 +55,8 @@ class PreflightFacts:
     gpu_vendors: tuple[str, ...]
     batteries: tuple[str, ...]
     root: Path
+    offline: bool = False
+    payload: PayloadStatus | None = None
 
 
 @dataclass
@@ -129,6 +132,10 @@ def _facts_to_dict(facts: PreflightFacts) -> dict[str, Any]:
             for item in facts.package_activity
         ],
         "held_package_locks": list(facts.held_locks),
+        "offline": facts.offline,
+        "offline_payload": (
+            None if facts.payload is None else facts.payload.to_dict()
+        ),
     }
 
 
@@ -141,6 +148,9 @@ def collect_facts(
     root: Path = Path("/"),
     network_probe: Callable[[str, int, float], bool] = hardware.network_probe,
     disk_path: Path | None = None,
+    offline: bool = False,
+    payload_path: Path | None = None,
+    repo_root: Path | None = None,
 ) -> PreflightFacts:
     if runner.which("dpkg") is not None:
         audit = runner.run(["dpkg", "--audit"], timeout=60.0)
@@ -151,6 +161,23 @@ def collect_facts(
     home = privileges.target_home
     target_disk = disk_path or (home if home.is_dir() else root)
     existing = hardware.existing_install_journal(state_dir)
+    if offline:
+        network_ok = False
+        active_repo_root = (
+            repo_root
+            if repo_root is not None
+            else Path(__file__).resolve().parents[2]
+        )
+        payload = inspect_payload(
+            payload_path or DEFAULT_PAYLOAD_ROOT, active_repo_root
+        )
+    else:
+        network_ok = network_probe(
+            profile.network.probe_host,
+            profile.network.probe_port,
+            profile.network.probe_timeout_seconds,
+        )
+        payload = None
 
     return PreflightFacts(
         privileges=privileges,
@@ -160,11 +187,7 @@ def collect_facts(
         dpkg_audit=dpkg_audit,
         package_activity=tuple(hardware.detect_package_activity(root)),
         held_locks=tuple(hardware.detect_held_package_locks(root)),
-        network_ok=network_probe(
-            profile.network.probe_host,
-            profile.network.probe_port,
-            profile.network.probe_timeout_seconds,
-        ),
+        network_ok=network_ok,
         disk_free_gib=hardware.free_disk_gib(target_disk),
         memory_mib=hardware.read_mem_total_mib(root),
         conflicts=tuple(hardware.detect_conflicting_desktops(root)),
@@ -174,6 +197,8 @@ def collect_facts(
         gpu_vendors=tuple(hardware.detect_gpu_vendors(root)),
         batteries=tuple(hardware.detect_batteries(root)),
         root=root,
+        offline=offline,
+        payload=payload,
     )
 
 
@@ -333,8 +358,49 @@ def evaluate(facts: PreflightFacts, profile: Profile) -> PreflightReport:
             )
         )
 
-    # -- network, disk, memory ---------------------------------------------
-    if facts.network_ok:
+    # -- offline payload, network, disk, memory -----------------------------
+    if facts.offline:
+        checks.append(
+            Check(
+                "network",
+                "Network",
+                CheckStatus.SKIP,
+                "offline mode: network access is not required",
+            )
+        )
+        if facts.payload is None:
+            checks.append(
+                Check(
+                    "offline-payload",
+                    "Offline payload",
+                    CheckStatus.FAIL,
+                    "offline mode requested but the payload was not inspected",
+                    hint="rebuild the installer or pass --payload-path",
+                )
+            )
+        elif facts.payload.ready:
+            checks.append(
+                Check(
+                    "offline-payload",
+                    "Offline payload",
+                    CheckStatus.OK,
+                    facts.payload.summary(),
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    "offline-payload",
+                    "Offline payload",
+                    CheckStatus.FAIL,
+                    facts.payload.summary(),
+                    hint=(
+                        "use a complete ZNERTIA ISO payload or pass "
+                        "--payload-path pointing at a valid payload directory"
+                    ),
+                )
+            )
+    elif facts.network_ok:
         checks.append(
             Check(
                 "network",
@@ -361,6 +427,21 @@ def evaluate(facts: PreflightFacts, profile: Profile) -> PreflightReport:
                 "Disk space",
                 CheckStatus.OK,
                 f"{facts.disk_free_gib:.1f} GiB free (minimum {profile.system.min_free_gib:g} GiB)",
+            )
+        )
+    elif facts.offline:
+        # Offline payload mode currently provisions the running system only;
+        # there is no target-disk selection or disk-install stage. The live
+        # ISO's overlay/tmpfs free space is therefore advisory, not a blocker.
+        checks.append(
+            Check(
+                "disk",
+                "Disk space",
+                CheckStatus.WARN,
+                f"{facts.disk_free_gib:.1f} GiB free in the running system "
+                f"(installed-system minimum {profile.system.min_free_gib:g} GiB; "
+                "advisory in offline/live payload mode: no target-disk install stage exists)",
+                hint="the live overlay is temporary; a separate target-disk install is not implemented",
             )
         )
     else:
@@ -532,6 +613,9 @@ def run_preflight(
     root: Path = Path("/"),
     network_probe: Callable[[str, int, float], bool] = hardware.network_probe,
     disk_path: Path | None = None,
+    offline: bool = False,
+    payload_path: Path | None = None,
+    repo_root: Path | None = None,
 ) -> PreflightReport:
     facts = collect_facts(
         privileges=privileges,
@@ -541,6 +625,9 @@ def run_preflight(
         root=root,
         network_probe=network_probe,
         disk_path=disk_path,
+        offline=offline,
+        payload_path=payload_path,
+        repo_root=repo_root,
     )
     report = evaluate(facts, profile)
     print_report(report, logger)

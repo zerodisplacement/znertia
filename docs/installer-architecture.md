@@ -8,11 +8,13 @@
 | Installer core (CLI, logging, runner, privileges, journal, lock) | Implemented |
 | Stage A - preflight | Implemented with unit tests |
 | Stage B - system preparation | Implemented (APT simulation, narrow `sudo`, backports) |
-| Stage C - runtime installation | Implemented (verified download, extraction, versioned runtimes) |
+| Stage C - runtime installation | Implemented (verified download or verified local offline archives; extraction; versioned runtimes) |
 | Stage D - ZNERTIA deployment | Implemented (planning, conflicts, backups, rollback) |
 | Stage E - first-login/session preparation | Implemented (enable user units; graphical login config path exists in code) |
 | Stage F - validation and completion | Implemented (commands, plan, drift, theme validate) |
 | Public release channel and signing | Design only |
+| ISO live foundation (`iso/`) | Implemented; live-build/VM acceptance pending |
+| Offline payload mode (`--offline`, `--payload-path`) | Implemented and unit-tested |
 | Display manager / autologin | Not implemented |
 | Disposable Debian 13 VM acceptance | Not performed |
 
@@ -71,6 +73,8 @@ installer/
 │   ├── fs.py               atomic writes
 │   ├── hardware.py         read-only host detection
 │   ├── log.py              console and persistent log
+│   ├── offline_apt.py      isolated temporary APT environment for the payload
+│   ├── payload.py          offline payload discovery and validation
 │   ├── privileges.py       target user and sudo detection
 │   ├── runner.py           argument-vector subprocess execution
 │   └── upstream.py         bootstrap/upstream.toml parsing and validation
@@ -185,6 +189,40 @@ Stage D resolves tokens from the target home, environment, and
   own files from user files.
 - If an apply fails, the engine restores the backup set and reports a rollback
   failure (exit `90`) if restoration also fails.
+
+## Offline payload mode
+
+`--offline` and `--payload-path PATH` let the existing installer use the
+payload carried by the ZNERTIA ISO instead of the network. `--payload-path`
+without `--offline` is a usage error (exit `2`); the default payload root is
+`/opt/znertia/payload`.
+
+```text
+/opt/znertia/payload/
+├── repo/       flat APT repository (Packages, Release, .deb archives)
+└── runtime/    SHA-256 verified runtime/font archives
+```
+
+- **Preflight (Stage A):** skips the TCP network probe, reports `network` as
+  skipped, and validates repo metadata, required manifest package names, and
+  required runtime archive presence with an `offline-payload` check.
+- **System preparation (Stage B):** validates the payload and uses a temporary
+  isolated APT environment (`installer/lib/offline_apt.py`) whose only source
+  is `deb [trusted=yes] file://<payload>/repo ./`. It does not edit
+  `/etc/apt/sources.list.d` or refresh host package lists. A flat repository
+  has no suite origin, so no `-t trixie-backports` target release is passed;
+  package names are still limited to the pinned manifest. Dry-run never uses
+  `sudo` and cleans up the temporary APT environment.
+- **Runtime installation (Stage C):** verifies all pending local archives
+  against their pinned SHA-256 before extracting any of them, and never
+  downloads. Missing archives or checksum mismatches fail closed.
+- **Live ISO integration:** a boot-time oneshot runs the existing
+  `run_runtime` and `run_deploy` functions from the staged source at
+  `/usr/share/znertia` as the live user before `greetd`, enabling deployed user
+  units for `default.target` without requiring a user systemd bus.
+
+The offline mode still provisions the running Debian 13 system only. It does
+not add disk partitioning, base OS installation, or bootloader stages.
 
 ## Privilege model
 

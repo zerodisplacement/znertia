@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Prepare the ZNERTIA live user session from the ISO offline payload.
+
+Runs once as the live user before greetd starts the graphical session. It uses
+the existing installer stages rather than a second installer:
+
+* Stage C (``run_runtime``) installs the SHA-256 verified Walker/Elephant/font
+  archives from ``/opt/znertia/payload/runtime`` without network access.
+* Stage D (``run_deploy``) renders, copies, and links the ZNERTIA desktop
+  configuration from the staged source at ``/usr/share/znertia``.
+* User units deployed by Stage D are enabled by creating the same
+  ``default.target.wants`` symlinks that ``systemctl --user enable`` produces.
+  ``run_login`` itself is not called because no user systemd manager exists
+  before the graphical login.
+
+This script never partitions disks, never installs a bootloader, and never
+claims to perform a target-disk installation. Failures are recorded in the
+marker/log and cause the live session wrapper to fall back to a minimal static
+Hyprland configuration.
+"""
+
+from __future__ import annotations
+
+import configparser
+import datetime as dt
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+REPO_ROOT = Path("/usr/share/znertia")
+PAYLOAD_ROOT = Path("/opt/znertia/payload")
+STATE_RELDIR = Path(".local/state/znertia")
+MARKER_NAME = "live-setup.json"
+LOG_NAME = "live-setup.log"
+
+
+def enable_user_units(home: Path) -> list[str]:
+    """Enable deployed user units for default.target without a user bus.
+
+    Only units whose ``[Install]`` section declares ``WantedBy=default.target``
+    are enabled, matching the live session's user manager semantics. Returns
+    the sorted list of unit names enabled or already enabled.
+    """
+
+    unit_dir = home / ".config" / "systemd" / "user"
+    wants_dir = unit_dir / "default.target.wants"
+    enabled: list[str] = []
+    if not unit_dir.is_dir():
+        return enabled
+    for unit in sorted(unit_dir.glob("*.service")):
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read(unit, encoding="utf-8")
+        except (configparser.Error, OSError):
+            continue
+        if not parser.has_section("Install"):
+            continue
+        wanted_by = parser.get("Install", "WantedBy", fallback="").split()
+        if "default.target" not in wanted_by:
+            continue
+        wants_dir.mkdir(parents=True, exist_ok=True)
+        link = wants_dir / unit.name
+        target = unit.resolve()
+        if link.is_symlink():
+            if Path(os.readlink(link)) == target:
+                enabled.append(unit.name)
+                continue
+            link.unlink()
+        elif link.exists():
+            raise RuntimeError(f"unexpected non-symlink user unit entry: {link}")
+        link.symlink_to(target)
+        enabled.append(unit.name)
+    return enabled
+
+
+def write_marker(path: Path, payload: dict[str, object]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def marker_complete(path: Path) -> bool:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(data, dict) and data.get("complete") is True
+
+
+def setup_live_home(
+    *,
+    home: Path,
+    repo_root: Path = REPO_ROOT,
+    payload_root: Path = PAYLOAD_ROOT,
+    env: dict[str, str] | None = None,
+    logger=None,  # type: ignore[no-untyped-def]
+    runner=None,  # type: ignore[no-untyped-def]
+    state_dir: Path | None = None,
+) -> dict[str, object]:
+    """Run the existing installer runtime+deploy stages for the live user.
+
+    Separated from ``main`` so unit tests can call it with temporary
+    directories and a fake runner/logger. The caller supplies the installer
+    modules through the normal ``repo_root`` import path.
+    """
+
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    from installer.lib.errors import IntegrityError
+    from installer.lib.log import Logger
+    from installer.lib.payload import inspect_payload
+    from installer.lib.runner import Runner
+    from installer.stages.deploy import run_deploy
+    from installer.stages.runtime import run_runtime
+
+    state = state_dir if state_dir is not None else home / STATE_RELDIR
+    state.mkdir(parents=True, exist_ok=True)
+    active_env = dict(env if env is not None else os.environ)
+    active_env.setdefault("HOME", str(home))
+    active_env.setdefault("USER", active_env.get("LOGNAME") or home.name)
+    active_env.setdefault("LOGNAME", active_env["USER"])
+    active_env.setdefault("LANG", "C.UTF-8")
+    active_env.setdefault("LC_ALL", active_env["LANG"])
+
+    own_logger = logger is None
+    if logger is None:
+        logger = Logger(
+            log_file=state / LOG_NAME,
+            stdout=sys.stdout,
+            stderr=sys.stderr,
+        )
+    if runner is None:
+        runner = Runner(logger=logger, env=active_env)
+
+    marker_path = state / MARKER_NAME
+    try:
+        if marker_complete(marker_path) and (home / ".config/hypr/hyprland.conf").is_file():
+            logger.info("ZNERTIA live setup is already complete")
+            return {"complete": True, "already_complete": True}
+
+        logger.section("ZNERTIA live setup")
+        payload = inspect_payload(payload_root, repo_root)
+        if not payload.ready:
+            raise IntegrityError(
+                payload.summary(),
+                hint=(
+                    "the live ISO was built without a complete offline payload; "
+                    "rebuild it with iso/scripts/build.sh"
+                ),
+            )
+        logger.ok(payload.summary())
+
+        logger.info("installing verified user runtimes from the offline payload")
+        runtime = run_runtime(
+            repo_root=repo_root,
+            home=home,
+            logger=logger,
+            runner=runner,
+            offline=True,
+            payload_path=payload_root,
+        )
+
+        logger.info("deploying ZNERTIA desktop configuration")
+        deployed = run_deploy(
+            repo_root=repo_root,
+            home=home,
+            state_dir=state,
+            logger=logger,
+            runner=runner,
+            session_id="znertia",
+            theme="nord",
+            env=active_env,
+        )
+
+        enabled = enable_user_units(home)
+        logger.ok(
+            f"enabled {len(enabled)} user unit(s) for default.target: "
+            + ", ".join(enabled)
+        )
+
+        marker: dict[str, object] = {
+            "schema_version": 1,
+            "complete": True,
+            "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "payload_ready": True,
+            "runtime_installed": list(runtime.installed),
+            "runtime_skipped": list(runtime.skipped),
+            "deploy_changes": deployed.changed,
+            "enabled_user_units": enabled,
+        }
+        write_marker(marker_path, marker)
+        logger.ok("ZNERTIA live setup complete")
+        return marker
+    except Exception as exc:  # noqa: BLE001 - always record live setup failure
+        logger.error(f"ZNERTIA live setup failed: {exc}")
+        try:
+            write_marker(
+                marker_path,
+                {
+                    "schema_version": 1,
+                    "complete": False,
+                    "failed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "error": str(exc),
+                },
+            )
+        except OSError:
+            pass
+        raise
+    finally:
+        if own_logger:
+            logger.close()
+
+
+def main(argv: list[str] | None = None) -> int:
+    del argv  # no command-line interface: invoked by the live setup unit
+    home_value = os.environ.get("HOME") or str(Path.home())
+    home = Path(home_value)
+    state_dir = home / STATE_RELDIR
+    marker_path = state_dir / MARKER_NAME
+    log_file = state_dir / LOG_NAME
+
+    # Import the installer package before creating the persistent logger so an
+    # incomplete staged source produces a clear failure instead of a traceback
+    # with no diagnostic log.
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    try:
+        from installer.lib.log import Logger
+    except Exception as exc:  # noqa: BLE001
+        print(f"znertia-live-setup: cannot load installer: {exc}", file=sys.stderr)
+        return 1
+
+    state_dir.mkdir(parents=True, exist_ok=True)
+    logger = Logger(log_file=log_file, stdout=sys.stdout, stderr=sys.stderr)
+    try:
+        if marker_complete(marker_path) and (home / ".config/hypr/hyprland.conf").is_file():
+            logger.info("ZNERTIA live setup is already complete")
+            return 0
+        setup_live_home(
+            home=home,
+            repo_root=REPO_ROOT,
+            payload_root=PAYLOAD_ROOT,
+            env=dict(os.environ),
+            logger=logger,
+            state_dir=state_dir,
+        )
+        return 0
+    except Exception:  # already logged and recorded by setup_live_home
+        return 1
+    finally:
+        logger.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

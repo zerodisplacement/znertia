@@ -54,8 +54,8 @@ class PolicyEntry:
         return any(suite in origin for origin in self.origins)
 
 
-def apt_update_argv() -> list[str]:
-    return ["apt-get", *APT_OPTS, "update"]
+def apt_update_argv(*, apt_options: Sequence[str] = ()) -> list[str]:
+    return ["apt-get", *APT_OPTS, *apt_options, "update"]
 
 
 def apt_install_argv(
@@ -63,11 +63,13 @@ def apt_install_argv(
     *,
     simulate: bool = False,
     target_release: str | None = None,
+    apt_options: Sequence[str] = (),
 ) -> list[str]:
     """Build the one APT install plan used for both simulation and install.
 
     ``simulate`` only adds ``-s``. Every other option, including the optional
-    ``-t <suite>`` target release and the package list, is identical.
+    ``-t <suite>`` target release, isolated environment options, and the
+    package list, is identical.
     """
 
     argv = ["apt-get"]
@@ -76,14 +78,17 @@ def apt_install_argv(
     if target_release:
         argv.extend(("-t", target_release))
     argv.extend(APT_OPTS)
+    argv.extend(apt_options)
     argv.extend(INSTALL_OPTS)
     argv.append("install")
     argv.extend(str(package) for package in packages)
     return argv
 
 
-def apt_policy_argv(packages: Sequence[str]) -> list[str]:
-    return ["apt-cache", "policy", *(str(package) for package in packages)]
+def apt_policy_argv(
+    packages: Sequence[str], *, apt_options: Sequence[str] = ()
+) -> list[str]:
+    return ["apt-cache", *apt_options, "policy", *(str(package) for package in packages)]
 
 
 def parse_policy(text: str) -> dict[str, PolicyEntry]:
@@ -138,12 +143,17 @@ def validate_candidates(
     packages: Sequence[str],
     backports_packages: Iterable[str] = (),
     backports_suite: str = "",
+    apt_options: Sequence[str] = (),
+    require_backports_origin: bool = True,
 ) -> dict[str, PolicyEntry]:
     """Fail before simulation when a required package has no candidate.
 
     Backports packages additionally must have a candidate originating from the
-    declared backports suite. This catches a missing/stale backports index or a
-    manifest that declares a package in the wrong suite.
+    declared backports suite when installing from Debian archives. An isolated
+    offline flat repository has no suite origin distinction, so offline callers
+    set ``require_backports_origin=False`` after confirming the package exists
+    in the local payload repository. This catches a missing/stale backports
+    index or a manifest that declares a package in the wrong suite.
     """
 
     requested = tuple(dict.fromkeys(str(package) for package in packages))
@@ -155,7 +165,9 @@ def validate_candidates(
             hint="install the Debian 'apt' package and retry",
         )
 
-    result = runner.run(apt_policy_argv(requested), timeout=120.0)
+    result = runner.run(
+        apt_policy_argv(requested, apt_options=apt_options), timeout=120.0
+    )
     if not result.ok:
         raise PackageError(
             "apt-cache policy failed with exit "
@@ -179,7 +191,7 @@ def validate_candidates(
         )
 
     backports = set(backports_packages)
-    if backports:
+    if backports and require_backports_origin:
         if not backports_suite:
             raise PackageError(
                 "backports packages are declared without a suite",

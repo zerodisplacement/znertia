@@ -12,7 +12,7 @@ The intended first supported target is:
 - `amd64`
 - Debian installer selection: **Standard system utilities only** (no desktop environment)
 - A normal non-root user with `sudo`
-- Network access during installation
+- Network access during installation (or the ISO offline payload with `--offline`)
 
 Systems outside this target should be rejected by preflight or handled as unsupported.
 
@@ -59,6 +59,41 @@ This is **not** a public end-user install path. It depends on private repository
 
 A public, unauthenticated bootstrap is intentionally not enabled yet. Do not publish public install commands until the signed-manifest + checksum verification flow and release hosting are ready.
 
+### 4. ISO live foundation and offline installer mode (not a disk installer)
+
+The [`iso/`](../iso/README.md) tree builds a Debian 13 amd64 UEFI live image
+with a Hyprland live session and an offline payload at
+`/opt/znertia/payload`:
+
+- `repo/` is a flat APT repository built from the live image's own APT cache;
+- `runtime/` contains SHA-256 verified runtime/font archives.
+
+The existing installer accepts `--offline` and `--payload-path PATH`
+(`--payload-path` requires `--offline` and defaults to
+`/opt/znertia/payload`):
+
+```sh
+python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-only
+python3 -m installer --offline --payload-path /opt/znertia/payload --install --dry-run
+```
+
+In offline mode preflight skips the network probe and checks the payload;
+Stage B uses an isolated temporary APT configuration whose only source is the
+local `file:` repository (it does not edit `/etc/apt/sources.list.d`); Stage C
+verifies every pending local archive against its pinned SHA-256 before
+extracting anything and never downloads.
+
+Inside the live ISO, `znertia-install-live` invokes this offline mode. It
+defaults to a read-only preflight and never adds `--install` on its own.
+`--install` only provisions the running live system; it is not a disk install.
+
+**Limitation:** the ISO foundation is not a target-disk installer. The
+existing installer only provisions the running Debian 13 system. There is no
+target-disk selection, partitioning/formatting, base OS installation, or
+bootloader installation. The ISO build workflow is
+[`.github/workflows/iso.yml`](../.github/workflows/iso.yml) (manual trigger);
+boot and fresh-install VM acceptance remain pending.
+
 ## What the installer does (Stages A-F)
 
 | Stage | Purpose | Typical behavior |
@@ -90,6 +125,9 @@ sh install.sh --install
 python3 -m installer --install --dry-run \
   --state-dir /tmp/znertia-install \
   --log-file /tmp/znertia-install/install.log
+
+# Offline payload mode (ISO / local payload directory)
+python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-only
 ```
 
 Notes:
@@ -115,7 +153,8 @@ Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [
 
 ## Known limitations (current)
 
-- Full VM acceptance (fresh install, reboot, graphical login/session validation) is **not completed** in this environment.
+- Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
+- The ISO foundation is not a target-disk installer (no partitioning, base OS install, or bootloader stage).
 - Public release/bootstrap channel is **not published** (no signed public manifests/release host).
 - `nmrs-tui` and `bluetui` are referenced by desktop components but are not installed by the manifest (see upstream warnings).
 - Debian package versions for some components may differ from the originally audited desktop versions.

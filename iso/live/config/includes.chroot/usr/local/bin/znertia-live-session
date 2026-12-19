@@ -1,0 +1,33 @@
+#!/bin/sh
+# Launch the live ZNERTIA Hyprland session.
+#
+# The normal path uses the ZNERTIA desktop configuration deployed by the live
+# setup service. If that configuration is absent (for example because the
+# setup stage failed), start Hyprland with a minimal static fallback so the
+# live image still provides a usable desktop and the failure can be diagnosed.
+set -eu
+
+HOME="${HOME:-/home/znertia}"
+DEPLOYED_SHIM="$HOME/.config/hypr/hyprland.conf"
+DEPLOYED_TREE="$HOME/.config/znertia/config/hyprland/hyprland.conf"
+DEPLOYED_THEME="$HOME/.config/theme-system/generated/hyprland/colors.conf"
+FALLBACK="/usr/share/znertia-live/hyprland-fallback.conf"
+
+if [ -f "$DEPLOYED_SHIM" ] && [ -f "$DEPLOYED_TREE" ] && [ -f "$DEPLOYED_THEME" ]; then
+    if [ -x /usr/bin/start-hyprland ]; then
+        exec /usr/bin/start-hyprland
+    fi
+    if command -v Hyprland >/dev/null 2>&1; then
+        exec Hyprland
+    fi
+fi
+
+echo "znertia-live-session: deployed configuration unavailable; using static fallback" >&2
+if [ -x /usr/bin/Hyprland ]; then
+    exec /usr/bin/Hyprland -c "$FALLBACK"
+fi
+if command -v Hyprland >/dev/null 2>&1; then
+    exec Hyprland -c "$FALLBACK"
+fi
+echo "znertia-live-session: Hyprland is not installed" >&2
+exit 127

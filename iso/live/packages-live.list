@@ -1,0 +1,90 @@
+# Live-only packages for the ZNERTIA ISO.
+#
+# Desktop/runtime packages come from bootstrap/upstream.toml and are rendered
+# into znertia.list.chroot by iso/scripts/render-package-lists.py. Packages
+# that require trixie-backports are excluded from that stable list and are
+# installed by 0200-znertia-backports.chroot with an explicit target release.
+#
+# Keep this list focused on what a bootable live environment and the offline
+# installer foundation need. Do not add the ZNERTIA desktop source here.
+
+# --- live system and installer runtime ------------------------------------
+live-boot
+live-config
+live-config-systemd
+live-tools
+user-setup
+sudo
+systemd-sysv
+dbus-user-session
+python3
+rsync
+apt-utils
+dpkg-dev
+tar
+gzip
+xz-utils
+zstd
+curl
+wget
+ca-certificates
+less
+nano
+procps
+psmisc
+iproute2
+iputils-ping
+dnsutils
+
+# --- live user/session configuration --------------------------------------
+# greetd is intentionally listed here for the live image only. The installed
+# system obtains greetd from installer Stage E (see bootstrap/upstream.toml).
+greetd
+locales
+console-setup
+keyboard-configuration
+tzdata
+console-data
+
+# --- access and desktop conveniences not in the installer runtime manifest
+fonts-cantarell
+fonts-dejavu-core
+fonts-noto-color-emoji
+upower
+wireless-regdb
+wpasupplicant
+xdg-desktop-portal
+xwayland
+
+# --- hardware support and firmware ----------------------------------------
+firmware-linux
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-misc-nonfree
+firmware-sof-signed
+intel-microcode
+amd64-microcode
+pciutils
+usbutils
+dmidecode
+
+# --- live maintenance and future disk-install foundation ------------------
+# These tools are included so the live environment can inspect storage and
+# carry an offline payload. They do not make the installer partition disks.
+parted
+gdisk
+dosfstools
+e2fsprogs
+mtools
+grub-efi-amd64-bin
+grub-pc-bin
+lvm2
+cryptsetup
+
+# --- ZNERTIA boot splash ---------------------------------------------------
+plymouth
+plymouth-themes

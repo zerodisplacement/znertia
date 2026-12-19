@@ -23,6 +23,11 @@ from deploy.manifest import expand_path
 
 from ..lib.errors import IntegrityError
 from ..lib.log import Logger
+from ..lib.payload import (
+    DEFAULT_PAYLOAD_ROOT,
+    RUNTIME_DIRNAME,
+    archive_name,
+)
 from ..lib.runner import Runner
 from ..lib.upstream import FontSpec, RuntimeSpec, UpstreamError, load_upstream
 
@@ -230,6 +235,45 @@ def download_verified(
     return destination
 
 
+def verify_local_archive(
+    archive: Path,
+    expected_sha256: str,
+    *,
+    label: str | None = None,
+) -> Path:
+    """Verify a pre-fetched offline archive against its pinned SHA-256."""
+
+    expected = expected_sha256.lower()
+    if len(expected) != 64 or any(char not in "0123456789abcdef" for char in expected):
+        raise IntegrityError(
+            f"invalid SHA-256 for {label or archive.name}: {expected_sha256!r}"
+        )
+    if not archive.is_file():
+        raise IntegrityError(
+            f"offline archive is missing for {label or archive.name}: {archive}",
+            hint="rebuild the ISO offline payload or pass a complete --payload-path",
+        )
+    digest = hashlib.sha256()
+    try:
+        with archive.open("rb") as handle:
+            while True:
+                chunk = handle.read(CHUNK)
+                if not chunk:
+                    break
+                digest.update(chunk)
+    except OSError as exc:
+        raise IntegrityError(
+            f"cannot read offline archive {archive}: {exc}"
+        ) from exc
+    actual = digest.hexdigest()
+    if actual != expected:
+        raise IntegrityError(
+            f"checksum mismatch for offline archive {archive}: "
+            f"expected {expected}, got {actual}"
+        )
+    return archive
+
+
 def _replace_symlink(link: Path, target: Path) -> None:
     link.parent.mkdir(parents=True, exist_ok=True)
     temporary = link.with_name(link.name + ".znertia-new")
@@ -252,8 +296,17 @@ def _find_file(root: Path, name: str) -> Path | None:
 
 
 def _download_archive(
-    spec: RuntimeSpec | FontSpec, cache_dir: Path, logger: Logger
+    spec: RuntimeSpec | FontSpec,
+    cache_dir: Path,
+    logger: Logger,
+    *,
+    local_archive: Path | None = None,
 ) -> tuple[Path, str]:
+    if local_archive is not None:
+        if not spec.sha256:
+            raise IntegrityError(f"{spec.name} has no pinned SHA-256")
+        verify_local_archive(local_archive, spec.sha256, label=spec.name)
+        return local_archive, _archive_kind(spec, str(local_archive))
     url = spec.url or ""
     if not spec.sha256:
         raise IntegrityError(f"{spec.name} has no pinned SHA-256")
@@ -316,6 +369,7 @@ def _install_versioned(
     home: Path,
     cache_dir: Path,
     logger: Logger,
+    local_archive: Path | None = None,
 ) -> None:
     root = expand_path(spec.install_root, home)
     version = root / spec.version
@@ -330,7 +384,9 @@ def _install_versioned(
             return
         shutil.rmtree(version)
 
-    archive, kind = _download_archive(spec, cache_dir, logger)
+    archive, kind = _download_archive(
+        spec, cache_dir, logger, local_archive=local_archive
+    )
     staging = root / f".{spec.version}.znertia-new"
     _extract_into(spec, archive, kind, staging)
     try:
@@ -375,10 +431,13 @@ def _install_provider(
     home: Path,
     cache_dir: Path,
     logger: Logger,
+    local_archive: Path | None = None,
 ) -> None:
     target = expand_path(spec.current_link, home)
     expected_name = spec.binary or spec.command
-    archive, kind = _download_archive(spec, cache_dir, logger)
+    archive, kind = _download_archive(
+        spec, cache_dir, logger, local_archive=local_archive
+    )
     staging = target.parent / f".{spec.name}.znertia-new"
     _extract_into(spec, archive, kind, staging)
     try:
@@ -403,12 +462,25 @@ def install_runtime_spec(
     home: Path,
     cache_dir: Path,
     logger: Logger,
+    local_archive: Path | None = None,
 ) -> None:
     if spec.kind == "provider":
-        _install_provider(spec, home=home, cache_dir=cache_dir, logger=logger)
+        _install_provider(
+            spec,
+            home=home,
+            cache_dir=cache_dir,
+            logger=logger,
+            local_archive=local_archive,
+        )
         return
     if spec.kind in {"single-binary", "binary-release"}:
-        _install_versioned(spec, home=home, cache_dir=cache_dir, logger=logger)
+        _install_versioned(
+            spec,
+            home=home,
+            cache_dir=cache_dir,
+            logger=logger,
+            local_archive=local_archive,
+        )
         return
     raise IntegrityError(f"unknown runtime kind for {spec.name}: {spec.kind}")
 
@@ -419,12 +491,15 @@ def install_font_spec(
     home: Path,
     cache_dir: Path,
     logger: Logger,
+    local_archive: Path | None = None,
 ) -> bool:
     root = expand_path(spec.install_root, home)
     if root.is_dir() and any(root.rglob("*.ttf")):
         logger.info(f"font bundle already present: {spec.name}")
         return False
-    archive, kind = _download_archive(spec, cache_dir, logger)
+    archive, kind = _download_archive(
+        spec, cache_dir, logger, local_archive=local_archive
+    )
     staging = root.parent / f".{root.name}.znertia-new"
     _extract_into(spec, archive, kind, staging)
     try:
@@ -491,6 +566,8 @@ def run_runtime(
     logger: Logger,
     runner: Runner | None = None,
     dry_run: bool = False,
+    offline: bool = False,
+    payload_path: Path | None = None,
 ) -> RuntimeReport:
     try:
         upstream = load_upstream(repo_root / "bootstrap" / "upstream.toml")
@@ -519,19 +596,49 @@ def run_runtime(
         )
 
     cache_dir = home / ".local" / "share" / "znertia" / "downloads"
+    local_archives: dict[int, Path] = {}
+    if offline:
+        runtime_dir = (
+            Path(payload_path) if payload_path is not None else DEFAULT_PAYLOAD_ROOT
+        ) / RUNTIME_DIRNAME
+        if not runtime_dir.is_dir():
+            raise IntegrityError(
+                f"offline runtime payload directory is missing: {runtime_dir}",
+                hint="rebuild the ISO offline payload or pass a complete --payload-path",
+            )
+        # Verify every needed archive up front so a bad payload cannot leave a
+        # partially installed runtime/font set.
+        for spec in pending:
+            name = archive_name(spec)
+            if not name or "/" in name or "\\" in name or name in {".", ".."}:
+                raise IntegrityError(
+                    f"invalid offline archive name for {spec.name}: {name!r}"
+                )
+            archive = runtime_dir / name
+            verify_local_archive(archive, spec.sha256, label=spec.name)
+            local_archives[id(spec)] = archive
     fonts_installed = False
     for spec in pending:
+        local_archive = local_archives.get(id(spec))
         if dry_run:
             report.planned.append(f"{spec.name} {spec.version}")
             continue
         if isinstance(spec, RuntimeSpec):
             install_runtime_spec(
-                spec, home=home, cache_dir=cache_dir, logger=logger
+                spec,
+                home=home,
+                cache_dir=cache_dir,
+                logger=logger,
+                local_archive=local_archive,
             )
         else:
             fonts_installed = (
                 install_font_spec(
-                    spec, home=home, cache_dir=cache_dir, logger=logger
+                    spec,
+                    home=home,
+                    cache_dir=cache_dir,
+                    logger=logger,
+                    local_archive=local_archive,
                 )
                 or fonts_installed
             )
@@ -549,4 +656,5 @@ __all__ = [
     "install_font_spec",
     "install_runtime_spec",
     "run_runtime",
+    "verify_local_archive",
 ]

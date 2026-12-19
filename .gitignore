@@ -108,6 +108,9 @@ local/
 overlays/
 **/local/
 **/overlays/
+# ISO live image /usr/local/bin scripts are tracked source, not local overlays.
+!iso/live/config/includes.chroot/usr/local/
+!iso/live/config/includes.chroot/usr/local/**
 **/*.local
 **/*.local.toml
 **/profiles/local.toml

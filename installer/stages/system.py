@@ -23,9 +23,11 @@ from ..lib.apt import (
 )
 from ..lib.errors import PackageError
 from ..lib.log import Logger
+from ..lib.offline_apt import create_offline_apt_environment
+from ..lib.payload import DEFAULT_PAYLOAD_ROOT, inspect_payload
 from ..lib.privileges import Privileges
 from ..lib.runner import CommandResult, Runner
-from ..lib.upstream import AptPolicy, UpstreamError, load_upstream
+from ..lib.upstream import AptPolicy, UpstreamError, UpstreamManifest, load_upstream
 
 DEFAULT_BACKPORTS_PATH = Path("/etc/apt/sources.list.d/znertia-backports.list")
 DEFAULT_BACKPORTS_URI = "http://deb.debian.org/debian"
@@ -40,6 +42,8 @@ class SystemReport:
     backports_enabled: bool = False
     candidates_validated: bool = False
     target_release: str | None = None
+    offline: bool = False
+    offline_repo: str | None = None
 
     @property
     def install_order(self) -> tuple[str, ...]:
@@ -58,6 +62,8 @@ class SystemReport:
             "backports_enabled": self.backports_enabled,
             "candidates_validated": self.candidates_validated,
             "target_release": self.target_release,
+            "offline": self.offline,
+            "offline_repo": self.offline_repo,
         }
 
 
@@ -79,6 +85,7 @@ def _log_apt_failure(
     logger: Logger,
     simulation: CommandResult,
     packages: tuple[str, ...],
+    apt_options: tuple[str, ...] = (),
 ) -> None:
     """Record enough read-only context to diagnose a failed solver run."""
 
@@ -90,7 +97,9 @@ def _log_apt_failure(
         logger.debug("apt-get simulation stderr:\n" + tail)
 
     try:
-        policy = runner.run(apt_policy_argv(packages), timeout=120.0)
+        policy = runner.run(
+            apt_policy_argv(packages, apt_options=apt_options), timeout=120.0
+        )
     except Exception as exc:  # noqa: BLE001 - diagnostics must not mask the solver error
         logger.debug(f"apt-cache policy diagnostics unavailable: {exc}")
         return
@@ -205,6 +214,192 @@ def _prepare_backports(
     return True
 
 
+def _run_offline(
+    *,
+    repo_root: Path,
+    runner: Runner,
+    privileges: Privileges,
+    logger: Logger,
+    upstream: UpstreamManifest,
+    pending: tuple[str, ...],
+    report: SystemReport,
+    dry_run: bool,
+    payload_path: Path | None,
+) -> SystemReport:
+    status = inspect_payload(payload_path or DEFAULT_PAYLOAD_ROOT, repo_root)
+    report.offline = True
+    report.offline_repo = str(status.repo_dir)
+    if not status.ready:
+        raise PackageError(
+            status.summary(),
+            hint=(
+                "build a complete ISO offline payload or pass --payload-path "
+                "pointing at a valid payload directory"
+            ),
+        )
+
+    declared_backports = set(upstream.apt.backports)
+    backports_pending = tuple(
+        package for package in pending if package in declared_backports
+    )
+    # A flat offline repository carries no suite origin, so -t <suite> cannot
+    # be applied. Package selection is already limited to the pinned set.
+    report.target_release = None
+    if backports_pending:
+        logger.info(
+            "offline payload repository has no suite; skipping backports target release"
+        )
+
+    with create_offline_apt_environment(status.repo_dir) as env:
+        apt_options = env.options
+
+        def validate_offline_candidates() -> None:
+            entries = validate_candidates(
+                runner=runner,
+                packages=pending,
+                backports_packages=backports_pending,
+                backports_suite=upstream.apt.backports_suite,
+                apt_options=apt_options,
+                require_backports_origin=False,
+            )
+            report.candidates_validated = True
+            logger.ok(
+                f"validated offline package candidates for {len(entries)} package(s)"
+            )
+
+        if dry_run:
+            # Never sudo in dry-run. APT writes only inside the temporary
+            # isolated lists directory owned by the invoking user.
+            try:
+                update_result = runner.run(
+                    apt_update_argv(apt_options=apt_options), timeout=300.0
+                )
+            except Exception as exc:  # noqa: BLE001 - dry-run must stay read-only
+                logger.debug(f"dry run: offline apt-get update unavailable: {exc}")
+                update_result = None
+            if update_result is not None and update_result.ok:
+                report.updated = True
+            else:
+                if update_result is not None:
+                    logger.debug(
+                        "dry run: offline metadata refresh failed: "
+                        + update_result.first_error_line
+                    )
+                logger.warn(
+                    "dry run: offline package metadata could not be refreshed "
+                    "in the temporary environment"
+                )
+            try:
+                validate_offline_candidates()
+            except PackageError as exc:
+                logger.warn(
+                    f"dry run: package candidates not validated: {exc.message}"
+                )
+            try:
+                simulation = runner.run(
+                    apt_install_argv(
+                        pending,
+                        simulate=True,
+                        target_release=report.target_release,
+                        apt_options=apt_options,
+                    ),
+                    timeout=300.0,
+                )
+            except Exception:  # noqa: BLE001 - dry-run must stay read-only
+                simulation = None
+            if simulation is not None and simulation.ok:
+                report.simulated = True
+            else:
+                if simulation is not None:
+                    _log_apt_failure(
+                        runner=runner,
+                        logger=logger,
+                        simulation=simulation,
+                        packages=pending,
+                        apt_options=apt_options,
+                    )
+                logger.warn(
+                    "dry run: package installation was not simulated because "
+                    "the offline payload index does not satisfy the request"
+                )
+            return report
+
+        logger.info(
+            f"Refreshing offline payload metadata from {status.repo_dir}"
+        )
+        update_result = _privileged(
+            runner, privileges, apt_update_argv(apt_options=apt_options)
+        )
+        if not update_result.ok:
+            raise _result_error(
+                "apt-get update using the offline payload",
+                update_result,
+                hint="verify the ISO offline payload repository is intact",
+            )
+        report.updated = True
+
+        logger.info("Validating offline Debian package candidates")
+        validate_offline_candidates()
+
+        logger.info("Simulating offline Debian package installation")
+        simulation = runner.run(
+            apt_install_argv(
+                pending,
+                simulate=True,
+                target_release=report.target_release,
+                apt_options=apt_options,
+            ),
+            timeout=300.0,
+        )
+        if not simulation.ok:
+            _log_apt_failure(
+                runner=runner,
+                logger=logger,
+                simulation=simulation,
+                packages=pending,
+                apt_options=apt_options,
+            )
+            raise _result_error(
+                "offline package installation simulation",
+                simulation,
+                hint=(
+                    "APT could not resolve the package plan from the offline "
+                    "payload; no packages were changed."
+                ),
+            )
+        report.simulated = True
+
+        logger.info(
+            "Installing Debian packages from the offline payload: "
+            + " ".join(pending)
+        )
+        install_result = _privileged(
+            runner,
+            privileges,
+            apt_install_argv(
+                pending,
+                target_release=report.target_release,
+                apt_options=apt_options,
+            ),
+        )
+        if not install_result.ok:
+            raise _result_error(
+                "apt-get install",
+                install_result,
+                hint="no further package changes were attempted after this failure",
+            )
+
+        missing = [package for package in pending if not _installed(runner, package)]
+        if missing:
+            raise PackageError(
+                "apt-get reported success but these packages are not installed: "
+                + ", ".join(missing)
+            )
+
+        logger.ok(f"installed {len(pending)} Debian package(s) from the offline payload")
+        return report
+
+
 def run_system(
     *,
     repo_root: Path,
@@ -216,6 +411,8 @@ def run_system(
     packages: tuple[str, ...] | None = None,
     backports_path: Path | None = None,
     backports_uri: str = DEFAULT_BACKPORTS_URI,
+    offline: bool = False,
+    payload_path: Path | None = None,
 ) -> SystemReport:
     try:
         upstream = load_upstream(repo_root / "bootstrap" / "upstream.toml")
@@ -242,6 +439,19 @@ def run_system(
     if not pending:
         logger.ok("all declared Debian packages are already installed")
         return report
+
+    if offline:
+        return _run_offline(
+            repo_root=repo_root,
+            runner=runner,
+            privileges=privileges,
+            logger=logger,
+            upstream=upstream,
+            pending=pending,
+            report=report,
+            dry_run=dry_run,
+            payload_path=payload_path,
+        )
 
     source_path = backports_path or DEFAULT_BACKPORTS_PATH
     report.backports_enabled = _prepare_backports(

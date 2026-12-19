@@ -8,10 +8,12 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **363 tests** (verified on 2026-12-09 with
-`python3 -m pytest -q`). It uses only the Python standard library. It does not
-require root, does not install real packages, and does not touch the live
-desktop. Installer tests create temporary homes and fake runners.
+The current suite contains **514 tests** (verified on 2026-12-19 with
+`python3 -m unittest discover -s tests -t .`). It uses only the Python standard
+library (tests that inspect a throwaway ISO or exercise the real APT solver
+skip when the optional tool is unavailable). It does not require root, does
+not install real packages, and does not touch the live desktop. Installer tests
+create temporary homes, payload fixtures, and fake runners.
 
 Covered:
 
@@ -60,13 +62,25 @@ Covered:
   validation failure;
 - orchestrator A-F ordering, journal states, lock handling, dry-run, and
   failure paths;
-- `install.sh` POSIX syntax and argument handling.
+- `install.sh` POSIX syntax and argument handling;
+- ISO foundation configuration/branding/hooks/live scripts;
+- offline installer mode: payload inspection, preflight network skip, isolated
+  flat-repo APT staging, no `-t` target release on the flat repo, offline
+  runtime verification/all-or-nothing checksum handling, CLI/orchestrator
+  forwarding, and dry-run/no-sudo behavior;
+- `render-package-lists.py`, `fetch-runtime-payload.py` caching/checksum
+  failure, `verify-iso.py` checksum/structure checks on a throwaway xorriso
+  image, and `build.sh` prerequisite/path/clean safety.
 
 ## Static gates
 
 ```sh
 sh -n install.sh
-python3 -m compileall -q installer deploy tests
+sh -n iso/scripts/build.sh
+sh -n iso/live/config/hooks/normal/*.chroot
+sh -n iso/live/config/includes.chroot/usr/local/bin/znertia-live-session \
+  iso/live/config/includes.chroot/usr/local/bin/znertia-install-live
+python3 -m compileall -q installer deploy tests iso/scripts
 python3 -m unittest discover -s tests -t . -v
 git diff --check
 ```
@@ -100,7 +114,9 @@ suite.
 
 The first real installation must happen in a disposable VM, never on the
 development desktop. This has **not** been performed in the current
-environment: no VM tooling or `/dev/kvm` is available.
+environment. The ISO build also requires Debian 13 host prerequisites and
+root/`sudo` that are not available locally; use the manual `iso.yml` workflow
+in a `debian:trixie` container or a disposable Debian 13 builder.
 
 | Case | Expectation | Status |
 |---|---|---|
@@ -111,7 +127,11 @@ environment: no VM tooling or `/dev/kvm` is available.
 | Bad checksum | Abort before extraction | Unit-tested |
 | Network lost during download | Abort with a recoverable message | Unit-tested via fakes |
 | Rerun after success | No destructive changes, empty package plan | Unit-tested |
-| Reboot and graphical login | greetd/tuigreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Implemented in code; VM acceptance not run |
+| Reboot and graphical login | greetd + cage + gtkgreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Implemented in code; VM acceptance not run |
+| ISO build in Debian 13 container | `iso/scripts/build.sh` produces non-empty ISO and SHA-256; `verify-iso.py` passes | Workflow implemented (manual trigger); not run locally |
+| ISO UEFI boot into Hyprland live session | Live setup runs runtime+deploy, then greetd/Hyprland with deployed config (or static fallback) | Not run |
+| Offline installer from ISO payload | Preflight uses payload; system/runtime stages use only local payload; no network/disk writes | Unit-tested with fakes; VM acceptance not run |
+| Target-disk install | Not implemented: no partitioning, base OS install, or bootloader stage | Explicitly unsupported |
 
 ## Acceptance test
 
@@ -131,7 +151,8 @@ environment: no VM tooling or `/dev/kvm` is available.
 10. Confirm the validator reports no missing required dependency.
 
 This acceptance test has **not** been run yet. Until it passes, the installer is
-not release-ready and must not be described as a bootable product.
+not release-ready and must not be described as a validated installable product.
+Likewise, no ISO boot or live desktop acceptance run has been verified yet.
 
 ## Safety
 

@@ -1,0 +1,62 @@
+name: ISO build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-iso:
+    name: Build ZNERTIA live ISO (Debian 13 amd64)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    timeout-minutes: 90
+
+    steps:
+      - name: Install git for checkout
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3 \
+            live-build debootstrap squashfs-tools xorriso \
+            librsvg2-bin fonts-dejavu-core dpkg-dev apt-utils wget \
+            grub-common grub-efi-amd64-bin grub-pc-bin mtools dosfstools
+
+      - name: Check ISO build prerequisites
+        run: sh iso/scripts/build.sh --check
+
+      - name: Build ISO in isolated directories
+        run: |
+          sh iso/scripts/build.sh \
+            --build-dir /tmp/znertia-iso-build \
+            --output-dir /tmp/znertia-iso-output
+
+      - name: Verify ISO exists, is non-empty, and checksum matches
+        run: |
+          iso=/tmp/znertia-iso-output/znertia-amd64.hybrid.iso
+          sum=/tmp/znertia-iso-output/znertia-amd64.hybrid.iso.sha256
+          test -s "$iso"
+          test -s "$sum"
+          sha256sum -c "$sum"
+          python3 iso/scripts/verify-iso.py "$iso" --checksum "$sum"
+          ls -lh "$iso" "$sum"
+
+      - name: Upload ISO and checksum artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: znertia-iso-amd64
+          path: |
+            /tmp/znertia-iso-output/znertia-amd64.hybrid.iso
+            /tmp/znertia-iso-output/znertia-amd64.hybrid.iso.sha256
+          if-no-files-found: error
+          retention-days: 7

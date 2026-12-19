@@ -1,0 +1,54 @@
+# ZNERTIA ISO foundation manifest
+#
+# Facts about what this build can and cannot do. The build script, live
+# installer launcher, and tests read this file; it must never claim a
+# capability that is not implemented in the repository.
+schema_version = 1
+name = "znertia"
+version = "0.1.0-dev"
+architecture = "amd64"
+distribution = "trixie"
+distribution_name = "Debian GNU/Linux 13 (trixie)"
+desktop = "hyprland"
+boot_mode = "uefi"
+build_system = "live-build"
+live_user = "znertia"
+live_password = "live"
+
+[paths]
+live_config = "iso/live"
+live_root = "/usr/share/znertia"
+payload_root = "/opt/znertia/payload"
+payload_repo = "/opt/znertia/payload/repo"
+payload_runtime = "/opt/znertia/payload/runtime"
+payload_repo_source = "/etc/apt/sources.list.d/znertia-offline.list"
+
+[payload]
+# The live image's own package set is the offline APT payload source: the
+# chroot apt cache is copied into the flat repository before squashfs.
+apt_source = "live-chroot-apt-cache"
+# Runtime archives are fetched at build time and verified against
+# bootstrap/upstream.toml SHA-256 values.
+runtime_source = "bootstrap/upstream.toml"
+require_checksums = true
+
+[capabilities]
+live_boot_uefi = true
+live_hyprland_desktop = true
+offline_apt_payload = true
+offline_runtime_payload = true
+existing_installer_offline_mode = true
+# The existing installer provisions the running Debian 13 system. It does not
+# partition disks, install a base OS, or install/configure a bootloader.
+disk_partitioning = false
+target_disk_install = false
+bootloader_installation = false
+secure_boot_signing = false
+
+[limitations]
+items = [
+    "The ISO is a live desktop and offline payload foundation; it is not a disk installer.",
+    "The existing Python installer only provisions the running system. There is no target-disk selection, partitioning, base OS copy, or bootloader stage.",
+    "Secure Boot uses live-build best-effort shim/GRUB packages only; no ZNERTIA key signing is implemented.",
+    "The build requires Debian 13 (trixie) amd64 with trixie-backports enabled and root (or sudo) for live-build.",
+]

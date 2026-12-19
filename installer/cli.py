@@ -59,6 +59,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="emit the preflight report as JSON on stdout",
     )
     parser.add_argument(
+        "--offline",
+        action="store_true",
+        help=(
+            "install from the local ISO offline payload without network "
+            "package or runtime downloads"
+        ),
+    )
+    parser.add_argument(
+        "--payload-path",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help=(
+            "offline payload directory (default: /opt/znertia/payload); "
+            "requires --offline"
+        ),
+    )
+    parser.add_argument(
         "--plan",
         action="store_true",
         help="show the stage plan and exit",
@@ -139,6 +157,13 @@ def main(argv: list[str] | None = None) -> int:
         )
         return int(ExitCode.USAGE)
 
+    if args.payload_path is not None and not args.offline:
+        print(
+            f"{PROGRAM}: --payload-path requires --offline",
+            file=sys.stderr,
+        )
+        return int(ExitCode.USAGE)
+
     if args.plan:
         for line in summarise_plan():
             print(line)
@@ -173,6 +198,8 @@ def main(argv: list[str] | None = None) -> int:
             privileges=privileges,
             state_dir=state_dir,
             json_output=args.json,
+            offline=args.offline,
+            payload_path=args.payload_path,
         )
         return run(ctx, install=args.install, dry_run=args.dry_run)
     except InstallerError as error:

@@ -753,6 +753,97 @@ def validate_nvim_theme(text: str, label: str) -> None:
         raise ThemeError(f"{label}: incomplete Neovim highlight coverage")
 
 
+_FOOT_DIALECT: str | None = None
+
+
+def _foot_config_accepted(binary: str, text: str) -> bool:
+    """True when ``binary`` accepts ``text`` as a complete foot config."""
+
+    tmp: pathlib.Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix=".ini", delete=False
+        ) as fh:
+            fh.write(text)
+            tmp = pathlib.Path(fh.name)
+        result = subprocess.run(
+            [binary, "-C", "-c", str(tmp)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
+def foot_dialect() -> str:
+    """Colour-config dialect of the installed foot binary.
+
+    Debian 13 ships foot 1.21 (``[colors]`` plus a separate ``[cursor]``
+    section); newer releases renamed the section to ``[colors-dark]`` and
+    folded the cursor into ``cursor=<text> <cursor>``. The two dialects are
+    mutually rejected, so the dialect is detected by probing the binary that
+    ``foot`` resolves to on PATH instead of assuming one release. Without a
+    foot binary the Debian (legacy) dialect is rendered.
+    """
+
+    global _FOOT_DIALECT
+    if _FOOT_DIALECT is not None:
+        return _FOOT_DIALECT
+    binary = shutil.which("foot")
+    dialect = "legacy"
+    if binary is not None and _foot_config_accepted(
+        binary, "[colors-dark]\nbackground=112233\nforeground=AABBCC\n"
+    ):
+        dialect = "dark"
+    _FOOT_DIALECT = dialect
+    return dialect
+
+
+def foot_ini_for_dialect(text: str, dialect: str) -> str:
+    """Convert the canonical legacy foot template to ``dialect``."""
+
+    if dialect != "dark":
+        return text
+    cursor_value: str | None = None
+    kept: list[str] = []
+    in_cursor = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            in_cursor = stripped == "[cursor]"
+            if in_cursor:
+                continue
+        if in_cursor:
+            if stripped.startswith("color="):
+                cursor_value = stripped.split("=", 1)[1].strip()
+            continue
+        if stripped == "[colors]":
+            line = "[colors-dark]"
+        kept.append(line)
+    if cursor_value is None:
+        raise ThemeError("foot/foot.ini: [cursor] color=<text> <cursor> is required")
+    converted: list[str] = []
+    inserted = False
+    for line in kept:
+        converted.append(line)
+        if not inserted and line.strip().startswith("foreground="):
+            converted.append(f"cursor={cursor_value}")
+            inserted = True
+    if not inserted:
+        raise ThemeError("foot/foot.ini: foreground= is required to place cursor=")
+    return "\n".join(converted).rstrip() + "\n"
+
+
+def foot_ini_for_installed(text: str) -> str:
+    return foot_ini_for_dialect(text, foot_dialect())
+
+
 def external_validate_foot(text: str) -> None:
     if shutil.which("foot") is None:
         return
@@ -798,13 +889,26 @@ def validate_rendered(rendered: dict[str, str]) -> None:
     }
     for name, text in rendered.items():
         if name == "foot/foot.ini":
-            # Debian 13 ships foot 1.21: [colors] plus a separate [cursor]
-            # section with `color=<text> <cursor>`. (foot 1.28 renamed
-            # [colors] to [colors-dark] and folded cursor in, but we ship
-            # the Debian package.)
-            validate_ini(text, name, {"colors", "csd"})
-            if "color=" not in text.split("[cursor]", 1)[-1]:
-                raise ThemeError(f"{name}: [cursor] color=<text> <cursor> is required")
+            # Both foot dialects are valid generated output; the renderer
+            # selects the one the installed binary accepts (see
+            # foot_dialect). Legacy: [colors] + [cursor] color=;
+            # modern: [colors-dark] + cursor= inside that section.
+            def _has_section(section: str) -> bool:
+                return re.search(rf"(?m)^\[{re.escape(section)}\]\s*$", text) is not None
+
+            if _has_section("colors-dark"):
+                if _has_section("colors") or _has_section("cursor"):
+                    raise ThemeError(f"{name}: mixed legacy/modern colour sections")
+                validate_ini(text, name, {"colors-dark", "csd"})
+                dark = text.split("[colors-dark]", 1)[1].split("[csd]", 1)[0]
+                if not re.search(r"(?m)^cursor=\S+ \S+$", dark):
+                    raise ThemeError(f"{name}: colors-dark cursor=<text> <cursor> is required")
+            elif _has_section("colors"):
+                validate_ini(text, name, {"colors", "csd"})
+                if "color=" not in text.split("[cursor]", 1)[-1]:
+                    raise ThemeError(f"{name}: [cursor] color=<text> <cursor> is required")
+            else:
+                raise ThemeError(f"{name}: missing [colors] or [colors-dark] section")
             continue
         validators[name](text)
     external_validate_foot(rendered["foot/foot.ini"])
@@ -837,6 +941,7 @@ def render_all(theme: str, font_id: str | None = None) -> dict[str, str]:
         rendered[generated_rel] = render_template(
             template.read_text(encoding="utf-8"), palette, extra=extra
         )
+    rendered["foot/foot.ini"] = foot_ini_for_installed(rendered["foot/foot.ini"])
     validate_rendered(rendered)
     return rendered
 

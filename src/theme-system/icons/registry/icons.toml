@@ -144,7 +144,7 @@ role = "accent"
 
 [icons."menu.about"]
 asset = "actions/info.svg"
-role = "muted"
+role = "accent"
 
 [icons."menu.system.power"]
 asset = "actions/power.svg"
@@ -224,7 +224,7 @@ role = "muted"
 
 [icons."action.package"]
 asset = "actions/package.svg"
-role = "muted"
+role = "accent"
 
 [icons."action.package.install"]
 asset = "actions/package-plus.svg"

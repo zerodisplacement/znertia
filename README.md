@@ -56,7 +56,7 @@ ZNERTIA is being prepared for its first public release. The repository contains 
 | Stage D - Deployment | Implemented, unit-tested | Manifest-driven planning/apply with conflict detection, backups, ownership state, and rollback. |
 | Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and configures graphical login (greetd + cage + gtkgreet). |
 | Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
-| Automated test suite | Passing locally | `514` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-19. |
+| Automated test suite | Passing locally | `547` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-19. |
 | ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; GitHub Actions ISO build and VM smoke verification | Debian 13 amd64 UEFI live-build image with a monochrome offline disk installer, automatic GPT partitioning, account creation, full rootfs deployment, GRUB UEFI bootloader, and offline payload. Physical hardware acceptance pending. |
 | Fresh Debian 13 VM acceptance | Pending | Not run in this environment. Required before calling the installer release-ready. |
 | Public development bootstrap | Implemented on `develop` | Public source clone with no GitHub account required; full fresh-VM acceptance is still pending. |

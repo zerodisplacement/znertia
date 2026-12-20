@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **514 tests** (verified on 2026-12-19 with
+The current suite contains **547 tests** (verified on 2026-12-19 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
 library (tests that inspect a throwaway ISO or exercise the real APT solver
 skip when the optional tool is unavailable). It does not require root, does

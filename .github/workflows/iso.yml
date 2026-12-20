@@ -50,7 +50,7 @@ jobs:
           sum=/tmp/znertia-iso-output/znertia-amd64.hybrid.iso.sha256
           test -s "$iso"
           test -s "$sum"
-          sha256sum -c "$sum"
+          ( cd /tmp/znertia-iso-output && sha256sum -c znertia-amd64.hybrid.iso.sha256 )
           python3 iso/scripts/verify-iso.py "$iso" --checksum "$sum" --check-squashfs
           ls -lh "$iso" "$sum"
 

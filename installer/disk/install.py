@@ -351,6 +351,7 @@ def _perform_install(
 
     # -- target base configuration ----------------------------------------
     progress.step("configure", "Configuring hostname, fstab, locale, keymap, and user account")
+    executor.run(["udevadm", "settle", "--timeout=30"], allow_failure=True, timeout=60.0, action="udevadm settle")
     root_uuid = _blkid_uuid(executor, paths["root"])
     esp_uuid = _blkid_uuid(executor, paths["esp"])
     groups = configure_target_system(

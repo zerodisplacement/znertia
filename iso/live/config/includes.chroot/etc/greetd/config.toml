@@ -1,11 +1,11 @@
-# ZNERTIA live graphical session (greetd autologin into Hyprland).
+# ZNERTIA live session (greetd autologin into the kiosk installer).
 #
-# The live ISO boots directly into the ZNERTIA Hyprland session through the
-# live session wrapper (which falls back to a static minimal Hyprland config if
-# the setup service failed). After the user logs out, agreety provides a text
-# recovery login on the same VT. This file is the live environment's own login
-# policy; it is not the installed system's /etc/greetd configuration owned by
-# installer Stage E.
+# The live ISO boots directly into the ZNERTIA full-screen installer UI inside
+# a cage kiosk terminal. Choosing "Try ZNERTIA live desktop" hands off to the
+# Hyprland live session wrapper. After the session exits, agreety provides a
+# text recovery login on the same VT. This file is the live environment's own
+# login policy; it is not the installed system's /etc/greetd configuration
+# owned by installer Stage E.
 
 [terminal]
 vt = 1
@@ -15,5 +15,5 @@ command = "/usr/sbin/agreety --cmd /usr/local/bin/znertia-live-session"
 user = "_greetd"
 
 [initial_session]
-command = "/usr/local/bin/znertia-live-session"
+command = "/usr/local/bin/znertia-installer-session"
 user = "znertia"

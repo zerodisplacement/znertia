@@ -36,10 +36,15 @@ runtime = [
     "btop",
     "ca-certificates",
     "cage",
+    "desktop-file-utils",
+    "evince",
     "fastfetch",
+    "file-roller",
+    "firefox-esr",
     "flatpak",
     "fontconfig",
     "foot",
+    "gnome-software",
     "grim",
     "gtkgreet",
     "hyprland",
@@ -47,6 +52,8 @@ runtime = [
     "hyprlock",
     "hyprpolkitagent",
     "hyprsunset",
+    "imv",
+    "iw",
     "libglib2.0-bin",
     "libgtk4-layer-shell0",
     "librsvg2-bin",
@@ -54,6 +61,8 @@ runtime = [
     "nautilus",
     "neovim",
     "network-manager",
+    "p7zip-full",
+    "packagekit",
     "pavucontrol",
     "pipewire",
     "pipewire-pulse",
@@ -61,22 +70,27 @@ runtime = [
     "power-profiles-daemon",
     "python3",
     "qt6-wayland",
+    "rfkill",
     "seatd",
+    "shared-mime-info",
     "slurp",
     "swaybg",
+    "unzip",
     "waybar",
     "wireplumber",
     "wl-clipboard",
     "wofi",
     "xdg-desktop-portal-gtk",
     "xdg-desktop-portal-hyprland",
+    "xdg-user-dirs",
+    "xdg-utils",
+    "zip",
 ]
 
 [apt.optional]
 packages = [
     "gnome-calculator",
     "gnome-disk-utility",
-    "imv",
 ]
 
 # Packages that Debian only ships in trixie-backports. Stage B installs one
@@ -189,6 +203,7 @@ notes = "CaskaydiaCove Nerd Font family; Stage C refreshes the user font cache."
 # blocker unless the manifest marks it optional.
 [commands]
 required = [
+    "bluetoothctl",
     "hyprctl",
     "walker",
     "elephant",
@@ -206,6 +221,16 @@ required = [
     "systemctl",
     "cage",
     "gtkgreet",
+    "evince",
+    "file-roller",
+    "firefox-esr",
+    "gnome-software",
+    "imv",
+    "nmtui",
+    "xdg-mime",
+    "xdg-open",
+    "xdg-settings",
+    "xdg-user-dirs-update",
 ]
 
 [commands.optional]
@@ -223,8 +248,7 @@ names = [
 items = [
     "Debian waybar 0.12.0 is used on a clean system; the audited desktop used 0.16.0.",
     "Debian foot, mako, and swaybg are used instead of the audited user-local builds.",
-    "nmrs-tui exists under ~/.cargo/bin on the audited host; it is not installed by this manifest.",
-    "bluetui is referenced by the Waybar Bluetooth click action but is not installed by this manifest.",
+    "Waybar network and Bluetooth actions use Debian's nmtui and bluetoothctl; nmrs-tui and bluetui are optional user-installed alternatives.",
     "Graphical login is greetd + gtkgreet under cage; Stage E owns /etc/greetd and does not configure autologin.",
     "The greeter uses a system copy of the CaskaydiaCove mono font for _greetd; theme changes refresh /etc/greetd assets when the login stage is re-run.",
 ]

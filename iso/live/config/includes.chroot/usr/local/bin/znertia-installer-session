@@ -1,0 +1,37 @@
+#!/bin/sh
+# ZNERTIA live boot session: full-screen installer UI in a cage kiosk terminal.
+#
+# Exit code 42 from the UI hands off to the Hyprland live desktop; any other
+# failure falls back to the live desktop so the image remains usable.
+set -eu
+
+uid=$(id -u)
+gid=$(id -g)
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$uid"
+fi
+if [ ! -d "$XDG_RUNTIME_DIR" ]; then
+    # greetd's initial_session may not register a logind session. The live
+    # user has passwordless sudo; create only the standard user runtime dir.
+    sudo -n install -d -m 0700 -o "$uid" -g "$gid" "$XDG_RUNTIME_DIR" 2>/dev/null || true
+fi
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-ZNERTIA}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-ZNERTIA}"
+export DESKTOP_SESSION="${DESKTOP_SESSION:-ZNERTIA}"
+
+if [ -x /usr/bin/cage ] && command -v foot >/dev/null 2>&1 && [ -f /usr/share/znertia/installer/tui.py ]; then
+    set +e
+    /usr/bin/cage -d -s -- /usr/bin/foot --app-id=znertia-installer -F \
+        -e /usr/bin/python3 /usr/share/znertia/installer/tui.py
+    rc=$?
+    set -e
+    if [ "$rc" -eq 42 ]; then
+        exec /usr/local/bin/znertia-live-session
+    fi
+    if [ "$rc" -eq 0 ]; then
+        exit 0
+    fi
+    echo "znertia-installer-session: installer UI exited with code $rc; starting live desktop" >&2
+fi
+exec /usr/local/bin/znertia-live-session

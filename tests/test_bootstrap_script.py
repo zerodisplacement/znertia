@@ -329,7 +329,7 @@ printf '{\\n  "status": "complete"\\n}\\n' > "$state_dir/install-state.json"
     def test_missing_prerequisites_are_installed_transparently_through_apt(
         self,
     ) -> None:
-        (self.bin / "gh").unlink()
+        (self.bin / "git").unlink()
 
         result = self.run_bootstrap(
             restricted_path=True,
@@ -339,7 +339,7 @@ printf '{\\n  "status": "complete"\\n}\\n' > "$state_dir/install-state.json"
         output = self.output(result)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Installing missing prerequisites through APT", output)
-        self.assertIn("gh", output)
+        self.assertIn("git", output)
         self.assertIn("no repositories or unrelated packages are added", output)
         log = self.log_text()
         self.assertIn("sudo apt-get update", log)
@@ -412,6 +412,7 @@ printf '%s' "$missing_packages"
                 "MOCK_GH_AUTH_FAIL": "1",
                 "GH_TOKEN": secret,
                 "GITHUB_TOKEN": secret + "-github",
+                "ZNERTIA_PRIVATE": "1",
             }
         )
 
@@ -452,8 +453,8 @@ printf '%s' "$missing_packages"
 
         output = self.output(result)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("could not clone private repository zerodisplacement/znertia", output)
-        self.assertIn("GitHub authentication", output)
+        self.assertIn("could not clone public repository zerodisplacement/znertia", output)
+        self.assertIn("network access to github.com", output)
         self.assertIn("No existing checkout was reset or removed", output)
         log = self.log_text()
         self.assertIn("git", log)
@@ -473,6 +474,14 @@ printf '%s' "$missing_packages"
         clone_index = tokens.index("clone")
         branch_index = tokens.index("--branch", clone_index)
         self.assertEqual(tokens[branch_index + 1], "main")
+
+    def test_public_bootstrap_does_not_require_github_cli(self) -> None:
+        (self.bin / "gh").unlink()
+
+        result = self.run_bootstrap()
+
+        self.assertEqual(result.returncode, 0, self.output(result))
+        self.assertNotIn("GitHub authentication is missing", self.output(result))
 
     def test_explicit_development_channel_is_used_for_clone_and_update(self) -> None:
         development = {"ZNERTIA_GIT_REF": "develop", "MOCK_GIT_BRANCH": "develop"}

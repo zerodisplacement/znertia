@@ -88,7 +88,7 @@
     "interval": 5,
     "size": 16,
     "tooltip": true,
-    "on-click": "foot --app-id=nmrs-tui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e {{HOME}}/.cargo/bin/nmrs-tui"
+    "on-click": "foot --app-id=nmrs-tui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e nmtui"
   },
 
   "image#bluetooth": {
@@ -96,7 +96,7 @@
     "interval": 1,
     "size": 16,
     "tooltip": true,
-    "on-click": "foot --app-id=bluetui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e bluetui"
+    "on-click": "foot --app-id=bluetui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e bluetoothctl"
   },
 
   "image#audio": {

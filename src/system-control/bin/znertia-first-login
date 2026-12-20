@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""One-shot ZNERTIA first-login initialization.
+
+Creates standard XDG directories, adds missing MIME defaults without replacing
+user associations, and applies the default theme only when no theme was chosen.
+A completion marker makes later logins cheap; failures leave it unwritten so
+systemd can retry safely.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+DEFAULT_THEME = "nord"
+DEFAULT_APPLICATIONS: tuple[tuple[str, str], ...] = (
+    ("text/html", "firefox-esr.desktop"),
+    ("x-scheme-handler/http", "firefox-esr.desktop"),
+    ("x-scheme-handler/https", "firefox-esr.desktop"),
+    ("inode/directory", "org.gnome.Nautilus.desktop"),
+    ("image/png", "imv.desktop"),
+    ("image/jpeg", "imv.desktop"),
+    ("image/gif", "imv.desktop"),
+    ("image/webp", "imv.desktop"),
+    ("image/svg+xml", "imv.desktop"),
+    ("application/pdf", "org.gnome.Evince.desktop"),
+    ("application/zip", "org.gnome.FileRoller.desktop"),
+    ("application/x-tar", "org.gnome.FileRoller.desktop"),
+    ("application/gzip", "org.gnome.FileRoller.desktop"),
+    ("application/x-bzip2", "org.gnome.FileRoller.desktop"),
+    ("application/x-xz", "org.gnome.FileRoller.desktop"),
+    ("application/x-7z-compressed", "org.gnome.FileRoller.desktop"),
+)
+
+
+def config_home() -> Path:
+    value = os.environ.get("XDG_CONFIG_HOME", "")
+    if value:
+        path = Path(value)
+        if not path.is_absolute():
+            raise ValueError("XDG_CONFIG_HOME must be absolute")
+        return path
+    return Path.home() / ".config"
+
+
+def state_home() -> Path:
+    value = os.environ.get("XDG_STATE_HOME", "")
+    if value:
+        path = Path(value)
+        if not path.is_absolute():
+            raise ValueError("XDG_STATE_HOME must be absolute")
+        return path
+    return Path.home() / ".local" / "state"
+
+
+def atomic_write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def merge_default_applications(path: Path) -> list[str]:
+    """Insert only absent defaults, preserving existing lines and comments."""
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = ""
+    lines = text.splitlines(keepends=True)
+    section = ""
+    section_start: int | None = None
+    section_end = len(lines)
+    existing: set[str] = set()
+
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if section == "Default Applications":
+                section_end = index
+                break
+            section = stripped[1:-1].strip()
+            if section == "Default Applications":
+                section_start = index + 1
+            continue
+        if section == "Default Applications" and "=" in line:
+            key = line.split("=", 1)[0].strip()
+            if key:
+                existing.add(key)
+
+    additions = [
+        (mime, desktop)
+        for mime, desktop in DEFAULT_APPLICATIONS
+        if mime not in existing
+    ]
+    if not additions:
+        return []
+
+    if lines and not lines[-1].endswith("\n"):
+        lines[-1] += "\n"
+    rendered = [f"{mime}={desktop}\n" for mime, desktop in additions]
+    if section_start is None:
+        if any(line.strip() for line in lines):
+            lines.append("\n")
+        lines.append("[Default Applications]\n")
+        lines.extend(rendered)
+    else:
+        insert_at = section_end
+        while insert_at > section_start and not lines[insert_at - 1].strip():
+            insert_at -= 1
+        lines[insert_at:insert_at] = rendered
+
+    atomic_write(path, "".join(lines))
+    return [mime for mime, _ in additions]
+
+
+def _mako_running() -> bool:
+    for process in Path("/proc").glob("[0-9]*"):
+        try:
+            if (process / "comm").read_text(encoding="utf-8").strip() == "mako":
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def wait_for_graphical_session() -> None:
+    if os.environ.get("ZNERTIA_FIRST_LOGIN_SKIP_SESSION_WAIT") == "1":
+        return
+    hyprctl = shutil.which("hyprctl")
+    if hyprctl is None:
+        raise RuntimeError("hyprctl is not installed")
+    deadline = time.monotonic() + 15.0
+    while time.monotonic() < deadline:
+        ready = subprocess.run(
+            [hyprctl, "monitors", "-j"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        ).returncode == 0
+        if ready and _mako_running():
+            return
+        time.sleep(0.1)
+    raise RuntimeError("graphical session is not ready for initial theme setup")
+
+
+def apply_initial_theme(theme: str) -> bool:
+    state = config_home() / "theme-system" / "state" / "current-theme"
+    try:
+        if state.read_text(encoding="utf-8").strip():
+            return False
+    except FileNotFoundError:
+        pass
+
+    wait_for_graphical_session()
+    engine = config_home() / "theme-system" / "bin" / "theme-engine.py"
+    if not engine.is_file():
+        raise RuntimeError(f"theme engine is missing: {engine}")
+    subprocess.run(
+        [sys.executable, str(engine), "set", theme],
+        env=dict(os.environ),
+        check=True,
+    )
+    return True
+
+
+def main() -> int:
+    marker = state_home() / "znertia" / "first-login.json"
+    try:
+        if json.loads(marker.read_text(encoding="utf-8")).get("complete") is True:
+            print("ZNERTIA first-login setup is already complete.")
+            return 0
+    except FileNotFoundError:
+        pass
+
+    xdg_update = shutil.which("xdg-user-dirs-update")
+    if xdg_update is None:
+        raise RuntimeError("xdg-user-dirs-update is not installed")
+    subprocess.run([xdg_update], env=dict(os.environ), check=True)
+
+    added = merge_default_applications(config_home() / "mimeapps.list")
+    theme = os.environ.get("ZNERTIA_THEME", DEFAULT_THEME)
+    applied = apply_initial_theme(theme)
+    payload = {
+        "schema_version": 1,
+        "complete": True,
+        "completed_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "theme": theme,
+        "theme_applied": applied,
+        "mime_defaults_added": added,
+    }
+    atomic_write(marker, json.dumps(payload, indent=2) + "\n")
+    print(
+        f"ZNERTIA first-login setup complete: {len(added)} MIME defaults; "
+        + ("initial theme applied." if applied else "existing theme preserved.")
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"znertia-first-login: {exc}", file=sys.stderr)
+        raise SystemExit(1)

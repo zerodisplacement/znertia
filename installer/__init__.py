@@ -1,9 +1,9 @@
 """ZNERTIA fresh-system installer.
 
-This package is the implementation of the planned installer stages. The
-current build implements Stage A (read-only preflight) only. No package is
-installed, no system file is written, and no live desktop configuration is
-touched by this package as it stands.
+Stages A-F provide read-only preflight, Debian package preparation, verified
+user-local runtimes, manifest deployment, first-login preparation, and final
+validation. System mutations use narrow sudo operations; desktop configuration
+is owned by the target user.
 """
 
 from __future__ import annotations

@@ -447,6 +447,13 @@ strategy = "copy"
 
 [[paths]]
 component = "systemd-user"
+live = "~/.config/systemd/user/znertia-first-login.service"
+repo = "src/systemd/user/znertia-first-login.service"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "systemd-user"
 live = "~/.config/systemd/user/*.wants/"
 class = "generated"
 strategy = "systemctl-enable"

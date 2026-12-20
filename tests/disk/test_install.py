@@ -1,0 +1,284 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from installer.disk.devices import DiskInfo
+from installer.disk.executor import DiskInstallError, Executor, Progress
+from installer.disk.install import run_disk_install
+from installer.disk.plan import InstallPlan, confirmation_phrase
+from installer.lib.runner import CommandResult
+
+
+def make_disk_tree(root: Path, *, gib: int = 20, mounted: bool = False) -> Path:
+    sys_block = root / "sys" / "block"
+    block = sys_block / "sda"
+    (block / "device").mkdir(parents=True, exist_ok=True)
+    (block / "queue").mkdir(parents=True, exist_ok=True)
+    (block / "device" / "model").write_text("Example SSD\n", encoding="utf-8")
+    (block / "device" / "vendor").write_text("ACME\n", encoding="utf-8")
+    sectors = gib * 1024 * 1024 * 1024 // 512
+    (block / "size").write_text(f"{sectors}\n", encoding="utf-8")
+    (block / "queue" / "logical_block_size").write_text("512\n", encoding="utf-8")
+    (block / "removable").write_text("0\n", encoding="utf-8")
+    (block / "ro").write_text("0\n", encoding="utf-8")
+    (block / "dev").write_text("8:0\n", encoding="utf-8")
+    (root / "proc" / "self").mkdir(parents=True, exist_ok=True)
+    (root / "proc" / "self" / "mountinfo").write_text("", encoding="utf-8")
+    (root / "proc" / "swaps").write_text("Filename Type Size Used Priority\n", encoding="utf-8")
+    if mounted:
+        (root / "proc" / "self" / "mountinfo").write_text(
+            "100 1 8:0 / /mnt/target rw - ext4 /dev/sda rw\n", encoding="utf-8"
+        )
+    return sys_block
+
+
+def make_assets(root: Path) -> tuple[Path, Path]:
+    source = root / "source"
+    staged = source / "usr" / "share" / "znertia"
+    for relative in (
+        "installer/disk/target_setup.py",
+        "installer/disk/target_system.py",
+        "bootstrap/upstream.toml",
+        "deploy/manifest.toml",
+    ):
+        path = staged / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# fixture\n", encoding="utf-8")
+    payload = root / "payload"
+    (payload / "repo").mkdir(parents=True)
+    (payload / "repo" / "Packages").write_text("Package: test\n", encoding="utf-8")
+    (payload / "repo" / "Release").write_text("Suite: trixie\n", encoding="utf-8")
+    (payload / "runtime").mkdir()
+    return source, payload
+
+
+class RecordingRunner:
+    def __init__(self, handler=None) -> None:
+        self.commands: list[tuple[tuple[str, ...], str | None]] = []
+        self.handler = handler
+
+    def run(self, argv, *, timeout=None, check=False, env_extra=None, input_text=None):
+        command = tuple(str(item) for item in argv)
+        self.commands.append((command, input_text))
+        if self.handler is not None:
+            result = self.handler(command, input_text)
+            if result is not None:
+                return result
+        if command[0] == "blkid":
+            uuid = "ROOT-UUID" if command[-1].endswith("3") else "ESP-UUID"
+            return CommandResult(argv=command, returncode=0, stdout=uuid + "\n", stderr="")
+        return CommandResult(argv=command, returncode=0, stdout="", stderr="")
+
+
+class DiskInstallTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self.root = Path(self._temp.name)
+        self.sys_block = make_disk_tree(self.root)
+        self.source, self.payload = make_assets(self.root)
+        self.target = self.root / "target"
+        self.target.mkdir()
+        self.disk = DiskInfo(
+            name="sda",
+            path="/dev/sda",
+            model="Example SSD",
+            vendor="ACME",
+            size_bytes=20 * 1024 ** 3,
+            removable=False,
+            read_only=False,
+        )
+        self.plan = InstallPlan(
+            disk_name=self.disk.name,
+            disk_path=self.disk.path,
+            disk_model=self.disk.model,
+            disk_size_bytes=self.disk.size_bytes,
+            confirmation=confirmation_phrase(self.disk),
+            username="alice",
+            full_name="Alice Example",
+            hostname="znertia-test",
+            password="secret-pass-1",
+        )
+
+    def call(self, runner: RecordingRunner, progress: Progress | None = None, **overrides):
+        kwargs = dict(
+            executor=Executor(runner),  # type: ignore[arg-type]
+            progress=progress or Progress(),
+            target_root=self.target,
+            source_root=self.source,
+            payload_host=self.payload,
+            sys_block_root=self.sys_block,
+            dev_root=Path("/dev"),
+            mountinfo_path=self.root / "proc" / "self" / "mountinfo",
+            swaps_path=self.root / "proc" / "swaps",
+            require_root=False,
+            check_host_assets=True,
+            verify_bootloader_files=False,
+        )
+        kwargs.update(overrides)
+        return run_disk_install(self.plan, **kwargs)
+
+    def test_full_install_sequence_and_secret_handling(self) -> None:
+        runner = RecordingRunner()
+        progress = Progress()
+        result = self.call(runner, progress)
+        self.assertEqual(result.name, "sda")
+        commands = [command for command, _ in runner.commands]
+        flat = [" ".join(command) for command in commands]
+        self.assertEqual(commands[0][0], "wipefs")
+        self.assertIn("/dev/sda", commands[0])
+        self.assertTrue(any("sgdisk" in command and "--new=3:0:0" in " ".join(command) for command in commands))
+        self.assertIn(("mkfs.vfat", "-F", "32", "-n", "ZNERTIA_ESP", "/dev/sda2"), commands)
+        self.assertIn(("mkfs.ext4", "-F", "-L", "ZNERTIA_ROOT", "/dev/sda3"), commands)
+        self.assertIn(("mount", "-t", "ext4", "/dev/sda3", str(self.target)), commands)
+        self.assertIn(("mount", "-t", "vfat", "/dev/sda2", str(self.target / "boot" / "efi")), commands)
+        self.assertTrue(any(command[0] == "rsync" and command[-1] == str(self.target) + "/" for command in commands))
+        self.assertTrue(any(command[:3] == ("chroot", str(self.target), "groupadd") for command in commands))
+        self.assertTrue(any(command[:3] == ("chroot", str(self.target), "useradd") for command in commands))
+        self.assertTrue(any("--userspec=1000:1000" in command for command in commands))
+        self.assertTrue(any("target_setup.py" in " ".join(command) for command in commands))
+        self.assertTrue(any("target_system.py" in " ".join(command) for command in commands))
+        self.assertTrue(any("grub-install" in command and "--target=x86_64-efi" in command for command in commands))
+        self.assertTrue(any("--removable" in command for command in commands))
+        self.assertTrue(any("grub-mkconfig" in command for command in commands))
+        self.assertTrue(any("update-initramfs" in command for command in commands))
+        # No shell strings anywhere.
+        self.assertFalse(any(command[0] in {"sh", "bash"} for command in commands))
+        # Password only appears through stdin for chpasswd, never argv/log.
+        chpasswd = [(cmd, stdin) for cmd, stdin in runner.commands if "chpasswd" in cmd]
+        self.assertEqual(len(chpasswd), 1)
+        self.assertEqual(chpasswd[0][1], "alice:secret-pass-1\n")
+        self.assertFalse(any("secret-pass-1" in " ".join(cmd) for cmd in commands))
+        self.assertNotIn("secret-pass-1", "\n".join(progress.steps))
+        # Service cleanup/unmount order: bind mounts removed in reverse.
+        umounts = [command[-1] for command in commands if command[0] == "umount"]
+        self.assertIn(str(self.target), umounts)
+        self.assertIn(str(self.target / "boot" / "efi"), umounts)
+        self.assertIn(str(self.target / "run" / "znertia-payload"), umounts)
+        self.assertLess(
+            umounts.index(str(self.target / "run" / "znertia-payload")),
+            umounts.index(str(self.target)),
+        )
+        # Progress lifecycle.
+        for step in ("partition", "format", "mount", "copy", "configure", "deploy", "bootloader", "finish"):
+            self.assertIn(step, progress.steps)
+        # Target configuration files written.
+        self.assertIn("UUID=ROOT-UUID / ext4", (self.target / "etc/fstab").read_text())
+        self.assertIn("UUID=ESP-UUID /boot/efi vfat", (self.target / "etc/fstab").read_text())
+        self.assertTrue((self.target / "etc/systemd/system/default.target").is_symlink())
+        self.assertNotIn(
+            self.plan.password,
+            repr(self.plan),
+        )
+        del flat
+
+    def test_confirmation_mismatch_fails_before_any_command(self) -> None:
+        runner = RecordingRunner()
+        bad = InstallPlan(
+            disk_name=self.plan.disk_name,
+            disk_path=self.plan.disk_path,
+            disk_model=self.plan.disk_model,
+            disk_size_bytes=self.plan.disk_size_bytes,
+            confirmation="ERASE /dev/sdb",
+            username=self.plan.username,
+            full_name=self.plan.full_name,
+            hostname=self.plan.hostname,
+            password=self.plan.password,
+        )
+        with self.assertRaises(DiskInstallError) as raised:
+            run_disk_install(
+                bad,
+                executor=Executor(runner),  # type: ignore[arg-type]
+                progress=Progress(),
+                target_root=self.target,
+                source_root=self.source,
+                payload_host=self.payload,
+                sys_block_root=self.sys_block,
+                dev_root=Path("/dev"),
+                mountinfo_path=self.root / "proc" / "self" / "mountinfo",
+                swaps_path=self.root / "proc" / "swaps",
+                require_root=False,
+                check_host_assets=False,
+                verify_bootloader_files=False,
+            )
+        self.assertIn("ERASE /dev/sda", str(raised.exception))
+        self.assertEqual(runner.commands, [])
+
+    def test_mounted_disk_fails_before_command(self) -> None:
+        mounted_root = self.root / "mounted"
+        mounted_root.mkdir()
+        sys_block = make_disk_tree(mounted_root, mounted=True)
+        runner = RecordingRunner()
+        with self.assertRaises(DiskInstallError):
+            self.call(
+                runner,
+                sys_block_root=sys_block,
+                mountinfo_path=mounted_root / "proc" / "self" / "mountinfo",
+                swaps_path=mounted_root / "proc" / "swaps",
+            )
+        self.assertEqual(runner.commands, [])
+
+    def test_missing_assets_fail_before_command(self) -> None:
+        runner = RecordingRunner()
+        with self.assertRaises(DiskInstallError) as raised:
+            self.call(runner, payload_host=self.root / "missing-payload")
+        self.assertIn("missing", str(raised.exception).lower())
+        self.assertEqual(runner.commands, [])
+
+    def test_failure_after_mount_cleans_up_mounts_and_reports_failure(self) -> None:
+        def fail_rsync(command, stdin):
+            if command[0] == "rsync":
+                return CommandResult(
+                    argv=command, returncode=1, stdout="", stderr="simulated copy failure"
+                )
+            return None
+
+        runner = RecordingRunner(fail_rsync)
+        progress = Progress()
+        with self.assertRaises(DiskInstallError) as raised:
+            self.call(runner, progress)
+        self.assertIn("copy live filesystem", str(raised.exception))
+        commands = [command for command, _ in runner.commands]
+        umounts = [command[-1] for command in commands if command[0] == "umount"]
+        self.assertIn(str(self.target / "boot" / "efi"), umounts)
+        self.assertIn(str(self.target), umounts)
+        # Progress sink emits a failed result line (capture emitted lines separately).
+        emitted: list[str] = []
+        progress2 = Progress(emit=emitted.append)
+        runner2 = RecordingRunner(fail_rsync)
+        with self.assertRaises(DiskInstallError):
+            self.call(runner2, progress2)
+        self.assertTrue(any(line.startswith("RESULT|failed") for line in emitted))
+
+    def test_bootloader_verification_failure_raises(self) -> None:
+        runner = RecordingRunner()
+        with self.assertRaises(DiskInstallError) as raised:
+            self.call(runner, verify_bootloader_files=True)
+        self.assertIn("no EFI bootloader", str(raised.exception))
+        commands = [command for command, _ in runner.commands]
+        self.assertIn(str(self.target), [command[-1] for command in commands if command[0] == "umount"])
+
+    def test_grub_nvram_failure_falls_back(self) -> None:
+        def fail_nvram(command, stdin):
+            if (
+                "grub-install" in command
+                and "--bootloader-id=ZNERTIA" in command
+                and "--no-nvram" not in command
+            ):
+                return CommandResult(
+                    argv=command, returncode=1, stdout="", stderr="efivars unavailable"
+                )
+            return None
+
+        runner = RecordingRunner(fail_nvram)
+        emitted: list[str] = []
+        self.call(runner, Progress(emit=emitted.append))
+        commands = [" ".join(command) for command, _ in runner.commands]
+        self.assertTrue(any("--no-nvram" in command and "grub-install" in command for command in commands))
+        self.assertTrue(any(line.startswith("WARN|") for line in emitted))
+
+
+if __name__ == "__main__":
+    unittest.main()

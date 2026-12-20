@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 VOLUME_ID = "ZNERTIA"
@@ -132,6 +133,90 @@ def inspect_iso(iso: Path, xorriso: str) -> None:
         )
 
 
+
+SQUASHFS_REQUIRED = (
+    "usr/share/znertia/installer/tui.py",
+    "usr/share/znertia/installer/disk/install.py",
+    "usr/share/znertia/installer/disk/target_setup.py",
+    "usr/share/znertia/installer/disk/target_system.py",
+    "usr/share/znertia/deploy/manifest.toml",
+    "usr/share/znertia/bootstrap/upstream.toml",
+    "usr/local/bin/znertia-installer-session",
+    "usr/local/bin/znertia-live-session",
+    "opt/znertia/payload/repo/Packages",
+    "opt/znertia/payload/repo/Release",
+    "etc/greetd/config.toml",
+    "usr/bin/grub-install",
+    "usr/lib/grub/x86_64-efi",
+)
+
+
+def inspect_squashfs(iso: Path, xorriso: str) -> None:
+    unsquashfs = shutil.which("unsquashfs")
+    if unsquashfs is None:
+        raise ValueError("unsquashfs is required for --check-squashfs")
+    with tempfile.TemporaryDirectory(prefix="znertia-verify-") as temp:
+        squashfs = Path(temp) / "filesystem.squashfs"
+        extract = _run(
+            [
+                xorriso,
+                "-osirrox",
+                "on",
+                "-indev",
+                str(iso),
+                "-extract",
+                "/live/filesystem.squashfs",
+                str(squashfs),
+            ]
+        )
+        if extract.returncode != 0 or not squashfs.is_file():
+            raise ValueError(
+                f"could not extract live/filesystem.squashfs: {extract.stderr.strip()}"
+            )
+        listing = _run([unsquashfs, "-ll", str(squashfs)])
+        if listing.returncode != 0:
+            raise ValueError(
+                f"unsquashfs could not list filesystem.squashfs: {listing.stderr.strip()}"
+            )
+        paths: set[str] = set()
+        for line in listing.stdout.splitlines():
+            for token in line.split():
+                if token.startswith("squashfs-root/"):
+                    paths.add(token[len("squashfs-root/") :].lstrip("/"))
+        if not paths:
+            raise ValueError("unsquashfs returned an empty listing")
+        missing = [path for path in SQUASHFS_REQUIRED if path not in paths and not any(p.startswith(path + "/") for p in paths)]
+        if missing:
+            raise ValueError(
+                "squashfs is missing required installer/payload path(s): "
+                + ", ".join(missing)
+            )
+        debs = [p for p in paths if p.endswith(".deb") and p.startswith("opt/znertia/payload/repo/")]
+        if not debs:
+            raise ValueError("offline payload repository contains no .deb archives")
+        runtime = [
+            p for p in paths if p.startswith("opt/znertia/payload/runtime/")
+        ]
+        if not runtime:
+            raise ValueError("offline runtime payload directory is empty")
+        config = _run(
+            [
+                unsquashfs,
+                "-cat",
+                str(squashfs),
+                "etc/greetd/config.toml",
+            ]
+        )
+        if config.returncode == 0 and config.stdout.strip():
+            if "/usr/local/bin/znertia-installer-session" not in config.stdout:
+                raise ValueError(
+                    "live greetd config does not launch the ZNERTIA installer session"
+                )
+        print(
+            f"verify-iso: squashfs OK ({len(paths)} entries, {len(debs)} payload .deb, "
+            f"{len(runtime)} runtime archive entries)"
+        )
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("iso", type=Path, help="path to the built ISO image")
@@ -145,6 +230,11 @@ def main(argv: list[str] | None = None) -> int:
         "--skip-xorriso",
         action="store_true",
         help="skip ISO filesystem inspection (checksum/existence only)",
+    )
+    parser.add_argument(
+        "--check-squashfs",
+        action="store_true",
+        help="extract and verify the live filesystem SquashFS contents",
     )
     args = parser.parse_args(argv)
 
@@ -168,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 inspect_iso(iso, xorriso)
                 print(f"verify-iso: ISO structure OK ({iso})")
+                if args.check_squashfs:
+                    inspect_squashfs(iso, xorriso)
     except (OSError, ValueError) as exc:
         print(f"verify-iso: {exc}", file=sys.stderr)
         return 1

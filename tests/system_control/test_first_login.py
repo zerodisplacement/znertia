@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-first-login"
+SERVICE = REPO_ROOT / "src" / "systemd" / "user" / "znertia-first-login.service"
+MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
+UPSTREAM = REPO_ROOT / "bootstrap" / "upstream.toml"
+
+
+def load_module():
+    name = "znertia_first_login_test"
+    loader = importlib.machinery.SourceFileLoader(name, str(SCRIPT))
+    spec = importlib.util.spec_from_loader(name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+class MimeDefaultsTests(unittest.TestCase):
+    def test_merge_preserves_user_choices_comments_and_is_idempotent(self) -> None:
+        module = load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "mimeapps.list"
+            original = (
+                "# user-owned associations\n"
+                "[Default Applications]\n"
+                "text/html=custom-browser.desktop\n"
+                "image/png=custom-image.desktop\n"
+                "\n"
+                "[Added Associations]\n"
+                "video/mp4=custom-player.desktop\n"
+            )
+            path.write_text(original, encoding="utf-8")
+
+            added = module.merge_default_applications(path)
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("text/html", added)
+            self.assertIn("application/pdf", added)
+            self.assertIn("# user-owned associations", text)
+            self.assertIn("text/html=custom-browser.desktop", text)
+            self.assertIn("image/png=custom-image.desktop", text)
+            self.assertIn("x-scheme-handler/http=firefox-esr.desktop", text)
+            self.assertIn("application/pdf=org.gnome.Evince.desktop", text)
+            self.assertIn("application/zip=org.gnome.FileRoller.desktop", text)
+            self.assertLess(text.index("application/pdf="), text.index("[Added Associations]"))
+            self.assertIn("video/mp4=custom-player.desktop", text)
+
+            before = path.read_bytes()
+            self.assertEqual(module.merge_default_applications(path), [])
+            self.assertEqual(path.read_bytes(), before)
+
+
+class FirstLoginRunTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory(prefix="znertia-first-login-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.home = self.root / "home"
+        self.config = self.root / "config"
+        self.state = self.root / "state"
+        self.bin = self.root / "bin"
+        self.home.mkdir()
+        self.config.mkdir()
+        self.state.mkdir()
+        self.bin.mkdir()
+        self.calls = self.root / "calls"
+
+        xdg = self.bin / "xdg-user-dirs-update"
+        xdg.write_text(
+            "#!/bin/sh\nprintf 'xdg-user-dirs-update\\n' >>\"$FIRST_LOGIN_CALLS\"\n",
+            encoding="utf-8",
+        )
+        xdg.chmod(0o755)
+        engine = self.config / "theme-system" / "bin" / "theme-engine.py"
+        engine.parent.mkdir(parents=True)
+        engine.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os\n"
+            "from pathlib import Path\n"
+            "with open(os.environ['FIRST_LOGIN_CALLS'], 'a', encoding='utf-8') as handle:\n"
+            "    handle.write('theme-engine ' + ' '.join(os.sys.argv[1:]) + '\\n')\n"
+            "state = Path(os.environ['XDG_CONFIG_HOME']) / 'theme-system' / 'state'\n"
+            "state.mkdir(parents=True, exist_ok=True)\n"
+            "(state / 'current-theme').write_text('nord\\n', encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+
+        self.env = dict(os.environ)
+        self.env.update(
+            {
+                "HOME": str(self.home),
+                "XDG_CONFIG_HOME": str(self.config),
+                "XDG_STATE_HOME": str(self.state),
+                "PATH": f"{self.bin}:/usr/local/bin:/usr/bin:/bin",
+                "FIRST_LOGIN_CALLS": str(self.calls),
+                "ZNERTIA_FIRST_LOGIN_SKIP_SESSION_WAIT": "1",
+                "ZNERTIA_THEME": "nord",
+            }
+        )
+
+    def run_first_login(self) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            env=self.env,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=15,
+        )
+
+    def call_lines(self) -> list[str]:
+        if not self.calls.exists():
+            return []
+        return self.calls.read_text(encoding="utf-8").splitlines()
+
+    def test_first_run_initializes_once_and_second_run_is_a_noop(self) -> None:
+        first = self.run_first_login()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertEqual(
+            self.call_lines(),
+            ["xdg-user-dirs-update", "theme-engine set nord"],
+        )
+        self.assertIn("text/html=firefox-esr.desktop", (self.config / "mimeapps.list").read_text())
+        marker = json.loads((self.state / "znertia" / "first-login.json").read_text())
+        self.assertTrue(marker["complete"])
+        self.assertTrue(marker["theme_applied"])
+
+        second = self.run_first_login()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertIn("already complete", second.stdout)
+        self.assertEqual(
+            self.call_lines(),
+            ["xdg-user-dirs-update", "theme-engine set nord"],
+        )
+
+    def test_existing_theme_is_never_replaced(self) -> None:
+        state = self.config / "theme-system" / "state"
+        state.mkdir(parents=True)
+        (state / "current-theme").write_text("everforest\n", encoding="utf-8")
+
+        result = self.run_first_login()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.call_lines(), ["xdg-user-dirs-update"])
+        self.assertEqual((state / "current-theme").read_text(), "everforest\n")
+        marker = json.loads((self.state / "znertia" / "first-login.json").read_text())
+        self.assertFalse(marker["theme_applied"])
+
+
+class InstallerBaselineTests(unittest.TestCase):
+    def test_daily_driver_packages_and_commands_are_required(self) -> None:
+        with UPSTREAM.open("rb") as handle:
+            upstream = tomllib.load(handle)
+        packages = set(upstream["apt"]["runtime"])
+        commands = set(upstream["commands"]["required"])
+        for package in (
+            "evince",
+            "file-roller",
+            "firefox-esr",
+            "gnome-software",
+            "imv",
+            "shared-mime-info",
+            "xdg-user-dirs",
+            "xdg-utils",
+        ):
+            with self.subTest(package=package):
+                self.assertIn(package, packages)
+        for command in (
+            "bluetoothctl",
+            "evince",
+            "file-roller",
+            "firefox-esr",
+            "gnome-software",
+            "imv",
+            "nmtui",
+            "xdg-mime",
+            "xdg-open",
+            "xdg-settings",
+            "xdg-user-dirs-update",
+        ):
+            with self.subTest(command=command):
+                self.assertIn(command, commands)
+
+    def test_first_login_service_is_deployed_and_enabled(self) -> None:
+        text = SERVICE.read_text(encoding="utf-8")
+        self.assertIn("Type=oneshot", text)
+        self.assertIn("WantedBy=default.target", text)
+        self.assertIn("ExecStart=%h/.config/system-control/bin/znertia-first-login", text)
+        with MANIFEST.open("rb") as handle:
+            manifest = tomllib.load(handle)
+        self.assertTrue(
+            any(
+                entry.get("repo") == "src/systemd/user/znertia-first-login.service"
+                and entry.get("live") == "~/.config/systemd/user/znertia-first-login.service"
+                for entry in manifest["paths"]
+            )
+        )
+
+    def test_waybar_and_packages_use_installed_commands(self) -> None:
+        waybar = (REPO_ROOT / "src" / "waybar" / "config.jsonc.template").read_text()
+        self.assertIn("-e nmtui", waybar)
+        self.assertIn("-e bluetoothctl", waybar)
+        self.assertNotIn(".cargo/bin/nmrs-tui", waybar)
+        self.assertNotIn("-e bluetui", waybar)
+        action = (REPO_ROOT / "src" / "system-control" / "bin" / "control-center-action").read_text()
+        self.assertIn("exec gnome-software", action)
+        self.assertNotIn("znertia-installer-window", action)
+
+
+if __name__ == "__main__":
+    unittest.main()

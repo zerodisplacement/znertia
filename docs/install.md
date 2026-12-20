@@ -28,9 +28,21 @@ can explicitly choose `develop`. Details:
 
 ## Current install methods
 
-### 1. Local checkout (available now)
+### 1. Public development one-command bootstrap (available on `develop`)
 
-This is the current working method from this repository.
+On a fresh Debian 13 system with **Standard system utilities only**, run as your normal user:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/develop/bootstrap.sh | ZNERTIA_GIT_REF=develop sh
+```
+
+This uses the public source repository, so no GitHub account or token is needed. The bootstrap installs missing prerequisites, clones `develop` into `~/.local/share/znertia`, and calls the canonical installer. Reboot after a successful run. The equivalent `curl -fsSL <url> | ZNERTIA_GIT_REF=develop sh` form is also supported when curl is installed.
+
+This is the current development install path, not a claim of a signed stable release or completed blank-VM acceptance.
+
+### 2. Local checkout
+
+Use an existing checkout for development, preflight, or a local installation.
 
 ```sh
 cd /path/to/znertia
@@ -49,15 +61,11 @@ Run the actual installation:
 sh install.sh --install
 ```
 
-### 2. Private authenticated release bootstrap (internal/dev path)
+### 3. Private authenticated release bootstrap (internal/dev path)
 
 `install.sh` and `bootstrap.sh` contain logic for downloading a verified source artifact from a **private** GitHub release using authenticated access (`gh auth login` or `GH_TOKEN`/`GITHUB_TOKEN` with appropriate repo scope).
 
 This is **not** a public end-user install path. It depends on private repository access and release assets.
-
-### 3. Public bootstrap (planned, not ready)
-
-A public, unauthenticated bootstrap is intentionally not enabled yet. Do not publish public install commands until the signed-manifest + checksum verification flow and release hosting are ready.
 
 ### 4. ISO live foundation and offline installer mode (not a disk installer)
 
@@ -94,6 +102,10 @@ bootloader installation. The ISO build workflow is
 [`.github/workflows/iso.yml`](../.github/workflows/iso.yml) (manual trigger);
 boot and fresh-install VM acceptance remain pending.
 
+### 5. Signed stable release bootstrap (planned, not ready)
+
+The public development bootstrap above is separate from the planned stable release channel. Signed manifests, immutable release artifacts, checksums/signatures, and a completed fresh-VM acceptance run are still required before publishing a stable install command.
+
 ## What the installer does (Stages A-F)
 
 | Stage | Purpose | Typical behavior |
@@ -102,7 +114,7 @@ boot and fresh-install VM acceptance remain pending.
 | B. System preparation | Install system packages | Uses narrow `sudo apt-get` commands; configures backports when required; deploys Plymouth theme assets when applicable. |
 | C. Runtime installation | Install user-local runtimes | Downloads/verifies declared runtime artifacts (Walker, Elephant, providers, fonts) into user-local versioned directories. |
 | D. Deployment | Apply ZNERTIA desktop config | Renders/copies/links managed files from `src/` using `deploy/manifest.toml`; backups and rollback on failure. |
-| E. First-login/session preparation | Enable user services / login integration | Enables user units; includes graphical-login configuration path (greetd + tuigreet) in code. |
+| E. First-login/session preparation | Enable user services / login integration | Enables user units; configures graphical-login path (greetd + cage + gtkgreet) in code. |
 | F. Validation | Verify result | Checks commands, deployment state/drift, and theme validation. |
 
 ## Useful commands
@@ -156,7 +168,7 @@ Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [
 - Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
 - The ISO foundation is not a target-disk installer (no partitioning, base OS install, or bootloader stage).
 - Public release/bootstrap channel is **not published** (no signed public manifests/release host).
-- `nmrs-tui` and `bluetui` are referenced by desktop components but are not installed by the manifest (see upstream warnings).
+- Waybar network/Bluetooth actions use Debian's `nmtui` and `bluetoothctl`; `nmrs-tui` and `bluetui` are optional user-installed alternatives, not installer dependencies.
 - Debian package versions for some components may differ from the originally audited desktop versions.
 - `--resume` / `--repair` CLI commands are not implemented. Re-running the installer is the intended convergence path.
 

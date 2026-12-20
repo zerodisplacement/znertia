@@ -15,6 +15,7 @@ REQUIRED_TOOLS = (
     "debootstrap",
     "xorriso",
     "mksquashfs",
+    "unsquashfs",
     "rsvg-convert",
     "dpkg-scanpackages",
     "apt-ftparchive",

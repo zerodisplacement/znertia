@@ -4,7 +4,8 @@
 
 | Layer | State |
 |---|---|
-| `install.sh` bootstrap | Implemented for local checkouts; public release retrieval fails closed |
+| `bootstrap.sh` public source bootstrap | Implemented on `develop`; clones public source without GitHub authentication |
+| `install.sh` local/private-release bootstrap | Implemented for local checkouts; private release retrieval fails closed |
 | Installer core (CLI, logging, runner, privileges, journal, lock) | Implemented |
 | Stage A - preflight | Implemented with unit tests |
 | Stage B - system preparation | Implemented (APT simulation, narrow `sudo`, backports) |
@@ -13,12 +14,18 @@
 | Stage E - first-login/session preparation | Implemented (enable user units; graphical login config path exists in code) |
 | Stage F - validation and completion | Implemented (commands, plan, drift, theme validate) |
 | Public release channel and signing | Design only |
+| Graphical login (greetd + cage + gtkgreet) | Implemented; no autologin |
 | ISO live foundation (`iso/`) | Implemented; live-build/VM acceptance pending |
 | Offline payload mode (`--offline`, `--payload-path`) | Implemented and unit-tested |
-| Display manager / autologin | Not implemented |
-| Disposable Debian 13 VM acceptance | Not performed |
+| Disposable blank Debian 13 VM acceptance | Not performed |
 
 ## Entry point
+
+`bootstrap.sh` is the public bare-Debian entry point. It installs missing
+prerequisites, clones the public source repository without GitHub
+authentication, and invokes `sh install.sh --install` from the complete
+checkout. The current development invocation uses `ZNERTIA_GIT_REF=develop`;
+`ZNERTIA_PRIVATE=1` retains the optional authenticated private-repository path.
 
 `install.sh` is a small POSIX shell bootstrap:
 
@@ -27,17 +34,16 @@
 3. Accepts `--channel stable|devs` (and forwards installer options).
 4. Runs the Python installer from a local checkout when `installer/__main__.py` is present.
 5. Supports a private, authenticated GitHub release download path for internal/pre-release use (requires `gh` auth/token, release asset, and SHA-256 verification before execution).
-6. Fails closed for public/unsigned unauthenticated distribution: no public signed-manifest bootstrap is published yet.
+6. Fails closed for private release downloads without authenticated access or a valid SHA-256 artifact.
 
-Planned public end-user invocation (not published yet):
+Current public development invocation:
 
 ```sh
-curl -fsSLO https://<public-release-host>/install.sh
-less install.sh
-sh install.sh --install
+wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/develop/bootstrap.sh | ZNERTIA_GIT_REF=develop sh
 ```
 
-This command is illustrative only. Do not publish it until release hosting, signing, and checksum verification are implemented and validated.
+A signed stable release channel is still a separate planned artifact and is not
+claimed by this public source bootstrap.
 
 ### Source branch model
 
@@ -109,7 +115,7 @@ atomically. Stage A and Stage F are read-only. Stage D applies through the deplo
 engine, which rolls the transaction back if any write fails.
 
 Stage E currently enables deployed user units and also triggers a best-effort
-graphical-login configuration helper (greetd/tuigreet) from the orchestrator.
+graphical-login configuration helper (greetd + cage + gtkgreet) from the orchestrator.
 That graphical-login path is implemented in code but must still be validated by
 VM acceptance tests.
 

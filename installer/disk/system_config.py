@@ -1,0 +1,270 @@
+"""Target system configuration written before/inside the installed chroot.
+
+These helpers only touch paths below an explicitly supplied target root.
+They contain no destructive disk operations and are unit-testable against a
+temporary directory.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from .plan import InstallPlan
+
+DEFAULT_USER_GROUPS = (
+    "sudo",
+    "audio",
+    "video",
+    "plugdev",
+    "netdev",
+    "bluetooth",
+    "render",
+)
+
+LIVE_ONLY_PATHS = (
+    "etc/systemd/system/znertia-live-setup.service",
+    "etc/systemd/system/graphical.target.wants/znertia-live-setup.service",
+    "etc/systemd/system/greetd.service.d/10-znertia-live-console.conf",
+    "etc/systemd/system/greetd.service.d/20-znertia-live-vt.conf",
+    "etc/live/config.conf.d/010-znertia.conf",
+    "usr/local/bin/znertia-live-setup",
+    "usr/local/bin/znertia-live-session",
+    "usr/local/bin/znertia-installer-session",
+    "usr/local/bin/znertia-install-live",
+)
+
+
+def write_target_file(
+    root: Path, relative: str, text: str, *, mode: int = 0o644
+) -> Path:
+    target = Path(root) / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.znertia-new")
+    try:
+        temporary.write_text(text, encoding="utf-8")
+        os.chmod(temporary, mode)
+        os.replace(temporary, target)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+    return target
+
+
+def render_fstab(root_uuid: str, esp_uuid: str) -> str:
+    return (
+        "# /etc/fstab - ZNERTIA installed system\n"
+        "# <file system> <mount point> <type> <options> <dump> <pass>\n"
+        f"UUID={root_uuid} / ext4 errors=remount-ro 0 1\n"
+        f"UUID={esp_uuid} /boot/efi vfat umask=0077 0 1\n"
+    )
+
+
+def render_hosts(hostname: str) -> str:
+    return (
+        "127.0.0.1\tlocalhost\n"
+        "127.0.1.1\t" + hostname + "\n"
+        "::1\t\tlocalhost ip6-localhost ip6-loopback\n"
+        "ff02::1\t\tip6-allnodes\n"
+        "ff02::2\t\tip6-allrouters\n"
+    )
+
+
+def render_grub_defaults() -> str:
+    return (
+        "# ZNERTIA GRUB defaults\n"
+        "GRUB_DEFAULT=0\n"
+        "GRUB_TIMEOUT=5\n"
+        'GRUB_DISTRIBUTOR="ZNERTIA"\n'
+        'GRUB_DEFAULT_DISPLAY="quiet splash"\n'
+        'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"\n'
+        'GRUB_CMDLINE_LINUX=""\n'
+        "GRUB_DISABLE_OS_PROBER=true\n"
+    )
+
+
+def render_keyboard(layout: str) -> str:
+    return (
+        'XKBMODEL="pc105"\n'
+        f'XKBLAYOUT="{layout}"\n'
+        'XKBVARIANT=""\n'
+        'XKBOPTIONS=""\n'
+        'BACKSPACE="guess"\n'
+    )
+
+
+def render_locale_gen(existing: str, locale: str) -> str:
+    lines = existing.splitlines()
+    found = False
+    updated: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            candidate = stripped.lstrip("#").strip()
+            if candidate.split()[:1] == [locale]:
+                updated.append(f"{locale} UTF-8")
+                found = True
+                continue
+        elif stripped.split()[:1] == [locale]:
+            updated.append(f"{locale} UTF-8")
+            found = True
+            continue
+        updated.append(line)
+    if not found:
+        updated.append(f"{locale} UTF-8")
+    return "\n".join(updated).rstrip("\n") + "\n"
+
+
+def existing_groups(root: Path) -> set[str] | None:
+    path = Path(root) / "etc/group"
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    groups: set[str] = set()
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        name = line.split(":", 1)[0]
+        if name:
+            groups.add(name)
+    return groups
+
+
+def select_user_groups(root: Path, requested: tuple[str, ...] = DEFAULT_USER_GROUPS) -> tuple[str, ...]:
+    available = existing_groups(root)
+    if available is None:
+        return tuple(requested)
+    return tuple(group for group in requested if group in available)
+
+
+def ensure_symlink(root: Path, relative: str, target: str) -> Path:
+    link = Path(root) / relative
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink() and os.readlink(link) == target:
+        return link
+    if link.exists() or link.is_symlink():
+        link.unlink()
+    link.symlink_to(target)
+    return link
+
+
+def remove_target_path(root: Path, relative: str) -> None:
+    path = Path(root) / relative
+    try:
+        if path.is_dir() and not path.is_symlink():
+            return
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def unit_file(root: Path, name: str) -> str | None:
+    for prefix in ("usr/lib/systemd/system", "lib/systemd/system"):
+        if (Path(root) / prefix / name).exists():
+            return f"/{prefix}/{name}"
+    return None
+
+
+def configure_target_system(
+    root: Path,
+    plan: InstallPlan,
+    *,
+    root_uuid: str,
+    esp_uuid: str,
+) -> tuple[str, ...]:
+    """Write target identity/config files and clean live-only units.
+
+    Returns the selected existing group list for the target user.
+    """
+
+    root = Path(root)
+    write_target_file(root, "etc/fstab", render_fstab(root_uuid, esp_uuid))
+    write_target_file(root, "etc/hostname", plan.hostname + "\n")
+    write_target_file(root, "etc/hosts", render_hosts(plan.hostname))
+    write_target_file(root, "etc/default/grub", render_grub_defaults())
+    write_target_file(root, "etc/default/keyboard", render_keyboard(plan.keyboard_layout))
+    write_target_file(root, "etc/timezone", plan.timezone + "\n")
+    localtime = root / "etc/localtime"
+    if localtime.is_symlink() or localtime.exists():
+        localtime.unlink()
+    localtime.parent.mkdir(parents=True, exist_ok=True)
+    localtime.symlink_to(f"/usr/share/zoneinfo/{plan.timezone}")
+
+    locale_gen_path = root / "etc/locale.gen"
+    try:
+        existing_locale_gen = locale_gen_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        existing_locale_gen = ""
+    write_target_file(
+        root, "etc/locale.gen", render_locale_gen(existing_locale_gen, plan.locale)
+    )
+    write_target_file(root, "etc/default/locale", f"LANG={plan.locale}\n")
+
+    for relative in LIVE_ONLY_PATHS:
+        remove_target_path(root, relative)
+    for wants in ("etc/systemd/system/basic.target.wants", "etc/systemd/system/sysinit.target.wants"):
+        remove_target_path(root, f"{wants}/live-config.service")
+
+    ensure_symlink(
+        root,
+        "etc/systemd/system/default.target",
+        "/usr/lib/systemd/system/graphical.target",
+    )
+    greetd_unit = unit_file(root, "greetd.service")
+    if greetd_unit:
+        ensure_symlink(root, "etc/systemd/system/display-manager.service", greetd_unit)
+
+    for service in ("seatd.service", "NetworkManager.service", "bluetooth.service"):
+        unit = unit_file(root, service)
+        if unit:
+            ensure_symlink(
+                root, f"etc/systemd/system/multi-user.target.wants/{service}", unit
+            )
+
+    # Keep greetd on VT 1 without competing getty@tty1 (Stage E greeter uses
+    # VT 1). The live drop-in was removed above; install the system equivalent.
+    write_target_file(
+        root,
+        "etc/systemd/system/greetd.service.d/20-znertia-vt.conf",
+        "[Unit]\nConflicts=getty@tty1.service\nAfter=getty@tty1.service\n",
+    )
+
+    for relative, mode in (
+        ("tmp", 0o1777),
+        ("run", 0o755),
+        ("var/tmp", 0o1777),
+        ("dev", 0o755),
+        ("proc", 0o755),
+        ("sys", 0o755),
+        ("mnt", 0o755),
+        ("media", 0o755),
+        ("home", 0o755),
+        ("boot/efi", 0o755),
+    ):
+        path = root / relative
+        path.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(path, mode)
+        except OSError:
+            pass
+
+    return select_user_groups(root)
+
+
+__all__ = [
+    "DEFAULT_USER_GROUPS",
+    "LIVE_ONLY_PATHS",
+    "configure_target_system",
+    "ensure_symlink",
+    "existing_groups",
+    "remove_target_path",
+    "render_fstab",
+    "render_grub_defaults",
+    "render_hosts",
+    "render_keyboard",
+    "render_locale_gen",
+    "select_user_groups",
+    "unit_file",
+    "write_target_file",
+]

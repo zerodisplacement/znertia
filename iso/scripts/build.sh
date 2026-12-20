@@ -208,6 +208,7 @@ check_prerequisites() {
         "debootstrap:debootstrap" \
         "xorriso:xorriso" \
         "mksquashfs:squashfs-tools" \
+        "unsquashfs:squashfs-tools" \
         "rsvg-convert:librsvg2-bin" \
         "dpkg-scanpackages:dpkg-dev" \
         "apt-ftparchive:apt-utils" \
@@ -380,7 +381,7 @@ chmod 0644 "$TARGET_ISO"
 chmod 0644 "$TARGET_SUM"
 
 echo "$PROGRAM: verifying ISO and checksum"
-python3 "$REPO_ROOT/iso/scripts/verify-iso.py" "$TARGET_ISO" --checksum "$TARGET_SUM"
+python3 "$REPO_ROOT/iso/scripts/verify-iso.py" "$TARGET_ISO" --checksum "$TARGET_SUM" --check-squashfs
 if command -v sha256sum >/dev/null 2>&1; then
     (cd "$OUTPUT_DIR" && sha256sum -c "$ISO_NAME.sha256")
 fi

@@ -42,7 +42,7 @@ development user can explicitly select `develop`. See
 
 ## Project status
 
-**Current state: pre-release, under active development (private development repository).**
+**Current state: pre-release, under active development (public development repository).**
 
 ZNERTIA is being prepared for its first public release. The repository contains implemented code and automated tests, but the full end-to-end installation path has not yet been validated on a disposable Debian 13 VM in this environment.
 
@@ -54,12 +54,13 @@ ZNERTIA is being prepared for its first public release. The repository contains 
 | Stage B - System preparation | Implemented, unit-tested | APT package planning/install with narrow `sudo`; backports handling; Plymouth theme deployment hook. |
 | Stage C - Runtime installation | Implemented, unit-tested | Verifies and installs user-local Walker/Elephant/provider/font artifacts from declared upstream sources. |
 | Stage D - Deployment | Implemented, unit-tested | Manifest-driven planning/apply with conflict detection, backups, ownership state, and rollback. |
-| Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and includes graphical-login (greetd + tuigreet) configuration path. |
+| Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and configures graphical login (greetd + cage + gtkgreet). |
 | Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
-| Automated test suite | Passing locally | `python3 -m unittest discover -s tests -t .` passes locally, including ISO/offline tests. |
+| Automated test suite | Passing locally | `514` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-19. |
 | ISO live foundation (`iso/`) | Implemented, build not yet run locally | Debian 13 amd64 UEFI live-build config, Hyprland live session, offline APT/runtime payload and installer offline mode. Not a disk installer; no target-disk partitioning/bootloader/install. |
 | Fresh Debian 13 VM acceptance | Pending | Not run in this environment. Required before calling the installer release-ready. |
-| Public bootstrap/release channel | Not ready | No public signed channel manifest or published public install flow. Local checkout install path exists; private authenticated release path exists but is not a public launch channel. |
+| Public development bootstrap | Implemented on `develop` | Public source clone with no GitHub account required; full fresh-VM acceptance is still pending. |
+| Signed stable release channel | Not ready | No signed public channel manifest or published stable release flow yet. |
 
 **Important:** ZNERTIA should not be described as production-ready, stable, or publicly installable until the VM acceptance matrix in [`docs/testing.md`](docs/testing.md) passes and the public release checklist in [`docs/public-launch-checklist.md`](docs/public-launch-checklist.md) is complete.
 
@@ -89,7 +90,19 @@ The repository includes the ZNERTIA wordmark and branding source assets. Desktop
 
 ## Installation (current development path)
 
-The installation flow is implemented in code, but **public one-command install is not available yet**.
+The public development bootstrap is implemented. A complete blank-VM install and reboot acceptance run is still required before declaring the installer release-ready.
+
+### One-command development install (current)
+
+On a fresh Debian 13 installation with **Standard system utilities only**, log in as your normal user and paste:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/develop/bootstrap.sh | ZNERTIA_GIT_REF=develop sh
+```
+
+The bootstrap installs missing prerequisites, clones the public `develop` checkout, shows the ZNERTIA installer, provisions the desktop and graphical login, and validates the result. No GitHub account, token, or GitHub CLI is required. Reboot when it finishes. `wget` is part of Debian's standard utilities; use the equivalent `curl -fsSL <url> | ZNERTIA_GIT_REF=develop sh` command if you prefer curl.
+
+For the normal local-checkout method, see below. Official stable installs will use `main` after the stable release is published; do not use the current development command as a claim of stable-release validation.
 
 ### Supported target (design target)
 
@@ -162,16 +175,9 @@ OS installation, and bootloader installation are not implemented. No ISO
 build, boot, or desktop acceptance run has been verified locally because the
 development host lacks live-build prerequisites and root build access.
 
-### Public install (not yet published)
+### Stable release channel (not yet published)
 
-Do not use a public `curl | sh` style command for ZNERTIA until:
-
-- a public release host is configured,
-- signed channel manifests are published,
-- checksums/signatures are verified by the bootstrap,
-- and the documented flow is validated end-to-end.
-
-The release model is documented in [`docs/releases.md`](docs/releases.md).
+The development bootstrap above uses the public source repository directly. It is separate from the planned signed stable release channel. Before a stable public release is announced, the project still needs signed channel manifests, immutable artifacts, checksums/signatures, and a successful blank-VM acceptance run. The release model is documented in [`docs/releases.md`](docs/releases.md).
 
 ## Documentation
 

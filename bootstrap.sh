@@ -2,13 +2,13 @@
 #
 # ZNERTIA bootstrap installer for Debian 13.
 #
-# Fresh minimal Debian 13, normal (non-root) user, internet, sudo, and
-# authenticated GitHub CLI access are required. Run:
+# Fresh minimal Debian 13, normal (non-root) user, internet, and sudo are
+# required. Run:
 #
 #   ./bootstrap.sh
 #
 # This script prepares only the installer's required prerequisites, obtains the
-# private ZNERTIA source repository, and calls the canonical installer:
+# public ZNERTIA source repository, and calls the canonical installer:
 #
 #   sh install.sh --install
 #
@@ -24,6 +24,7 @@ SUPPORTED_DEBIAN_VERSION=13
 # Normal downloads use official stable. Development users can explicitly choose
 # `develop` with ZNERTIA_GIT_REF when cloning/updating a standalone checkout.
 DEFAULT_REPO_REF=main
+PRIVATE_REPO=${ZNERTIA_PRIVATE:-0}
 
 current_step="starting"
 home_dir=${HOME:-}
@@ -83,16 +84,11 @@ Usage: ./bootstrap.sh [installer options]
 Install ZNERTIA on a fresh Debian 13 (trixie) amd64 system.
 
 Run as a normal, non-root user with sudo administrative access and an
-internet connection. First install `sudo`, `git`, and GitHub CLI (`gh`), then
-authenticate to GitHub:
+internet connection. The public `zerodisplacement/znertia` repository is
+cloned without a GitHub account, token, or GitHub CLI. No access token needs to
+be pasted into this script for a public install.
 
-  gh auth login --hostname github.com --git-protocol https --web
-  gh auth status --hostname github.com
-
-The private repository is `zerodisplacement/znertia`. No access token needs to
-be pasted into this script. GitHub CLI stores and uses authentication itself.
-
-Prerequisites `git`, `gh`, `curl`, `ca-certificates`, and `python3` are checked;
+Prerequisites `git`, `curl`, `ca-certificates`, and `python3` are checked;
 missing prerequisites are installed transparently with `sudo apt-get`.
 `sudo` itself must already be installed and authorized.
 
@@ -107,6 +103,8 @@ Optional environment:
                       ZNERTIA checkout, that checkout is used).
   ZNERTIA_GIT_REF     Branch for standalone cloning/updating
                       (default: main).
+  ZNERTIA_PRIVATE=1   Use the authenticated private-repository path. This
+                      requires `gh auth login`; public installs do not.
   XDG_STATE_HOME      Diagnostic state location (default: $HOME/.local/state).
 
 Reboot is required after successful installation.
@@ -224,7 +222,9 @@ ensure_prerequisites() {
     missing_packages=""
 
     check_required_command git git
-    check_required_command gh gh
+    if [ "$PRIVATE_REPO" = "1" ]; then
+        check_required_command gh gh
+    fi
     check_required_command curl curl
     check_required_command python3 python3
 
@@ -251,7 +251,9 @@ ensure_prerequisites() {
     fi
 
     require_command_after_install git
-    require_command_after_install gh
+    if [ "$PRIVATE_REPO" = "1" ]; then
+        require_command_after_install gh
+    fi
     require_command_after_install curl
     require_command_after_install python3
 
@@ -396,6 +398,16 @@ git_with_github_cli_auth() {
     return "$command_status"
 }
 
+git_with_repo_auth() {
+    if [ "$PRIVATE_REPO" = "1" ]; then
+        git_with_github_cli_auth "$@"
+    else
+        GIT_TERMINAL_PROMPT=0
+        export GIT_TERMINAL_PROMPT
+        run_scrubbed git "$@"
+    fi
+}
+
 repo_remote_matches() {
     remote_url=""
     normalized_remote=""
@@ -472,7 +484,7 @@ clone_or_update_repo() {
         fi
 
         say "Updating existing ZNERTIA checkout safely..."
-        if ! git_with_github_cli_auth -C "$repo_dir" pull --ff-only; then
+        if ! git_with_repo_auth -C "$repo_dir" pull --ff-only; then
             die "could not update '$repo_dir' with git pull --ff-only. Check GitHub authentication, network, and whether local history has diverged. No reset, rebase, force update, or discard was attempted." 50
         fi
     else
@@ -483,8 +495,11 @@ clone_or_update_repo() {
         fi
 
         say "Cloning $REPO_NAME..."
-        if ! git_with_github_cli_auth clone --branch "$repo_ref" "$REPO_URL" "$repo_dir"; then
-            die "could not clone private repository $REPO_NAME. Check GitHub authentication with 'gh auth status', network, GitHub repository read access, branch '$repo_ref', and output above. No existing checkout was reset or removed." 50
+        if ! git_with_repo_auth clone --branch "$repo_ref" "$REPO_URL" "$repo_dir"; then
+            if [ "$PRIVATE_REPO" = "1" ]; then
+                die "could not clone private repository $REPO_NAME. Check GitHub authentication with 'gh auth status', network, GitHub repository read access, branch '$repo_ref', and output above. No existing checkout was reset or removed." 50
+            fi
+            die "could not clone public repository $REPO_NAME. Check network access to github.com, branch '$repo_ref', and output above. No existing checkout was reset or removed." 50
         fi
     fi
 }
@@ -521,6 +536,10 @@ reject_conflicting_modes() {
 
 main() {
     reject_conflicting_modes "$@"
+    case "$PRIVATE_REPO" in
+        0|1) ;;
+        *) die "ZNERTIA_PRIVATE must be 0 (public) or 1 (private)." 2 ;;
+    esac
 
     current_step="Checking your system"
     say "Checking your system..."
@@ -553,7 +572,9 @@ main() {
     say "Preparing installation..."
     ensure_prerequisites
     check_network
-    check_github_auth
+    if [ "$PRIVATE_REPO" = "1" ]; then
+        check_github_auth
+    fi
 
     if [ "$inside_checkout" -eq 1 ] && [ "$repo_dir" = "$script_dir" ]; then
         say "Using ZNERTIA checkout at $repo_dir"

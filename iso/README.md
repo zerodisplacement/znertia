@@ -1,19 +1,21 @@
-# ZNERTIA ISO foundation
+# ZNERTIA ISO and installer
 
-This directory contains the first bootable ZNERTIA ISO foundation: a Debian 13
-(trixie) amd64 live environment built with Debian `live-build`, a Hyprland live
-desktop, and an offline payload consumed by the existing Python installer.
+This directory contains the Debian 13 (trixie) amd64 live USB/ISO image built
+with Debian `live-build`, the ZNERTIA full-screen offline installer, and the
+offline payload used to install a complete independent ZNERTIA system.
 
 The machine-readable capability and limitation manifest is
 [`manifest.toml`](manifest.toml); it is the source of truth for what this
 build does and does not do.
 
-## What works in this foundation
+## What works
 
 - Debian 13 (trixie) amd64 UEFI live ISO built with `live-build`
   (`iso-hybrid`, GRUB EFI, Plymouth `znertia` splash, ZNERTIA GRUB theme).
-- Live user `znertia` (default live-config password `live`), booting to a
-  Hyprland session through `greetd`.
+- Live user `znertia` (default live-config password `live`). On boot,
+  `greetd` starts a kiosk `cage` + `foot` session running the monochrome
+  ZNERTIA installer UI. "Try live desktop" hands off to the Hyprland live
+  session.
 - A boot-time oneshot (`znertia-live-setup.service`) runs before `greetd` as
   the live user and invokes the existing installer stages:
   - Stage C `run_runtime` installs SHA-256 verified Walker, Elephant,
@@ -77,6 +79,7 @@ iso/
 │           ├── etc/greetd/config.toml
 │           ├── etc/live/config.conf.d/010-znertia.conf
 │           ├── etc/systemd/system/znertia-live-setup.service
+│           ├── usr/local/bin/znertia-installer-session
 │           ├── usr/local/bin/znertia-live-setup
 │           ├── usr/local/bin/znertia-live-session
 │           ├── usr/local/bin/znertia-install-live
@@ -137,20 +140,23 @@ workflow artifacts. It never publishes a release or pushes to `main`.
 
 ## Live use and recovery
 
-Inside the live Hyprland session, open a terminal (`Super+Q` by default) and
-run the launcher:
+Boot the ISO in UEFI mode. The ZNERTIA installer appears in a black/white
+kiosk terminal. Follow Welcome -> Checks -> Target disk -> Account -> final
+`ERASE <device>` confirmation -> progress -> completion/reboot. Select "Try
+ZNERTIA live desktop" to enter Hyprland without installing.
+
+Installer logs are written on the live system under
+`~/.local/state/znertia/installer-ui.log`; the installed target also gets
+`/var/log/znertia-install.log`. Log out of the live session to reach the
+`agreety` recovery login on the live console. Re-running `znertia-live-setup`
+as the live user retries the runtime/deploy stages after a transient failure.
+
+For direct offline CLI checks on the live system:
 
 ```sh
 znertia-install-live --preflight-only
 znertia-install-live --preflight-only --json
-znertia-install-live --install --dry-run
 ```
-
-Setup logs are written to `~/.local/state/znertia/live-setup.log` with a
-status marker at `~/.local/state/znertia/live-setup.json`. Log out of Hyprland
-to reach the `agreety` recovery login on the live console. Re-running
-`znertia-live-setup` as the live user retries the runtime/deploy stages after
-a transient failure.
 
 ## Safety
 

@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
-    timeout-minutes: 90
+    timeout-minutes: 180
 
     steps:
       - name: Install git for checkout
@@ -48,7 +48,7 @@ jobs:
           test -s "$iso"
           test -s "$sum"
           sha256sum -c "$sum"
-          python3 iso/scripts/verify-iso.py "$iso" --checksum "$sum"
+          python3 iso/scripts/verify-iso.py "$iso" --checksum "$sum" --check-squashfs
           ls -lh "$iso" "$sum"
 
       - name: Upload ISO and checksum artifacts

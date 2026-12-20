@@ -2,22 +2,23 @@
 
 ## Status
 
-**Design and partial implementation only.** No public release host, signing key, published channel manifest, or end-to-end publish pipeline exists yet. Nothing in this document is a claim that public releases are available.
+**Public development bootstrap implemented; signed stable release design is incomplete.** No signed channel manifest, signing key, or end-to-end stable publish pipeline exists yet. This document does not claim that stable releases are available.
 
 Current repository reality:
 
+- `bootstrap.sh` clones the public source repository without GitHub authentication; the current development flow uses `develop` and is documented in `docs/bootstrap.md`.
 - `install.sh` supports local-checkout installation and contains a private GitHub release download path for authenticated users.
 - The private release path requires `gh` authentication (or equivalent approved access), a published release asset, and SHA-256 verification before execution.
-- Public, unsigned, unauthenticated bootstrap is intentionally not enabled.
 - No signed public channel manifest (`stable.json` / `devs.json`) is published.
-- No public release repository or signing-key custody process has been finalized.
+- No public stable release host or signing-key custody process has been finalized.
+- A complete blank-VM install and reboot acceptance run is still required before a stable release is announced.
 
 ## Distribution model (planned)
 
 The intended model separates development from public delivery:
 
-- **Private development repository:** `zerodisplacement/znertia` (source development)
-- **Public release location (planned):** a separate public repository or release host for installer/bootstrap metadata and immutable artifacts
+- **Public development repository:** `zerodisplacement/znertia` (source development)
+- **Stable release location (planned):** a release host for installer/bootstrap metadata and immutable artifacts
 
 End users should not need:
 
@@ -101,7 +102,7 @@ No checksum-only trust model. No HTTP. No blind execution.
 
 ## Private-source vs public-source decision
 
-This decision must be made explicitly by the project owner before public launch.
+The development repository is now public and follows Option B below. A separate signed stable artifact/release host remains a release-engineering decision; the historical options are retained for that decision.
 
 ### Option A: Keep source private, publish sanitized public artifacts
 **Pros:** tighter control over release payload; lower risk of accidental secret/history exposure.<br>

@@ -79,8 +79,16 @@ parted
 gdisk
 dosfstools
 e2fsprogs
+rsync
+util-linux
 mtools
+grub-common
+grub2-common
 grub-efi-amd64-bin
+grub-efi-amd64
+grub-efi-amd64-signed
+shim-signed
+efibootmgr
 grub-pc-bin
 lvm2
 cryptsetup

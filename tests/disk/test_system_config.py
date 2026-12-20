@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from installer.disk.plan import InstallPlan, confirmation_phrase
+from installer.disk.devices import DiskInfo
+from installer.disk.system_config import (
+    configure_target_system,
+    render_fstab,
+    render_grub_defaults,
+    render_hosts,
+    render_keyboard,
+    render_locale_gen,
+)
+
+
+def make_plan() -> InstallPlan:
+    disk = DiskInfo(
+        name="sda",
+        path="/dev/sda",
+        model="Example SSD",
+        vendor="ACME",
+        size_bytes=20 * 1024 ** 3,
+        removable=False,
+        read_only=False,
+    )
+    return InstallPlan(
+        disk_name=disk.name,
+        disk_path=disk.path,
+        disk_model=disk.model,
+        disk_size_bytes=disk.size_bytes,
+        confirmation=confirmation_phrase(disk),
+        username="alice",
+        full_name="Alice Example",
+        hostname="znertia-test",
+        password="secret1",
+    )
+
+
+class SystemConfigTests(unittest.TestCase):
+    def test_renderers(self) -> None:
+        self.assertIn("UUID=root-uuid / ext4", render_fstab("root-uuid", "esp-uuid"))
+        self.assertIn("UUID=esp-uuid /boot/efi vfat", render_fstab("root-uuid", "esp-uuid"))
+        self.assertIn("127.0.1.1\tznertia-test", render_hosts("znertia-test"))
+        self.assertIn('GRUB_DISTRIBUTOR="ZNERTIA"', render_grub_defaults())
+        self.assertIn("quiet splash", render_grub_defaults())
+        self.assertIn('XKBLAYOUT="de"', render_keyboard("de"))
+        rendered = render_locale_gen("# en_US.UTF-8 UTF-8\n# de_DE.UTF-8 UTF-8\n", "en_US.UTF-8")
+        self.assertIn("en_US.UTF-8 UTF-8\n", rendered)
+        self.assertIn("# de_DE.UTF-8 UTF-8", rendered)
+        self.assertNotIn("# en_US.UTF-8 UTF-8", rendered)
+
+    def test_configure_target_system(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for relative in (
+                "etc/group",
+                "usr/lib/systemd/system/greetd.service",
+                "usr/lib/systemd/system/seatd.service",
+                "usr/lib/systemd/system/NetworkManager.service",
+                "usr/lib/systemd/system/bluetooth.service",
+                "etc/systemd/system/znertia-live-setup.service",
+                "etc/systemd/system/graphical.target.wants/znertia-live-setup.service",
+                "etc/systemd/system/basic.target.wants/live-config.service",
+                "etc/greetd/config.toml",
+                "usr/local/bin/znertia-live-setup",
+                "usr/local/bin/znertia-installer-session",
+                "etc/systemd/system/greetd.service.d/10-znertia-live-console.conf",
+            ):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if relative == "etc/group":
+                    path.write_text(
+                        "root:x:0:\nusers:x:100:\nsudo:x:27:\naudio:x:29:\n"
+                        "video:x:44:\nplugdev:x:46:\nnetdev:x:108:\nbluetooth:x:111:\n",
+                        encoding="utf-8",
+                    )
+                else:
+                    path.write_text("x\n", encoding="utf-8")
+            plan = make_plan()
+            groups = configure_target_system(
+                root, plan, root_uuid="root-uuid", esp_uuid="esp-uuid"
+            )
+            self.assertEqual(groups, ("sudo", "audio", "video", "plugdev", "netdev", "bluetooth"))
+            self.assertIn("UUID=root-uuid / ext4", (root / "etc/fstab").read_text())
+            self.assertEqual((root / "etc/hostname").read_text().strip(), "znertia-test")
+            self.assertIn("127.0.1.1\tznertia-test", (root / "etc/hosts").read_text())
+            self.assertEqual((root / "etc/default/keyboard").read_text().splitlines()[1], 'XKBLAYOUT="us"')
+            self.assertIn("LANG=en_US.UTF-8", (root / "etc/default/locale").read_text())
+            self.assertEqual(os.readlink(root / "etc/localtime"), "/usr/share/zoneinfo/Etc/UTC")
+            self.assertEqual(
+                os.readlink(root / "etc/systemd/system/default.target"),
+                "/usr/lib/systemd/system/graphical.target",
+            )
+            self.assertEqual(
+                os.readlink(root / "etc/systemd/system/display-manager.service"),
+                "/usr/lib/systemd/system/greetd.service",
+            )
+            self.assertEqual(
+                os.readlink(root / "etc/systemd/system/multi-user.target.wants/seatd.service"),
+                "/usr/lib/systemd/system/seatd.service",
+            )
+            self.assertTrue((root / "etc/systemd/system/multi-user.target.wants/NetworkManager.service").is_symlink())
+            self.assertTrue((root / "etc/systemd/system/multi-user.target.wants/bluetooth.service").is_symlink())
+            self.assertFalse((root / "etc/systemd/system/znertia-live-setup.service").exists())
+            self.assertFalse(
+                (root / "etc/systemd/system/graphical.target.wants/znertia-live-setup.service").exists()
+            )
+            self.assertFalse((root / "usr/local/bin/znertia-installer-session").exists())
+            self.assertFalse((root / "etc/systemd/system/basic.target.wants/live-config.service").exists())
+            vt = (root / "etc/systemd/system/greetd.service.d/20-znertia-vt.conf").read_text()
+            self.assertIn("Conflicts=getty@tty1.service", vt)
+            self.assertTrue((root / "tmp").is_dir())
+            self.assertTrue((root / "run").is_dir())
+            self.assertTrue((root / "boot/efi").is_dir())
+
+    def test_missing_group_file_defaults_to_requested_groups(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            groups = configure_target_system(
+                root, make_plan(), root_uuid="root", esp_uuid="esp"
+            )
+            self.assertIn("sudo", groups)
+            self.assertIn("video", groups)
+
+
+if __name__ == "__main__":
+    unittest.main()

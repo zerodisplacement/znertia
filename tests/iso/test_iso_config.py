@@ -49,7 +49,7 @@ def shell_syntax(testcase: unittest.TestCase, path: Path) -> None:
 
 
 class IsoManifestAndConfigTests(unittest.TestCase):
-    def test_manifest_does_not_claim_disk_install(self) -> None:
+    def test_manifest_declares_disk_install_capabilities(self) -> None:
         with (ISO_ROOT / "manifest.toml").open("rb") as handle:
             manifest = tomllib.load(handle)
         self.assertEqual(manifest["distribution"], "trixie")
@@ -60,11 +60,14 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertTrue(caps["offline_apt_payload"])
         self.assertTrue(caps["offline_runtime_payload"])
         self.assertTrue(caps["existing_installer_offline_mode"])
-        self.assertFalse(caps["disk_partitioning"])
-        self.assertFalse(caps["target_disk_install"])
-        self.assertFalse(caps["bootloader_installation"])
+        self.assertTrue(caps["kiosk_installer_ui"])
+        self.assertTrue(caps["disk_partitioning"])
+        self.assertTrue(caps["target_disk_install"])
+        self.assertTrue(caps["bootloader_installation"])
+        self.assertTrue(caps["user_account_creation"])
+        self.assertTrue(caps["offline_base_install"])
         self.assertFalse(caps["secure_boot_signing"])
-        self.assertTrue(any("not a disk installer" in item.lower() for item in manifest["limitations"]["items"]))
+        self.assertTrue(any("fixed gpt layout" in item.lower() for item in manifest["limitations"]["items"]))
 
     def test_auto_config_is_uefi_debian_trixie_live_hybrid(self) -> None:
         path = LIVE_ROOT / "auto" / "config"
@@ -103,6 +106,14 @@ class IsoManifestAndConfigTests(unittest.TestCase):
             "dpkg-dev",
             "fonts-dejavu-core",
             "python3",
+            "grub-efi-amd64",
+            "grub-efi-amd64-signed",
+            "shim-signed",
+            "efibootmgr",
+            "gdisk",
+            "parted",
+            "e2fsprogs",
+            "dosfstools",
         ):
             self.assertIn(package, packages, package)
         # greetd belongs only to the live image list; Stage E owns it on the
@@ -120,7 +131,7 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         greetd = (INCLUDES / "etc" / "greetd" / "config.toml").read_text(encoding="utf-8")
         self.assertIn("[initial_session]", greetd)
         self.assertIn('user = "znertia"', greetd)
-        self.assertIn("/usr/local/bin/znertia-live-session", greetd)
+        self.assertIn("/usr/local/bin/znertia-installer-session", greetd)
         self.assertIn("/usr/sbin/agreety", greetd)
         self.assertIn('user = "_greetd"', greetd)
         self.assertNotIn('user = "root"', greetd)
@@ -216,6 +227,7 @@ class LiveSessionAndSetupTests(unittest.TestCase):
         for relative in (
             "usr/local/bin/znertia-live-session",
             "usr/local/bin/znertia-install-live",
+            "usr/local/bin/znertia-installer-session",
         ):
             path = INCLUDES / relative
             self.assertTrue(os.access(path, os.X_OK), relative)

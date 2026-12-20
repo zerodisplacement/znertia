@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from installer.disk.devices import (
+    MIN_INSTALL_DISK_BYTES,
+    discover_disks,
+    find_disk,
+    format_size,
+)
+
+
+def make_disk(
+    root: Path,
+    name: str,
+    *,
+    gib: int = 20,
+    model: str = "Test Disk",
+    vendor: str = "TestVendor",
+    removable: bool = False,
+    read_only: bool = False,
+    partitions: tuple[int, ...] = (),
+    majmin: str = "8:0",
+    partition_majmin: dict[int, str] | None = None,
+    holders: tuple[str, ...] = (),
+) -> Path:
+    sys_block = root / "sys" / "block"
+    block = sys_block / name
+    (block / "device").mkdir(parents=True, exist_ok=True)
+    (block / "queue").mkdir(parents=True, exist_ok=True)
+    (block / "device" / "model").write_text(model + "\n", encoding="utf-8")
+    (block / "device" / "vendor").write_text(vendor + "\n", encoding="utf-8")
+    sectors = gib * 1024 * 1024 * 1024 // 512
+    (block / "size").write_text(f"{sectors}\n", encoding="utf-8")
+    (block / "queue" / "logical_block_size").write_text("512\n", encoding="utf-8")
+    (block / "removable").write_text("1\n" if removable else "0\n", encoding="utf-8")
+    (block / "ro").write_text("1\n" if read_only else "0\n", encoding="utf-8")
+    (block / "dev").write_text(majmin + "\n", encoding="utf-8")
+    if holders:
+        (block / "holders").mkdir()
+        for holder in holders:
+            (block / "holders" / holder).mkdir()
+    partition_majmin = partition_majmin or {}
+    for number in partitions:
+        prefix = f"{name}p" if name[-1:].isdigit() else name
+        part = block / f"{prefix}{number}"
+        part.mkdir()
+        (part / "partition").write_text(f"{number}\n", encoding="utf-8")
+        (part / "dev").write_text(partition_majmin.get(number, f"8:{number}") + "\n", encoding="utf-8")
+    return block
+
+
+class DeviceDiscoveryTests(unittest.TestCase):
+    def test_eligible_disk_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_disk(root, "sda", gib=20, model="Example SSD", vendor="ACME")
+            (root / "proc").mkdir()
+            (root / "proc" / "self").mkdir()
+            (root / "proc" / "self" / "mountinfo").write_text("", encoding="utf-8")
+            (root / "proc" / "swaps").write_text("Filename Type Size Used Priority\n", encoding="utf-8")
+            disks = discover_disks(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+            )
+            self.assertEqual(len(disks), 1)
+            disk = disks[0]
+            self.assertEqual(disk.name, "sda")
+            self.assertEqual(disk.path, "/dev/sda")
+            self.assertEqual(disk.display_name, "ACME Example SSD")
+            self.assertEqual(disk.size_bytes, 20 * 1024 ** 3)
+            self.assertEqual(disk.size_human, "20.0 GiB")
+            self.assertTrue(disk.eligible)
+            self.assertEqual(disk.ineligibility_reasons(), ())
+
+    def test_mounted_partition_makes_disk_ineligible(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_disk(root, "sda", partitions=(1, 2), partition_majmin={1: "8:1", 2: "8:2"})
+            (root / "proc" / "self").mkdir(parents=True)
+            (root / "proc" / "self" / "mountinfo").write_text(
+                "100 1 8:2 / /mnt/data rw,relatime - ext4 /dev/sda2 rw\n"
+                "101 1 8:1 / /boot rw - vfat /dev/sda1 rw\n",
+                encoding="utf-8",
+            )
+            (root / "proc" / "swaps").write_text("Filename Type Size Used Priority\n", encoding="utf-8")
+            disks = discover_disks(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+            )
+            disk = disks[0]
+            self.assertFalse(disk.eligible)
+            reasons = " ".join(disk.ineligibility_reasons())
+            self.assertIn("mounted", reasons)
+            self.assertIn("/dev/sda2", reasons)
+            self.assertIn("/dev/sda1", reasons)
+
+    def test_read_only_small_held_and_swap_disks_are_ineligible(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_disk(root, "sda", read_only=True)
+            make_disk(root, "sdb", gib=8)
+            make_disk(root, "sdc", holders=("dm-0",))
+            make_disk(root, "sdd", partitions=(1,), partition_majmin={1: "8:41"})
+            (root / "proc" / "self").mkdir(parents=True)
+            (root / "proc" / "self" / "mountinfo").write_text("", encoding="utf-8")
+            (root / "proc" / "swaps").write_text(
+                "Filename Type Size Used Priority\n/dev/sdd1 partition 1024 0 -1\n",
+                encoding="utf-8",
+            )
+            disks = discover_disks(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+            )
+            by_name = {disk.name: disk for disk in disks}
+            self.assertIn("read-only", " ".join(by_name["sda"].ineligibility_reasons()))
+            self.assertIn("too small", " ".join(by_name["sdb"].ineligibility_reasons()))
+            self.assertIn("dm-0", " ".join(by_name["sdc"].ineligibility_reasons()))
+            self.assertIn("swap", " ".join(by_name["sdd"].ineligibility_reasons()))
+
+    def test_skip_pseudo_devices_and_include_nvme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_disk(root, "loop0")
+            make_disk(root, "zram0")
+            make_disk(root, "nvme0n1", model="NVMe Drive", partitions=(1, 2))
+            (root / "proc" / "self").mkdir(parents=True)
+            (root / "proc" / "self" / "mountinfo").write_text("", encoding="utf-8")
+            (root / "proc" / "swaps").write_text("Filename Type Size Used Priority\n", encoding="utf-8")
+            disks = discover_disks(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+            )
+            self.assertEqual([disk.name for disk in disks], ["nvme0n1"])
+            self.assertEqual(disks[0].partitions, ("nvme0n1p1", "nvme0n1p2"))
+
+    def test_missing_sysfs_returns_empty(self) -> None:
+        self.assertEqual(discover_disks(sys_block_root=Path("/nonexistent")), [])
+
+    def test_format_size_and_find_disk(self) -> None:
+        self.assertEqual(format_size(20 * 1024 ** 3), "20.0 GiB")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_disk(root, "sda")
+            (root / "proc").mkdir()
+            (root / "proc" / "self").mkdir()
+            (root / "proc" / "self" / "mountinfo").write_text("", encoding="utf-8")
+            (root / "proc" / "swaps").write_text("Filename Type Size Used Priority\n", encoding="utf-8")
+            disks = discover_disks(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+            )
+            self.assertIsNotNone(find_disk(disks, "sda"))
+            self.assertIsNotNone(find_disk(disks, "/dev/sda"))
+            self.assertIsNone(find_disk(disks, "sdz"))
+
+
+if __name__ == "__main__":
+    unittest.main()

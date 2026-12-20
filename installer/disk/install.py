@@ -56,6 +56,7 @@ RSYNC_EXCLUDES = (
     "/etc/systemd/system/znertia-live-setup.service",
     "/etc/systemd/system/graphical.target.wants/znertia-live-setup.service",
     "/etc/live/config.conf.d/010-znertia.conf",
+    "/etc/sudoers.d/live",
 )
 
 CHROOT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

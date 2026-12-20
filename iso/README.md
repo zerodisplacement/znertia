@@ -43,22 +43,45 @@ build does and does not do.
   `--install` on its own, and states clearly that no target-disk installation
   exists.
 
-## What this is not (current limitations)
+## Installer
 
-- **It is not a disk installer.** The existing installer provisions the
-  running Debian 13 system only. There is no target-disk selection,
-  partitioning/formatting, base OS copy/installation, bootloader installation,
-  Secure Boot key signing, or reboot-into-installed-system flow.
-- `znertia-install-live --install` explicitly provisions the running live
-  system (the overlay); a reboot discards it. It is not a disk install.
-- No disk operations are performed by the build, live setup, or installer
-  tests. Do not run installer tests against a machine with attached disks.
-- Secure Boot support is live-build's best-effort shim/GRUB package path; no
-  ZNERTIA signing key is implemented.
-- A real ISO build, boot, and desktop acceptance run has not been performed in
-  the local development environment that lacks `live-build`/root build tools.
-  The GitHub Actions workflow builds and verifies the image manually; boot and
-  installer acceptance still require a disposable UEFI VM.
+- **Kiosk installer UI** (`installer/tui.py`): full-screen monochrome curses
+  interface with ANSI Shadow wordmark. Screens: Welcome, Hardware &
+  compatibility checks, explicit target disk selection (model, capacity,
+  device, removable/ineligible reasons), account creation, partition-layout
+  preview, final confirmation requiring the exact phrase `ERASE <device>`,
+  live progress, completion/reboot, and live-desktop fallback.
+- **Privileged disk backend** (`installer/disk/`): read-only whole-disk
+  discovery refuses mounted, read-only, swap/held, changed, or undersized
+  (< 12 GiB) disks before any command. After confirmation it creates a GPT
+  disk with 1 MiB BIOS boot, 512 MiB FAT32 EFI System partition, and ext4
+  root, copies the complete live Debian/ZNERTIA filesystem, writes fstab,
+  hostname, hosts, locale, keymap, and timezone, creates the user account
+  (password sent via stdin only), cleans live-only units, deploys ZNERTIA
+  runtime/assets and graphical login using the existing installer stages in
+  a chroot, regenerates initramfs, installs GRUB UEFI (with no-NVRAM and
+  removable fallbacks and best-effort BIOS), generates grub.cfg, syncs, and
+  unmounts all mounts even on failure.
+- The password is never passed in argv, logged, or included in public plan
+  serialization; destructive commands run only in the root backend, never in
+  the TUI process.
+- `/usr/local/bin/znertia-install-live` remains available for direct offline
+  installer CLI use from the live desktop.
+
+## Limitations
+
+- The installer erases the selected whole disk with a fixed automatic GPT
+  layout after explicit `ERASE <device>` confirmation. Manual/custom
+  partitioning, disk encryption, LVM, RAID, and dual-boot preservation are
+  not implemented.
+- UEFI boot is the supported installed boot path; a BIOS `grub-install` is
+  attempted when i386-pc modules are available but not treated as verified.
+- Secure Boot uses Debian-signed GRUB/shim packages on the target where
+  available; no ZNERTIA signing key is implemented.
+- Physical hardware boot/installation acceptance is still required on real
+  hardware; automated tests and VM smoke checks are not a substitute.
+- Build and tests never open a real block device for writing. Never run the
+  installer against disks containing valuable data.
 
 ## Layout
 
@@ -84,6 +107,8 @@ iso/
 │           ├── usr/local/bin/znertia-live-session
 │           ├── usr/local/bin/znertia-install-live
 │           └── usr/share/znertia-live/hyprland-fallback.conf
+├── installer/tui.py                      kiosk installer UI
+├── installer/disk/                       disk discovery/plan/backend/chroot helpers
 └── scripts/
     ├── build.sh                          isolated local/CI build driver
     ├── render-package-lists.py           upstream manifest -> package list
@@ -132,8 +157,9 @@ reproducible timestamps; set it explicitly to override.
 
 ## GitHub Actions
 
-[`.github/workflows/iso.yml`](../.github/workflows/iso.yml) is manually
-triggered (`workflow_dispatch`). It runs in a `debian:trixie` container,
+[`.github/workflows/iso.yml`](../.github/workflows/iso.yml) runs on manual
+`workflow_dispatch` and on pushes to `develop`. It runs in a privileged
+`debian:trixie` container,
 installs matching build prerequisites, runs the same `iso/scripts/build.sh`
 used locally, verifies the ISO and SHA-256 checksum, and uploads both as
 workflow artifacts. It never publishes a release or pushes to `main`.

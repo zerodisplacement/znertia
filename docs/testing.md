@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **547 tests** (verified on 2026-12-19 with
+The current suite contains **547 tests** (verified on 2026-12-20 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
 library (tests that inspect a throwaway ISO or exercise the real APT solver
 skip when the optional tool is unavailable). It does not require root, does
@@ -70,7 +70,11 @@ Covered:
   forwarding, and dry-run/no-sudo behavior;
 - `render-package-lists.py`, `fetch-runtime-payload.py` caching/checksum
   failure, `verify-iso.py` checksum/structure checks on a throwaway xorriso
-  image, and `build.sh` prerequisite/path/clean safety.
+  image, and `build.sh` prerequisite/path/clean safety;
+- target-disk installer: read-only disk discovery, mounted/read-only/held/small
+  rejection, partition layout and confirmation validation, target config
+  generation, command sequence and secret handling, mount cleanup on failure,
+  backend CLI and TUI compatibility checks, and chroot target deployment.
 
 ## Static gates
 
@@ -128,10 +132,10 @@ in a `debian:trixie` container or a disposable Debian 13 builder.
 | Network lost during download | Abort with a recoverable message | Unit-tested via fakes |
 | Rerun after success | No destructive changes, empty package plan | Unit-tested |
 | Reboot and graphical login | greetd + cage + gtkgreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Implemented in code; VM acceptance not run |
-| ISO build in Debian 13 container | `iso/scripts/build.sh` produces non-empty ISO and SHA-256; `verify-iso.py` passes | Workflow implemented (manual trigger); not run locally |
-| ISO UEFI boot into Hyprland live session | Live setup runs runtime+deploy, then greetd/Hyprland with deployed config (or static fallback) | Not run |
-| Offline installer from ISO payload | Preflight uses payload; system/runtime stages use only local payload; no network/disk writes | Unit-tested with fakes; VM acceptance not run |
-| Target-disk install | Not implemented: no partitioning, base OS install, or bootloader stage | Explicitly unsupported |
+| ISO build in Debian 13 container | `iso/scripts/build.sh` produces non-empty ISO and SHA-256; `verify-iso.py --check-squashfs` passes | Verified in GitHub Actions (privileged `debian:trixie` container) |
+| ISO UEFI boot into installer UI | Kernel/initramfs/SquashFS/GRUB chain boots into cage+foot kiosk TUI | Pending QEMU/OVMF and physical hardware test |
+| Complete offline target-disk install | Explicit disk selection + confirmation installs base/desktop/user/bootloader and boots independently | Pending QEMU/OVMF and physical hardware test |
+| Manual partitioning/encryption/LVM/RAID/dual-boot | Not implemented; fixed automatic GPT layout only | Explicitly unsupported |
 
 ## Acceptance test
 

@@ -117,6 +117,47 @@ class SystemConfigTests(unittest.TestCase):
             self.assertTrue((root / "run").is_dir())
             self.assertTrue((root / "boot/efi").is_dir())
 
+    def test_sanitize_live_user_removes_runtime_credentials(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc").mkdir()
+            (root / "etc/passwd").write_text(
+                "root:x:0:0:root:/root:/bin/bash\nznertia:x:1000:1000:ZNERTIA Live:/home/znertia:/bin/bash\nalice:x:1001:1001::/home/alice:/bin/bash\n",
+                encoding="utf-8",
+            )
+            (root / "etc/shadow").write_text(
+                "root:*:1:0:99999:7:::\nznertia:$6$livehash:1:0:99999:7:::\n",
+                encoding="utf-8",
+            )
+            (root / "etc/group").write_text(
+                "root:x:0:\nsudo:x:27:znertia\nznertia:x:1000:\nalice:x:1001:\n",
+                encoding="utf-8",
+            )
+            (root / "etc/gshadow").write_text(
+                "root:*::\nznertia:!::\nsudo:*::znertia\n",
+                encoding="utf-8",
+            )
+            (root / "etc/subuid").write_text("znertia:100000:65536\n", encoding="utf-8")
+            (root / "etc/subgid").write_text("znertia:100000:65536\n", encoding="utf-8")
+            (root / "etc/sudoers.d").mkdir()
+            (root / "etc/sudoers.d/live").write_text(
+                "znertia ALL=(ALL) NOPASSWD: ALL\n", encoding="utf-8"
+            )
+            (root / "home/znertia").mkdir(parents=True)
+            (root / "var/lib/live/config").mkdir(parents=True)
+            groups = configure_target_system(
+                root, make_plan(), root_uuid="root", esp_uuid="esp"
+            )
+            self.assertNotIn("znertia", (root / "etc/passwd").read_text())
+            self.assertNotIn("znertia", (root / "etc/shadow").read_text())
+            self.assertNotIn("znertia", (root / "etc/group").read_text())
+            self.assertNotIn("znertia", (root / "etc/gshadow").read_text())
+            self.assertNotIn("znertia", (root / "etc/subuid").read_text())
+            self.assertFalse((root / "etc/sudoers.d/live").exists())
+            self.assertFalse((root / "home/znertia").exists())
+            self.assertFalse((root / "var/lib/live").exists())
+            self.assertNotIn("znertia", groups)
+
     def test_missing_group_file_defaults_to_requested_groups(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

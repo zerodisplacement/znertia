@@ -166,6 +166,70 @@ def unit_file(root: Path, name: str) -> str | None:
     return None
 
 
+
+
+LIVE_USERNAME = "znertia"
+
+
+def sanitize_live_user(root: Path, username: str = LIVE_USERNAME) -> None:
+    """Remove the runtime live-config user and NOPASSWD sudo rule from target.
+
+    The live system's overlay contains the autologin user created by
+    live-config (including /etc/passwd, shadow, group entries, and
+    /etc/sudoers.d/live). Those must never be copied into an installed system.
+    """
+
+    root = Path(root)
+    etc = root / "etc"
+    for name in ("passwd", "shadow", "gshadow", "subuid", "subgid"):
+        path = etc / name
+        if path.is_file():
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            kept = [
+                line
+                for line in lines
+                if not (line.split(":", 1)[0] == username and ":" in line)
+            ]
+            if kept != lines:
+                write_target_file(root, f"etc/{name}", "\n".join(kept) + "\n")
+    for name in ("group", "gshadow"):
+        path = etc / name
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        out: list[str] = []
+        changed = False
+        for line in lines:
+            fields = line.split(":")
+            if fields and fields[0] == username:
+                changed = True
+                continue
+            if len(fields) >= 4 and fields[3]:
+                members = [m for m in fields[3].split(",") if m and m != username]
+                new = ",".join(members)
+                if new != fields[3]:
+                    fields[3] = new
+                    line = ":".join(fields)
+                    changed = True
+            out.append(line)
+        if changed:
+            write_target_file(root, f"etc/{name}", "\n".join(out) + "\n")
+
+    for relative in (
+        "etc/sudoers.d/live",
+        "home/" + username,
+        "var/lib/live",
+        "var/log/live",
+    ):
+        path = root / relative
+        if path.is_dir() and not path.is_symlink():
+            import shutil
+
+            shutil.rmtree(path, ignore_errors=True)
+        elif path.exists() or path.is_symlink():
+            path.unlink(missing_ok=True)
+
+
 def configure_target_system(
     root: Path,
     plan: InstallPlan,
@@ -179,6 +243,7 @@ def configure_target_system(
     """
 
     root = Path(root)
+    sanitize_live_user(root)
     write_target_file(root, "etc/fstab", render_fstab(root_uuid, esp_uuid))
     write_target_file(root, "etc/hostname", plan.hostname + "\n")
     write_target_file(root, "etc/hosts", render_hosts(plan.hostname))
@@ -265,6 +330,7 @@ __all__ = [
     "render_keyboard",
     "render_locale_gen",
     "select_user_groups",
+    "sanitize_live_user",
     "unit_file",
     "write_target_file",
 ]

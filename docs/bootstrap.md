@@ -135,13 +135,15 @@ script or its arguments.
 - No second installer: bootstrap always calls `sh install.sh --install` from the
   complete checkout.
 
-## ISO live foundation
+## ZNERTIA offline installer ISO
 
-The repository also contains an early Debian 13 `live-build` ISO foundation in
-[`iso/`](../iso/README.md) with a Hyprland live session and an offline payload.
-It is not a disk installer: the existing installer still provisions only the
-running Debian 13 system. The offline installer options are documented in the
-[installation guide](install.md#4-iso-live-foundation-and-offline-installer-mode-not-a-disk-installer).
+The repository also contains a Debian 13 `live-build` ISO in
+[`iso/`](../iso/README.md) with the ZNERTIA kiosk disk installer: it discovers
+disks read-only, creates a GPT ESP/root layout after explicit
+`ERASE <device>` confirmation, installs the complete Debian/ZNERTIA base and
+desktop offline, creates the user account, configures graphical login, and
+installs GRUB UEFI. See the
+[installation guide](install.md#4-znertia-offline-installer-iso).
 
 ## Logs and recovery
 

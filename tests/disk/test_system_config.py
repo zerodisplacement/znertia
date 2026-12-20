@@ -37,6 +37,7 @@ def make_plan() -> InstallPlan:
         full_name="Alice Example",
         hostname="znertia-test",
         password="secret1",
+        root_password="rootsecret1",
     )
 
 
@@ -157,6 +158,37 @@ class SystemConfigTests(unittest.TestCase):
             self.assertFalse((root / "home/znertia").exists())
             self.assertFalse((root / "var/lib/live").exists())
             self.assertNotIn("znertia", groups)
+
+    def test_configure_writes_selected_timezone_locale_and_keyboard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = make_plan()
+            custom = InstallPlan(
+                disk_name=plan.disk_name,
+                disk_path=plan.disk_path,
+                disk_model=plan.disk_model,
+                disk_size_bytes=plan.disk_size_bytes,
+                confirmation=plan.confirmation,
+                username=plan.username,
+                full_name=plan.full_name,
+                hostname="anton-box",
+                password=plan.password,
+                root_password=plan.root_password,
+                keyboard_layout="in",
+                locale="hi_IN.UTF-8",
+                timezone="Asia/Kolkata",
+            )
+            (root / "etc").mkdir()
+            (root / "etc/locale.gen").write_text("# en_US.UTF-8 UTF-8\n", encoding="utf-8")
+            configure_target_system(
+                root, custom, root_uuid="root-uuid", esp_uuid="esp-uuid"
+            )
+            self.assertEqual((root / "etc/timezone").read_text().strip(), "Asia/Kolkata")
+            self.assertEqual(os.readlink(root / "etc/localtime"), "/usr/share/zoneinfo/Asia/Kolkata")
+            self.assertEqual((root / "etc/default/locale").read_text().strip(), "LANG=hi_IN.UTF-8")
+            self.assertIn("hi_IN.UTF-8 UTF-8", (root / "etc/locale.gen").read_text())
+            self.assertIn('XKBLAYOUT="in"', (root / "etc/default/keyboard").read_text())
+            self.assertEqual((root / "etc/hostname").read_text().strip(), "anton-box")
 
     def test_missing_group_file_defaults_to_requested_groups(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

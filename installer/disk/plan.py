@@ -9,6 +9,7 @@ phrase ``ERASE <device path>``. No default disk is assumed.
 from __future__ import annotations
 
 import re
+import zoneinfo
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
@@ -68,6 +69,7 @@ class InstallPlan:
     full_name: str
     hostname: str
     password: str = field(repr=False, compare=False)
+    root_password: str = field(repr=False, compare=False)
     keyboard_layout: str = "us"
     locale: str = "en_US.UTF-8"
     timezone: str = "Etc/UTC"
@@ -93,6 +95,7 @@ class InstallPlan:
         }
         if include_secret:
             data["password"] = self.password
+            data["root_password"] = self.root_password
         return data
 
     def backend_payload(self) -> dict[str, Any]:
@@ -115,6 +118,7 @@ class InstallPlan:
                 full_name=str(data["full_name"]),
                 hostname=str(data["hostname"]),
                 password=str(data["password"]),
+                root_password=str(data["root_password"]),
                 keyboard_layout=str(data.get("keyboard_layout", "us")),
                 locale=str(data.get("locale", "en_US.UTF-8")),
                 timezone=str(data.get("timezone", "Etc/UTC")),
@@ -182,11 +186,18 @@ def layout_for(disk: DiskInfo) -> tuple[PartitionSpec, ...]:
     )
 
 
-def validate_account_fields(
+def _password_errors(label: str, value: str) -> list[str]:
+    if not value or len(value) < 6 or len(value) > 1024:
+        return [f"{label} must be between 6 and 1024 characters"]
+    if any(ch in value for ch in "\x00\r\n"):
+        return [f"{label} must not contain NUL or newline characters"]
+    return []
+
+
+def validate_system_fields(
     *,
     username: str,
     full_name: str,
-    password: str,
     hostname: str,
     keyboard_layout: str = "us",
     locale: str = "en_US.UTF-8",
@@ -206,20 +217,77 @@ def validate_account_fields(
         errors.append("full name must not contain control characters")
     if not HOSTNAME_RE.fullmatch(hostname) or len(hostname) > 63:
         errors.append("hostname must be 1-63 letters, digits, or hyphens")
-    if not password or len(password) < 6 or len(password) > 1024:
-        errors.append("password must be between 6 and 1024 characters")
-    elif any(ch in password for ch in "\x00\r\n"):
-        errors.append("password must not contain NUL or newline characters")
     if not KEYBOARD_RE.fullmatch(keyboard_layout):
         errors.append("keyboard layout contains invalid characters")
     if not LOCALE_RE.fullmatch(locale):
         errors.append("locale contains invalid characters")
-    if not TIMEZONE_RE.fullmatch(timezone) or ".." in timezone:
+    if (
+        not TIMEZONE_RE.fullmatch(timezone)
+        or ".." in timezone
+        or timezone.startswith("/")
+    ):
         errors.append("timezone contains invalid characters")
+    else:
+        try:
+            zoneinfo.ZoneInfo(timezone)
+        except (ValueError, zoneinfo.ZoneInfoNotFoundError):
+            errors.append(f"unknown timezone: {timezone}")
     if theme not in {"nord", "everforest"}:
         errors.append("theme must be 'nord' or 'everforest'")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", session_id):
         errors.append("session id contains invalid characters")
+    return errors
+
+
+def validate_passwords(
+    *,
+    password: str,
+    root_password: str,
+    password_confirm: str | None = None,
+    root_password_confirm: str | None = None,
+) -> list[str]:
+    errors = _password_errors("password", password)
+    errors.extend(_password_errors("root password", root_password))
+    if password_confirm is not None and password != password_confirm:
+        errors.append("passwords do not match")
+    if root_password_confirm is not None and root_password != root_password_confirm:
+        errors.append("root passwords do not match")
+    return errors
+
+
+def validate_account_fields(
+    *,
+    username: str,
+    full_name: str,
+    password: str,
+    root_password: str,
+    hostname: str,
+    password_confirm: str | None = None,
+    root_password_confirm: str | None = None,
+    keyboard_layout: str = "us",
+    locale: str = "en_US.UTF-8",
+    timezone: str = "Etc/UTC",
+    theme: str = "nord",
+    session_id: str = "znertia",
+) -> list[str]:
+    errors = validate_system_fields(
+        username=username,
+        full_name=full_name,
+        hostname=hostname,
+        keyboard_layout=keyboard_layout,
+        locale=locale,
+        timezone=timezone,
+        theme=theme,
+        session_id=session_id,
+    )
+    errors.extend(
+        validate_passwords(
+            password=password,
+            root_password=root_password,
+            password_confirm=password_confirm,
+            root_password_confirm=root_password_confirm,
+        )
+    )
     return errors
 
 
@@ -228,6 +296,7 @@ def _validate_text_fields(plan: InstallPlan) -> None:
         username=plan.username,
         full_name=plan.full_name,
         password=plan.password,
+        root_password=plan.root_password,
         hostname=plan.hostname,
         keyboard_layout=plan.keyboard_layout,
         locale=plan.locale,
@@ -314,5 +383,7 @@ __all__ = [
     "layout_for",
     "partition_paths",
     "validate_account_fields",
+    "validate_passwords",
     "validate_plan",
+    "validate_system_fields",
 ]

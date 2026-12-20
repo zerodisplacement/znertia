@@ -100,6 +100,7 @@ class DiskInstallTests(unittest.TestCase):
             full_name="Alice Example",
             hostname="znertia-test",
             password="secret-pass-1",
+            root_password="root-secret-pass-1",
         )
 
     def call(self, runner: RecordingRunner, progress: Progress | None = None, **overrides):
@@ -146,12 +147,16 @@ class DiskInstallTests(unittest.TestCase):
         self.assertTrue(any("update-initramfs" in command for command in commands))
         # No shell strings anywhere.
         self.assertFalse(any(command[0] in {"sh", "bash"} for command in commands))
-        # Password only appears through stdin for chpasswd, never argv/log.
+        # Both passwords only appear through stdin for chpasswd, never argv/log.
         chpasswd = [(cmd, stdin) for cmd, stdin in runner.commands if "chpasswd" in cmd]
-        self.assertEqual(len(chpasswd), 1)
+        self.assertEqual(len(chpasswd), 2)
         self.assertEqual(chpasswd[0][1], "alice:secret-pass-1\n")
+        self.assertEqual(chpasswd[1][1], "root:root-secret-pass-1\n")
         self.assertFalse(any("secret-pass-1" in " ".join(cmd) for cmd in commands))
+        self.assertFalse(any("root-secret-pass-1" in " ".join(cmd) for cmd in commands))
+        self.assertFalse(any("passwd" in command and "-l" in command for command in commands))
         self.assertNotIn("secret-pass-1", "\n".join(progress.steps))
+        self.assertNotIn("root-secret-pass-1", "\n".join(progress.steps))
         # Service cleanup/unmount order: bind mounts removed in reverse.
         umounts = [command[-1] for command in commands if command[0] == "umount"]
         self.assertIn(str(self.target), umounts)
@@ -186,6 +191,7 @@ class DiskInstallTests(unittest.TestCase):
             full_name=self.plan.full_name,
             hostname=self.plan.hostname,
             password=self.plan.password,
+            root_password=self.plan.root_password,
         )
         with self.assertRaises(DiskInstallError) as raised:
             run_disk_install(

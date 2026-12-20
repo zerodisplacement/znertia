@@ -351,7 +351,10 @@ def _perform_install(
     progress.done("copy")
 
     # -- target base configuration ----------------------------------------
-    progress.step("configure", "Configuring hostname, fstab, locale, keymap, and user account")
+    progress.step(
+        "configure",
+        "Configuring hostname, timezone, locale, keymap, and user/root accounts",
+    )
     executor.run(["udevadm", "settle", "--timeout=30"], allow_failure=True, timeout=60.0, action="udevadm settle")
     root_uuid = _blkid_uuid(executor, paths["root"])
     esp_uuid = _blkid_uuid(executor, paths["esp"])
@@ -420,10 +423,10 @@ def _perform_install(
         action="set target user password",
     )
     executor.run(
-        [*chroot, "passwd", "-l", "root"],
+        [*chroot, "chpasswd"],
+        input_text=f"root:{plan.root_password}\n",
         timeout=60.0,
-        allow_failure=True,
-        action="lock target root password",
+        action="set target root password",
     )
     progress.done("configure")
 

@@ -57,6 +57,9 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertEqual(manifest["desktop"], "hyprland")
         caps = manifest["capabilities"]
         self.assertTrue(caps["live_boot_uefi"])
+        self.assertTrue(caps["live_boot_bios"])
+        self.assertTrue(caps["live_usb_boot"])
+        self.assertEqual(manifest["boot_mode"], "hybrid")
         self.assertTrue(caps["offline_apt_payload"])
         self.assertTrue(caps["offline_runtime_payload"])
         self.assertTrue(caps["existing_installer_offline_mode"])
@@ -78,7 +81,7 @@ class IsoManifestAndConfigTests(unittest.TestCase):
             "--architecture amd64",
             "--backports true",
             "--binary-images iso-hybrid",
-            "--bootloaders grub-efi",
+            '--bootloaders "grub-pc grub-efi"',
             "--debian-installer none",
             '--image-name "znertia"',
             "--bootappend-live \"boot=live components quiet splash loglevel=3\"",

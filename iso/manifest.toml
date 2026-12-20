@@ -10,7 +10,7 @@ architecture = "amd64"
 distribution = "trixie"
 distribution_name = "Debian GNU/Linux 13 (trixie)"
 desktop = "hyprland"
-boot_mode = "uefi"
+boot_mode = "hybrid"
 build_system = "live-build"
 live_user = "znertia"
 live_password = "live"
@@ -34,6 +34,7 @@ require_checksums = true
 
 [capabilities]
 live_boot_uefi = true
+live_boot_bios = true
 live_usb_boot = true
 live_hyprland_desktop = true
 offline_apt_payload = true

@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Iterable
 
 MIN_INSTALL_DISK_BYTES = 12 * 1024 * 1024 * 1024  # 12 GiB
+LIVE_MEDIUM_MOUNTPOINTS = (
+    "/run/live/medium",
+    "/lib/live/mount/medium",
+)
 _SKIP_PREFIXES = (
     "loop",
     "ram",
@@ -180,9 +184,17 @@ def discover_disks(
     mounts = _parse_mountinfo(Path(mountinfo_path))
     mounted_by_majmin: dict[str, list[str]] = {}
     mounted_by_source: dict[str, list[str]] = {}
+    live_medium_majmin: set[str] = set()
+    live_medium_sources: set[str] = set()
     for mount in mounts:
         mounted_by_majmin.setdefault(mount.majmin, []).append(mount.mountpoint)
         mounted_by_source.setdefault(mount.source, []).append(mount.mountpoint)
+        mountpoint = mount.mountpoint.rstrip("/") or "/"
+        if mountpoint in LIVE_MEDIUM_MOUNTPOINTS:
+            if mount.majmin:
+                live_medium_majmin.add(mount.majmin)
+            if mount.source.startswith("/dev/"):
+                live_medium_sources.add(mount.source)
     swaps = _parse_swaps(Path(swaps_path))
 
     disks: list[DiskInfo] = []
@@ -237,6 +249,8 @@ def discover_disks(
             source = str(dev_root / block)
             for mountpoint in mounted_by_source.get(source, ()):
                 reasons.append(f"/dev/{block} mounted at {mountpoint}")
+            if (majmin and majmin in live_medium_majmin) or source in live_medium_sources:
+                reasons.append(f"/dev/{block} is the live installation medium")
             if source in swaps:
                 reasons.append(f"/dev/{block} used as swap")
 
@@ -272,6 +286,7 @@ def find_disk(disks: Iterable[DiskInfo], name: str) -> DiskInfo | None:
 __all__ = [
     "DiskError",
     "DiskInfo",
+    "LIVE_MEDIUM_MOUNTPOINTS",
     "MIN_INSTALL_DISK_BYTES",
     "discover_disks",
     "find_disk",

@@ -13,7 +13,7 @@ exec lb config noauto \
     --archive-areas "main contrib non-free-firmware" \
     --backports true \
     --binary-images iso-hybrid \
-    --bootloaders grub-efi \
+    --bootloaders "grub-pc grub-efi" \
     --uefi-secure-boot auto \
     --initsystem systemd \
     --initramfs live-boot \

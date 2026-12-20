@@ -36,6 +36,7 @@ def plan_for(target: DiskInfo, **overrides: object) -> InstallPlan:
         "full_name": "Alice Example",
         "hostname": "znertia",
         "password": "correct-horse",
+        "root_password": "root-horse",
     }
     values.update(overrides)
     return InstallPlan(**values)  # type: ignore[arg-type]
@@ -127,14 +128,16 @@ class PlanValidationTests(unittest.TestCase):
             username="root",
             full_name="",
             password="short",
+            root_password="bad",
             hostname="-bad-",
         )
-        self.assertEqual(len(errors), 4)
+        self.assertEqual(len(errors), 5)
         self.assertTrue(
             validate_account_fields(
                 username="alice",
                 full_name="Alice Example",
                 password="secret1",
+                root_password="rootsecret1",
                 hostname="znertia",
             )
             == []
@@ -144,16 +147,30 @@ class PlanValidationTests(unittest.TestCase):
         with self.assertRaises(DiskError):
             validate_plan(plan_for(disk(), password="bad"), disks=[disk()])
         with self.assertRaises(DiskError):
+            validate_plan(plan_for(disk(), root_password="bad"), disks=[disk()])
+        with self.assertRaises(DiskError):
             validate_plan(plan_for(disk(), hostname="bad host"), disks=[disk()])
+        with self.assertRaises(DiskError):
+            validate_plan(plan_for(disk(), timezone="Mars/Olympus"), disks=[disk()])
+        nested = plan_for(
+            target := disk(),
+            timezone="Asia/Kolkata",
+            locale="hi_IN.UTF-8",
+            keyboard_layout="in",
+        )
+        self.assertEqual(validate_plan(nested, disks=[target]), target)
 
-    def test_plan_serialization_hides_password_by_default(self) -> None:
+    def test_plan_serialization_hides_passwords_by_default(self) -> None:
         target = disk()
         plan = plan_for(target)
         self.assertNotIn("correct-horse", repr(plan))
+        self.assertNotIn("root-horse", repr(plan))
         public = plan.to_dict()
         self.assertNotIn("password", public)
+        self.assertNotIn("root_password", public)
         backend = plan.to_dict(include_secret=True)
         self.assertEqual(backend["password"], "correct-horse")
+        self.assertEqual(backend["root_password"], "root-horse")
         rebuilt = InstallPlan.from_dict(backend)
         self.assertEqual(rebuilt, plan)
 

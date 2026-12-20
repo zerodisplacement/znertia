@@ -13,7 +13,13 @@ VERIFY = REPO_ROOT / "iso" / "scripts" / "verify-iso.py"
 XORRISO = shutil.which("xorriso")
 
 
-def make_iso(root: Path, iso: Path, *, include_uefi: bool = True) -> None:
+def make_iso(
+    root: Path,
+    iso: Path,
+    *,
+    include_uefi: bool = True,
+    hybrid: bool = True,
+) -> None:
     (root / "live").mkdir(parents=True, exist_ok=True)
     (root / "boot" / "grub").mkdir(parents=True, exist_ok=True)
     (root / "live" / "vmlinuz-6.12-amd64").write_bytes(b"kernel")
@@ -21,20 +27,45 @@ def make_iso(root: Path, iso: Path, *, include_uefi: bool = True) -> None:
     (root / "live" / "filesystem.squashfs").write_bytes(b"squashfs")
     (root / "boot" / "grub" / "grub.cfg").write_text("set default=0\n", encoding="utf-8")
     if include_uefi:
-        (root / "boot" / "grub" / "efi.img").write_bytes(b"efi")
+        (root / "boot" / "grub" / "efi.img").write_bytes(b"\0" * 65536)
+    command = [
+        XORRISO,
+        "-as",
+        "mkisofs",
+        "-R",
+        "-J",
+        "-V",
+        "ZNERTIA",
+    ]
+    if hybrid and include_uefi:
+        (root / "boot" / "grub" / "boot_hybrid.img").write_bytes(
+            b"\xfa" + b"\0" * 511
+        )
+        (root / "boot" / "grub" / "grub_eltorito").write_bytes(b"\0" * 65536)
+        command.extend(
+            [
+                "--grub2-boot-info",
+                "--grub2-mbr",
+                str(root / "boot" / "grub" / "boot_hybrid.img"),
+                "-efi-boot-part",
+                "--efi-boot-image",
+                "-no-emul-boot",
+                "-boot-load-size",
+                "4",
+                "-boot-info-table",
+                "-b",
+                "boot/grub/grub_eltorito",
+                "-eltorito-alt-boot",
+                "-e",
+                "boot/grub/efi.img",
+                "-no-emul-boot",
+                "-isohybrid-gpt-basdat",
+                "-isohybrid-apm-hfsplus",
+            ]
+        )
+    command.extend(["-o", str(iso), str(root)])
     result = subprocess.run(
-        [
-            XORRISO,
-            "-as",
-            "mkisofs",
-            "-R",
-            "-J",
-            "-V",
-            "ZNERTIA",
-            "-o",
-            str(iso),
-            str(root),
-        ],
+        command,
         text=True,
         capture_output=True,
         check=False,
@@ -83,6 +114,15 @@ class VerifyIsoTests(unittest.TestCase):
             completed = self.run_verify(iso)
             self.assertNotEqual(completed.returncode, 0)
             self.assertIn("UEFI boot support", completed.stderr)
+
+    def test_non_hybrid_iso_fails_usb_boot_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            iso = root / "znertia-amd64.hybrid.iso"
+            make_iso(root / "iso-root", iso, hybrid=False)
+            completed = self.run_verify(iso)
+            self.assertNotEqual(completed.returncode, 0)
+            self.assertIn("hybrid", completed.stderr)
 
     def test_missing_iso_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

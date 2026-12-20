@@ -10,7 +10,15 @@ from unittest import mock
 from installer.disk import cli
 from installer.disk.devices import DiskInfo
 from installer.disk.plan import InstallPlan, confirmation_phrase
-from installer.tui import collect_checks, load_wordmark
+from installer.tui import (
+    InstallerUI,
+    collect_checks,
+    filter_picker_options,
+    load_keyboard_options,
+    load_locale_options,
+    load_timezone_options,
+    load_wordmark,
+)
 
 
 def write_minimal_upstream(path: Path) -> None:
@@ -74,6 +82,7 @@ class BackendCliTests(unittest.TestCase):
             full_name="Alice Example",
             hostname="znertia-test",
             password="secret-pass-1",
+            root_password="root-secret-pass-1",
         )
         return plan.backend_payload()
 
@@ -121,10 +130,12 @@ class BackendCliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(seen["plan"].username, "alice")
         self.assertEqual(seen["plan"].password, "secret-pass-1")
+        self.assertEqual(seen["plan"].root_password, "root-secret-pass-1")
         text = output.getvalue()
         self.assertIn("STEP|partition|fixture", text)
         self.assertIn("RESULT|success", text)
         self.assertNotIn("secret-pass-1", text)
+        self.assertNotIn("root-secret-pass-1", text)
 
     def test_install_mismatched_expected_disk_is_rejected(self) -> None:
         payload = self.plan_payload()
@@ -208,6 +219,106 @@ class TuiPureFunctionTests(unittest.TestCase):
             )
             failed = {check.key for check in checks_bad if check.fatal}
             self.assertEqual(failed, {"arch", "root", "payload", "disks"})
+
+
+class TuiPickerAndFormTests(unittest.TestCase):
+    def test_timezone_keyboard_and_locale_options_and_filtering(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tab = root / "zone1970.tab"
+            tab.write_text(
+                "# fixture\n"
+                "IN\t+2232+08822\tAsia/Kolkata\tIndia\n"
+                "US\t+404251-0740023\tAmerica/New_York\tUS\n",
+                encoding="utf-8",
+            )
+            timezones = load_timezone_options(tab)
+            values = [value for value, _ in timezones]
+            self.assertEqual(values[0], "Etc/UTC")
+            self.assertIn("Asia/Kolkata", values)
+            self.assertIn("America/New_York", values)
+            filtered = filter_picker_options(timezones, "kolkata")
+            self.assertEqual([value for value, _ in filtered], ["Asia/Kolkata"])
+            filtered = filter_picker_options(timezones, "new york")
+            self.assertEqual([value for value, _ in filtered], ["America/New_York"])
+            self.assertEqual(filter_picker_options(timezones, ""), timezones)
+
+            rules = root / "base.lst"
+            rules.write_text(
+                "! layout\n"
+                "  us              English (US)\n"
+                "  in              Indian\n"
+                "! variant\n"
+                "  nodeadkeys      German\n",
+                encoding="utf-8",
+            )
+            keymaps = load_keyboard_options(rules)
+            self.assertEqual([value for value, _ in keymaps], ["us", "in"])
+            self.assertIn("us", [value for value, _ in load_keyboard_options(root / "missing")])
+            locales = load_locale_options()
+            self.assertIn("en_US.UTF-8", [value for value, _ in locales])
+            self.assertIn("hi_IN.UTF-8", [value for value, _ in locales])
+
+    def test_tui_collects_timezone_hostname_and_root_password(self) -> None:
+        ui = InstallerUI()
+        ui.form.update(
+            {
+                "full_name": "Alice Example",
+                "username": "alice",
+                "hostname": "anton-box",
+                "timezone": "Asia/Kolkata",
+                "keyboard_layout": "in",
+                "locale": "hi_IN.UTF-8",
+            }
+        )
+        target = DiskInfo(
+            name="sda",
+            path="/dev/sda",
+            model="Example SSD",
+            vendor="ACME",
+            size_bytes=20 * 1024 ** 3,
+            removable=False,
+            read_only=False,
+        )
+        ui.selected_disk = target
+        ui._submit_system_settings()
+        self.assertEqual(ui.screen, "passwords")
+        ui.password = "secret1"
+        ui.password_confirm = "mismatch"
+        ui.root_password = "rootsecret"
+        ui.root_password_confirm = "rootsecret"
+        ui._submit_passwords()
+        self.assertEqual(ui.screen, "passwords")
+        self.assertIn("do not match", ui.form_error)
+        ui.password_confirm = "secret1"
+        ui._submit_passwords()
+        self.assertEqual(ui.screen, "confirm")
+        ui.confirm_text = confirmation_phrase(target)
+        plan = ui._build_plan()
+        self.assertEqual(plan.hostname, "anton-box")
+        self.assertEqual(plan.timezone, "Asia/Kolkata")
+        self.assertEqual(plan.locale, "hi_IN.UTF-8")
+        self.assertEqual(plan.keyboard_layout, "in")
+        self.assertEqual(plan.root_password, "rootsecret")
+        self.assertNotIn("rootsecret", repr(plan))
+        self.assertNotIn("root_password", plan.to_dict())
+
+    def test_tui_rejects_unknown_timezone_and_supports_picker(self) -> None:
+        ui = InstallerUI()
+        ui.form["timezone"] = "Mars/Olympus"
+        ui._submit_system_settings()
+        self.assertEqual(ui.screen, "welcome")
+        self.assertIn("unknown timezone", ui.form_error)
+        ui.field_index = 3
+        ui._open_picker("timezone")
+        self.assertEqual(ui.screen, "picker")
+        self.assertTrue(ui.picker_filtered)
+        ui.picker_filter = "kolkata"
+        ui._refresh_picker()
+        if ui.picker_filtered:
+            ui._accept_picker()
+            self.assertEqual(ui.screen, "account")
+            self.assertEqual(ui.form["timezone"], "Asia/Kolkata")
 
 
 if __name__ == "__main__":

@@ -16,11 +16,13 @@ import locale
 import os
 import platform
 import queue
+import re
 import subprocess
 import sys
 import textwrap
 import threading
 import time
+import zoneinfo
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -39,7 +41,8 @@ from installer.disk.plan import (  # noqa: E402
     InstallPlan,
     confirmation_phrase,
     layout_for,
-    validate_account_fields,
+    validate_passwords,
+    validate_system_fields,
 )
 from installer.lib.payload import inspect_payload  # noqa: E402
 from installer.lib.runner import Runner  # noqa: E402
@@ -48,6 +51,174 @@ PAYLOAD_ROOT = Path("/opt/znertia/payload")
 BRANDING_UNICODE = REPO_ROOT / "src" / "branding" / "znertia-wordmark.txt"
 BRANDING_ASCII = REPO_ROOT / "src" / "branding" / "znertia-wordmark.ascii.txt"
 LIVE_SESSION_EXIT_CODE = 42
+DEFAULT_ZONEINFO_TAB = Path("/usr/share/zoneinfo/zone1970.tab")
+DEFAULT_XKB_RULES = Path("/usr/share/X11/xkb/rules/base.lst")
+
+SYSTEM_FIELDS = (
+    ("full_name", "Full name", "text"),
+    ("username", "Username", "text"),
+    ("hostname", "Hostname", "text"),
+    ("timezone", "Timezone", "picker"),
+    ("keyboard_layout", "Keyboard layout", "picker"),
+    ("locale", "Locale", "picker"),
+)
+PASSWORD_FIELDS = (
+    ("password", "User password", "password"),
+    ("password_confirm", "Confirm user password", "password_confirm"),
+    ("root_password", "Root password", "root_password"),
+    ("root_password_confirm", "Confirm root password", "root_password_confirm"),
+)
+SUPPORTED_LOCALES = (
+    ("en_US.UTF-8", "English (United States)"),
+    ("en_GB.UTF-8", "English (United Kingdom)"),
+    ("de_DE.UTF-8", "German"),
+    ("fr_FR.UTF-8", "French"),
+    ("es_ES.UTF-8", "Spanish"),
+    ("it_IT.UTF-8", "Italian"),
+    ("pt_BR.UTF-8", "Portuguese (Brazil)"),
+    ("ru_RU.UTF-8", "Russian"),
+    ("hi_IN.UTF-8", "Hindi"),
+    ("ja_JP.UTF-8", "Japanese"),
+    ("zh_CN.UTF-8", "Chinese (Simplified)"),
+    ("ko_KR.UTF-8", "Korean"),
+    ("pl_PL.UTF-8", "Polish"),
+    ("nl_NL.UTF-8", "Dutch"),
+    ("tr_TR.UTF-8", "Turkish"),
+)
+FALLBACK_KEYMAPS = (
+    ("us", "English (US)"),
+    ("gb", "English (UK)"),
+    ("de", "German"),
+    ("fr", "French"),
+    ("es", "Spanish"),
+    ("it", "Italian"),
+    ("pt", "Portuguese"),
+    ("br", "Portuguese (Brazil)"),
+    ("in", "Indian"),
+    ("ru", "Russian"),
+    ("pl", "Polish"),
+    ("nl", "Dutch"),
+    ("se", "Swedish"),
+    ("no", "Norwegian"),
+    ("dk", "Danish"),
+    ("fi", "Finnish"),
+    ("tr", "Turkish"),
+    ("jp", "Japanese"),
+    ("cn", "Chinese"),
+    ("kr", "Korean"),
+)
+FALLBACK_TIMEZONES = (
+    "Asia/Kolkata",
+    "Asia/Tokyo",
+    "Asia/Singapore",
+    "Europe/London",
+    "Europe/Berlin",
+    "Europe/Paris",
+    "America/New_York",
+    "America/Chicago",
+    "America/Los_Angeles",
+    "Australia/Sydney",
+)
+
+
+def _utc_offset_label(value: str) -> str:
+    try:
+        now = dt.datetime.now(dt.timezone.utc).astimezone(zoneinfo.ZoneInfo(value))
+    except Exception:  # noqa: BLE001 - unavailable tzdata for a single zone
+        return ""
+    offset = now.utcoffset()
+    if offset is None:
+        return ""
+    total_minutes = int(offset.total_seconds() // 60)
+    sign = "+" if total_minutes >= 0 else "-"
+    total_minutes = abs(total_minutes)
+    return f"UTC{sign}{total_minutes // 60:02d}:{total_minutes % 60:02d}"
+
+
+def load_timezone_options(
+    tab_path: Path = DEFAULT_ZONEINFO_TAB,
+) -> list[tuple[str, str]]:
+    zones = {"Etc/UTC"}
+    try:
+        lines = Path(tab_path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        columns = stripped.split("\t")
+        if len(columns) >= 3:
+            value = columns[2].strip()
+            if value:
+                zones.add(value)
+    if len(zones) == 1:
+        zones.update(FALLBACK_TIMEZONES)
+    ordered = sorted(zones, key=lambda value: (value != "Etc/UTC", value.lower()))
+    options: list[tuple[str, str]] = []
+    for value in ordered:
+        if value == "Etc/UTC":
+            label = "UTC — Coordinated Universal Time"
+        else:
+            offset = _utc_offset_label(value)
+            label = f"{value}  ({offset})" if offset else value
+        options.append((value, label))
+    return options
+
+
+def load_keyboard_options(
+    rules_path: Path = DEFAULT_XKB_RULES,
+) -> list[tuple[str, str]]:
+    options: list[tuple[str, str]] = []
+    try:
+        lines = Path(rules_path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        lines = []
+    in_layout = False
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("!"):
+            in_layout = stripped == "! layout"
+            continue
+        if not in_layout:
+            continue
+        parts = stripped.split(None, 1)
+        if len(parts) != 2:
+            continue
+        code, description = parts
+        if not re.fullmatch(r"[A-Za-z0-9_,-]{1,64}", code):
+            continue
+        options.append((code, description.strip()))
+    if not options:
+        options = list(FALLBACK_KEYMAPS)
+    seen: set[str] = set()
+    result: list[tuple[str, str]] = []
+    for code, description in options:
+        if code in seen:
+            continue
+        seen.add(code)
+        result.append((code, f"{description} ({code})"))
+    return result
+
+
+def load_locale_options() -> list[tuple[str, str]]:
+    return [(value, f"{label}  ({value})") for value, label in SUPPORTED_LOCALES]
+
+
+def filter_picker_options(
+    options: list[tuple[str, str]], query: str
+) -> list[tuple[str, str]]:
+    terms = [term for term in query.lower().split() if term]
+    if not terms:
+        return list(options)
+    matched: list[tuple[str, str]] = []
+    for value, label in options:
+        haystack = f"{value} {label}".lower()
+        if all(term in haystack for term in terms):
+            matched.append((value, label))
+    return matched
 
 
 @dataclass(frozen=True)
@@ -232,11 +403,21 @@ class InstallerUI:
             "full_name": "ZNERTIA User",
             "hostname": "znertia",
             "keyboard_layout": "us",
+            "timezone": "Etc/UTC",
+            "locale": "en_US.UTF-8",
         }
         self.password = ""
         self.password_confirm = ""
+        self.root_password = ""
+        self.root_password_confirm = ""
         self.field_index = 0
         self.form_error = ""
+        self.picker_kind = ""
+        self.picker_options: list[tuple[str, str]] = []
+        self.picker_filtered: list[tuple[str, str]] = []
+        self.picker_filter = ""
+        self.picker_cursor = 0
+        self._picker_cache: dict[str, list[tuple[str, str]]] = {}
         self.confirm_text = ""
         self.confirm_error = ""
         self.failure_message = ""
@@ -249,6 +430,7 @@ class InstallerUI:
         self.progress_thread: threading.Thread | None = None
         self.progress_exit_code: int | None = None
         self.complete_message = ""
+        self._click_regions: list[tuple[int, int, int, str, int]] = []
         self.log_path = Path.home() / ".local" / "state" / "znertia" / "installer-ui.log"
 
     # -- logging (never includes secrets) ---------------------------------
@@ -338,13 +520,19 @@ class InstallerUI:
             if index in disabled:
                 attrs = curses.A_DIM
             text = f"{marker}{option}"
-            self._put(y + index, max(2, (width - len(text)) // 2), text, attrs)
+            x = max(2, (width - len(text)) // 2)
+            self._put(y + index, x, text, attrs)
+            if index not in disabled:
+                self._click_regions.append(
+                    (y + index, x, x + len(text), "menu", index)
+                )
 
     def _wrap(self, text: str, width: int) -> list[str]:
         return textwrap.wrap(text, width=max(10, width)) or [""]
 
     # -- screens -----------------------------------------------------------
     def draw(self) -> None:
+        self._click_regions = []
         if self.screen == "welcome":
             self._draw_welcome()
         elif self.screen == "checks":
@@ -353,6 +541,10 @@ class InstallerUI:
             self._draw_disks()
         elif self.screen == "account":
             self._draw_account()
+        elif self.screen == "passwords":
+            self._draw_passwords()
+        elif self.screen == "picker":
+            self._draw_picker()
         elif self.screen == "confirm":
             self._draw_confirm()
         elif self.screen == "progress":
@@ -447,29 +639,50 @@ class InstallerUI:
             elif not eligible:
                 attr = curses.A_DIM
             self._put(row, 2, line[: width - 3], attr)
+            if eligible:
+                disk_index = next(
+                    (
+                        index
+                        for index, candidate in enumerate(self.selectable)
+                        if candidate.name == disk.name
+                    ),
+                    -1,
+                )
+                if disk_index >= 0:
+                    self._click_regions.append(
+                        (row, 2, width - 1, "disk", disk_index)
+                    )
             row += 1
         self._put(bottom - 1, 2, "Every partition on the selected disk will be erased after confirmation."[: width - 3], curses.A_DIM)
 
     def _draw_account(self) -> None:
         row, bottom = self._draw_shell(
-            "CREATE YOUR ACCOUNT",
-            "[Tab/↑/↓] field   [Enter] next/continue   [Esc] back",
+            "SYSTEM & ACCOUNT SETUP",
+            "[Tab/↑/↓] field   [Enter] next/choose   [Ctrl+U] clear   [Esc] back",
         )
         height, width = self._size()
-        fields = self._account_fields()
+        fields = list(self._system_fields())
         label_width = max(len(label) for _, label, _ in fields) + 2
-        for index, (key, label, masked) in enumerate(fields):
-            if row >= bottom - 3:
+        for index, (key, label, kind) in enumerate(fields):
+            if row >= bottom - 4:
                 break
-            if masked:
-                value = "*" * len(self.password if key == "password" else self.password_confirm)
-            else:
-                value = str(self.form.get(key, ""))
+            value = str(self.form.get(key, ""))
             active = index == self.field_index
             marker = "▸" if active else " "
             attr = curses.A_REVERSE if active else 0
+            if kind == "picker" and active:
+                value = f"{value}  [Enter to choose]"
             text = f"{marker} {label.ljust(label_width)} {value}"
             self._put(row, 4, text[: width - 6], attr)
+            self._click_regions.append((row, 4, width - 2, "field", index))
+            row += 1
+        if row < bottom - 3:
+            active = self.field_index == len(fields)
+            marker = "▸" if active else " "
+            attr = curses.A_REVERSE if active else 0
+            text = f"{marker} Continue to passwords"
+            self._put(row, 4, text, attr)
+            self._click_regions.append((row, 4, 4 + len(text), "continue", 0))
             row += 1
         row += 1
         if self.form_error:
@@ -477,12 +690,110 @@ class InstallerUI:
                 self._put(row, 4, line, curses.A_BOLD)
                 row += 1
         else:
-            self._put(row, 4, "Password is never logged or stored in plain text."[: width - 6], curses.A_DIM)
+            self._put(
+                row,
+                4,
+                "Choose timezone, keyboard layout, and locale with Enter. Name, username, and hostname are editable."[: width - 6],
+                curses.A_DIM,
+            )
+
+    def _masked(self, key: str) -> str:
+        values = {
+            "password": self.password,
+            "password_confirm": self.password_confirm,
+            "root_password": self.root_password,
+            "root_password_confirm": self.root_password_confirm,
+        }
+        return "*" * len(values.get(key, ""))
+
+    def _draw_passwords(self) -> None:
+        row, bottom = self._draw_shell(
+            "SET ACCOUNT & ROOT PASSWORDS",
+            "[Tab/↑/↓] field   [Enter] next/continue   [Ctrl+U] clear   [Esc] back",
+        )
+        height, width = self._size()
+        fields = list(self._password_fields())
+        label_width = max(len(label) for _, label, _ in fields) + 2
+        for index, (key, label, _) in enumerate(fields):
+            if row >= bottom - 4:
+                break
+            active = index == self.field_index
+            marker = "▸" if active else " "
+            attr = curses.A_REVERSE if active else 0
+            text = f"{marker} {label.ljust(label_width)} {self._masked(key)}"
+            self._put(row, 4, text[: width - 6], attr)
+            self._click_regions.append((row, 4, width - 2, "field", index))
+            row += 1
+        if row < bottom - 3:
+            active = self.field_index == len(fields)
+            marker = "▸" if active else " "
+            attr = curses.A_REVERSE if active else 0
+            text = f"{marker} Continue to final confirmation"
+            self._put(row, 4, text, attr)
+            self._click_regions.append((row, 4, 4 + len(text), "continue", 0))
+            row += 1
+        row += 1
+        if self.form_error:
+            for line in self._wrap(self.form_error, width - 8)[:2]:
+                self._put(row, 4, line, curses.A_BOLD)
+                row += 1
+        else:
+            self._put(
+                row,
+                4,
+                "Choose a user password and a separate root password. Both are at least 6 characters."[: width - 6],
+                curses.A_DIM,
+            )
+            row += 1
+            self._put(
+                row,
+                4,
+                "Passwords are never logged or stored in plain text in the live session."[: width - 6],
+                curses.A_DIM,
+            )
+
+    def _draw_picker(self) -> None:
+        titles = {
+            "timezone": "SELECT TIMEZONE",
+            "keyboard_layout": "SELECT KEYBOARD LAYOUT",
+            "locale": "SELECT LOCALE",
+        }
+        title = titles.get(self.picker_kind, "SELECT OPTION")
+        row, bottom = self._draw_shell(
+            title,
+            "[Type] filter   [↑/↓ PgUp/PgDn] move   [Enter] choose   [Esc] cancel",
+        )
+        height, width = self._size()
+        current = str(self.form.get(self.picker_kind, ""))
+        search = self.picker_filter if self.picker_filter else "(type to filter)"
+        self._put(row, 4, f"Search: {search}"[: width - 6], curses.A_DIM)
+        row += 1
+        visible = max(1, bottom - row - 2)
+        options = self.picker_filtered
+        if not options:
+            self._center(row + 1, "No matching options.", curses.A_BOLD)
+            return
+        self.picker_cursor = max(0, min(self.picker_cursor, len(options) - 1))
+        start = max(0, min(self.picker_cursor - visible // 2, len(options) - visible))
+        end = min(len(options), start + visible)
+        for index in range(start, end):
+            value, label = options[index]
+            marker = "▸" if index == self.picker_cursor else " "
+            chosen = "*" if value == current else " "
+            attr = curses.A_REVERSE if index == self.picker_cursor else 0
+            text = f"{marker}{chosen} {value}  {label}"
+            line = row + (index - start)
+            self._put(line, 4, text[: width - 6], attr)
+            self._click_regions.append(
+                (line, 4, width - 2, "picker", index)
+            )
+        summary = f"{self.picker_cursor + 1}/{len(options)} shown — {len(options)} match(es)"
+        self._put(bottom - 1, 4, summary[: width - 6], curses.A_DIM)
 
     def _draw_confirm(self) -> None:
         row, bottom = self._draw_shell(
             "FINAL CONFIRMATION",
-            "[Enter] confirm   [Esc] back",
+            "[Enter] install now   [Esc] back",
         )
         height, width = self._size()
         disk = self.selected_disk
@@ -510,19 +821,37 @@ class InstallerUI:
             )
             row += 1
         row += 1
+        self._put(row, 4, "SYSTEM SUMMARY", curses.A_BOLD)
+        row += 1
+        summary = (
+            f"  Name: {self.form.get('full_name', '')} ({self.form.get('username', '')})",
+            f"  Hostname: {self.form.get('hostname', '')}",
+            f"  Timezone: {self.form.get('timezone', '')}",
+            f"  Keyboard: {self.form.get('keyboard_layout', '')}   Locale: {self.form.get('locale', '')}",
+            "  User and root passwords: configured (hidden)",
+        )
+        for line in summary:
+            if row >= bottom - 7:
+                break
+            self._put(row, 4, line[: width - 6])
+            row += 1
+        row += 1
         for line in self._wrap(
             "WARNING: ALL EXISTING PARTITIONS AND DATA ON THIS DISK WILL BE PERMANENTLY ERASED.",
             width - 10,
         ):
-            self._put(row, 4, line, curses.A_BOLD)
-            row += 1
+            if row < bottom - 5:
+                self._put(row, 4, line, curses.A_BOLD)
+                row += 1
         for line in self._wrap(
             "The complete Debian 13 + ZNERTIA system is installed offline from this ISO.",
             width - 10,
         ):
-            self._put(row, 4, line, curses.A_DIM)
+            if row < bottom - 4:
+                self._put(row, 4, line, curses.A_DIM)
+                row += 1
+        if row < bottom - 4:
             row += 1
-        row += 1
         phrase = confirmation_phrase(disk)
         self._put(row, 4, f"Type exactly:  {phrase}", curses.A_BOLD)
         row += 1
@@ -533,9 +862,17 @@ class InstallerUI:
         if self.confirm_error:
             self._put(row, 4, self.confirm_error[: width - 6], curses.A_BOLD)
         elif matches:
-            self._put(row, 4, "CONFIRMED — press Enter to erase the disk and install.", curses.A_BOLD)
+            self._put(row, 4, "CONFIRMED — press Enter or click Install to erase the disk and install ZNERTIA.", curses.A_BOLD)
         else:
             self._put(row, 4, "Confirmation does not match yet.", curses.A_DIM)
+        row += 2
+        if row < bottom:
+            text = "[ INSTALL ZNERTIA NOW ]"
+            x = max(4, (width - len(text)) // 2)
+            self._put(row, x, text, curses.A_REVERSE | curses.A_BOLD)
+            self._click_regions.append(
+                (row, x, x + len(text), "confirm", 0)
+            )
 
     def _draw_progress(self) -> None:
         row, bottom = self._draw_shell(
@@ -601,9 +938,20 @@ class InstallerUI:
         if disk is not None:
             self._center(row, f"Installed to {disk.path}  ({disk.size_human})", curses.A_DIM)
             row += 1
-        self._center(row, f"User account: {self.form.get('username', '')}", curses.A_DIM)
+        self._center(
+            row,
+            f"User: {self.form.get('full_name', '')} ({self.form.get('username', '')})",
+            curses.A_DIM,
+        )
         row += 1
-        self._center(row, "Remove the USB/ISO and reboot to start your installed system.", curses.A_DIM)
+        self._center(
+            row,
+            f"Hostname: {self.form.get('hostname', '')}   Timezone: {self.form.get('timezone', '')}",
+            curses.A_DIM,
+        )
+        row += 1
+        self._center(row, "Root password configured. Remove the USB/ISO and reboot.", curses.A_DIM)
+        row += 1
         row += 2
         if self.complete_message:
             for line in self._wrap(self.complete_message, width - 10)[:2]:
@@ -637,56 +985,135 @@ class InstallerUI:
         self.form_error = ""
         self.screen = "account"
 
-    def _account_fields(self) -> list[tuple[str, str, bool]]:
-        return [
-            ("username", "Username", False),
-            ("full_name", "Full name", False),
-            ("hostname", "Hostname", False),
-            ("keyboard_layout", "Keyboard layout", False),
-            ("password", "Password", True),
-            ("password_confirm", "Confirm password", True),
-        ]
+    def _enter_passwords(self) -> None:
+        self.field_index = 0
+        self.form_error = ""
+        self.screen = "passwords"
 
-    def _current_field_key(self) -> str:
-        fields = self._account_fields()
-        return fields[self.field_index][0]
+    def _system_fields(self) -> tuple[tuple[str, str, str], ...]:
+        return SYSTEM_FIELDS
 
-    def _edit_account_char(self, ch: str) -> None:
-        if not ch.isprintable() or ch in "\r\n\t":
+    def _password_fields(self) -> tuple[tuple[str, str, str], ...]:
+        return PASSWORD_FIELDS
+
+    def _text_value(self, key: str) -> str:
+        return str(self.form.get(key, ""))
+
+    def _set_text_value(self, key: str, value: str) -> None:
+        self.form[key] = value
+
+    def _edit_account_char(self, ch: object) -> None:
+        if not isinstance(ch, str) or len(ch) != 1 or not ch.isprintable() or ch in "\r\n\t":
             return
-        key = self._current_field_key()
-        if key == "password":
-            if len(self.password) < 128:
-                self.password += ch
-        elif key == "password_confirm":
-            if len(self.password_confirm) < 128:
-                self.password_confirm += ch
-        else:
-            value = str(self.form.get(key, ""))
-            if len(value) < 128:
-                self.form[key] = value + ch
+        fields = self._system_fields()
+        if self.field_index >= len(fields):
+            return
+        key, _, kind = fields[self.field_index]
+        if kind == "picker":
+            self._open_picker(key, initial_filter=ch)
+            return
+        value = self._text_value(key)
+        if len(value) < 128:
+            self._set_text_value(key, value + ch)
         self.form_error = ""
 
     def _backspace_account(self) -> None:
-        key = self._current_field_key()
+        fields = self._system_fields()
+        if self.field_index >= len(fields):
+            return
+        key, _, kind = fields[self.field_index]
+        if kind == "picker":
+            return
+        self._set_text_value(key, self._text_value(key)[:-1])
+        self.form_error = ""
+
+    def _clear_account_field(self) -> None:
+        fields = self._system_fields()
+        if self.field_index >= len(fields):
+            return
+        key, _, kind = fields[self.field_index]
+        if kind == "picker":
+            return
+        self._set_text_value(key, "")
+        self.form_error = ""
+
+    def _submit_system_settings(self) -> None:
+        errors = validate_system_fields(
+            username=str(self.form.get("username", "")),
+            full_name=str(self.form.get("full_name", "")),
+            hostname=str(self.form.get("hostname", "")),
+            keyboard_layout=str(self.form.get("keyboard_layout", "us")),
+            locale=str(self.form.get("locale", "en_US.UTF-8")),
+            timezone=str(self.form.get("timezone", "Etc/UTC")),
+        )
+        if errors:
+            self.form_error = errors[0]
+            return
+        self.form_error = ""
+        self._enter_passwords()
+        self._log("system settings accepted; awaiting user and root passwords")
+
+    def _current_password_key(self) -> str:
+        fields = self._password_fields()
+        if self.field_index >= len(fields):
+            return ""
+        return fields[self.field_index][0]
+
+    def _edit_password_char(self, ch: object) -> None:
+        if not isinstance(ch, str) or len(ch) != 1 or not ch.isprintable() or ch in "\r\n\t":
+            return
+        key = self._current_password_key()
+        if not key:
+            return
+        if key == "password":
+            if len(self.password) < 1024:
+                self.password += ch
+        elif key == "password_confirm":
+            if len(self.password_confirm) < 1024:
+                self.password_confirm += ch
+        elif key == "root_password":
+            if len(self.root_password) < 1024:
+                self.root_password += ch
+        elif key == "root_password_confirm":
+            if len(self.root_password_confirm) < 1024:
+                self.root_password_confirm += ch
+        self.form_error = ""
+
+    def _backspace_password(self) -> None:
+        key = self._current_password_key()
         if key == "password":
             self.password = self.password[:-1]
         elif key == "password_confirm":
             self.password_confirm = self.password_confirm[:-1]
+        elif key == "root_password":
+            self.root_password = self.root_password[:-1]
+        elif key == "root_password_confirm":
+            self.root_password_confirm = self.root_password_confirm[:-1]
         else:
-            self.form[key] = str(self.form.get(key, ""))[:-1]
+            return
         self.form_error = ""
 
-    def _submit_account(self) -> None:
-        errors = validate_account_fields(
-            username=str(self.form.get("username", "")),
-            full_name=str(self.form.get("full_name", "")),
+    def _clear_password_field(self) -> None:
+        key = self._current_password_key()
+        if key == "password":
+            self.password = ""
+        elif key == "password_confirm":
+            self.password_confirm = ""
+        elif key == "root_password":
+            self.root_password = ""
+        elif key == "root_password_confirm":
+            self.root_password_confirm = ""
+        else:
+            return
+        self.form_error = ""
+
+    def _submit_passwords(self) -> None:
+        errors = validate_passwords(
             password=self.password,
-            hostname=str(self.form.get("hostname", "")),
-            keyboard_layout=str(self.form.get("keyboard_layout", "us")),
+            root_password=self.root_password,
+            password_confirm=self.password_confirm,
+            root_password_confirm=self.root_password_confirm,
         )
-        if self.password != self.password_confirm:
-            errors.append("passwords do not match")
         if errors:
             self.form_error = errors[0]
             return
@@ -694,7 +1121,90 @@ class InstallerUI:
         self.confirm_text = ""
         self.confirm_error = ""
         self.screen = "confirm"
-        self._log("account form accepted; awaiting explicit disk erase confirmation")
+        self._log("account and passwords accepted; awaiting explicit disk erase confirmation")
+
+    def _picker_options_for(self, kind: str) -> list[tuple[str, str]]:
+        cached = self._picker_cache.get(kind)
+        if cached is not None:
+            return cached
+        if kind == "timezone":
+            options = load_timezone_options()
+        elif kind == "keyboard_layout":
+            options = load_keyboard_options()
+        elif kind == "locale":
+            options = load_locale_options()
+        else:
+            options = []
+        self._picker_cache[kind] = options
+        return options
+
+    def _refresh_picker(self) -> None:
+        self.picker_filtered = filter_picker_options(self.picker_options, self.picker_filter)
+        if self.picker_filtered:
+            self.picker_cursor = max(
+                0, min(self.picker_cursor, len(self.picker_filtered) - 1)
+            )
+        else:
+            self.picker_cursor = 0
+
+    def _open_picker(self, kind: str, *, initial_filter: str = "") -> None:
+        self.picker_kind = kind
+        self.picker_options = list(self._picker_options_for(kind))
+        self.picker_filter = initial_filter
+        self.picker_cursor = 0
+        self._refresh_picker()
+        if not initial_filter:
+            current = str(self.form.get(kind, ""))
+            for index, (value, _) in enumerate(self.picker_filtered):
+                if value == current:
+                    self.picker_cursor = index
+                    break
+        self.form_error = ""
+        self.screen = "picker"
+
+    def _accept_picker(self) -> None:
+        if not self.picker_filtered or not self.picker_kind:
+            return
+        chosen = self.picker_filtered[self.picker_cursor][0]
+        self.form[self.picker_kind] = chosen
+        fields = self._system_fields()
+        keys = [key for key, _, _ in fields]
+        try:
+            current_index = keys.index(self.picker_kind)
+        except ValueError:
+            current_index = len(fields) - 1
+        self.field_index = min(current_index + 1, len(fields))
+        self.form_error = ""
+        self.screen = "account"
+
+    def _handle_picker_key(self, ch: object) -> None:
+        count = len(self.picker_filtered)
+        if ch == curses.KEY_UP and count:
+            self.picker_cursor = (self.picker_cursor - 1) % count
+        elif ch == curses.KEY_DOWN and count:
+            self.picker_cursor = (self.picker_cursor + 1) % count
+        elif ch == curses.KEY_PPAGE and count:
+            self.picker_cursor = max(0, self.picker_cursor - 10)
+        elif ch == curses.KEY_NPAGE and count:
+            self.picker_cursor = min(count - 1, self.picker_cursor + 10)
+        elif ch == curses.KEY_HOME and count:
+            self.picker_cursor = 0
+        elif ch == curses.KEY_END and count:
+            self.picker_cursor = count - 1
+        elif ch in ("\n", "\r", curses.KEY_ENTER):
+            self._accept_picker()
+        elif ch == "\x1b":
+            self.screen = "account"
+            self.form_error = ""
+        elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+            self.picker_filter = self.picker_filter[:-1]
+            self.picker_cursor = 0
+            self._refresh_picker()
+        elif isinstance(ch, str) and len(ch) == 1 and ch.isprintable():
+            if len(self.picker_filter) < 96:
+                self.picker_filter += ch
+            self.picker_cursor = 0
+            self._refresh_picker()
 
     def _build_plan(self) -> InstallPlan:
         disk = self.selected_disk
@@ -710,9 +1220,10 @@ class InstallerUI:
             full_name=str(self.form["full_name"]),
             hostname=str(self.form["hostname"]),
             password=self.password,
+            root_password=self.root_password,
             keyboard_layout=str(self.form.get("keyboard_layout", "us")),
-            locale="en_US.UTF-8",
-            timezone="Etc/UTC",
+            locale=str(self.form.get("locale", "en_US.UTF-8")),
+            timezone=str(self.form.get("timezone", "Etc/UTC")),
             theme="nord",
             session_id="znertia",
         )
@@ -835,6 +1346,59 @@ class InstallerUI:
             self.screen = "failed"
             self._log(f"installation failed: {self.failure_message}")
 
+    def _choose_disk(self, index: int) -> None:
+        if index < 0 or index >= len(self.selectable):
+            return
+        self.disk_cursor = index
+        self.selected_disk = self.selectable[index]
+        self._log(
+            f"target disk selected: {self.selected_disk.path} "
+            f"({self.selected_disk.display_name}, {self.selected_disk.size_human})"
+        )
+        self._enter_account()
+
+    def _activate_click(self, kind: str, index: int) -> None:
+        if kind == "field":
+            self.field_index = index
+            self.form_error = ""
+        elif kind == "continue":
+            if self.screen == "account":
+                self._submit_system_settings()
+            elif self.screen == "passwords":
+                self._submit_passwords()
+        elif kind == "disk":
+            self._choose_disk(index)
+        elif kind == "picker":
+            if 0 <= index < len(self.picker_filtered):
+                self.picker_cursor = index
+                self._accept_picker()
+        elif kind == "confirm":
+            disk = self.selected_disk
+            if disk is not None and self.confirm_text == confirmation_phrase(disk):
+                self._start_install()
+            else:
+                self.confirm_error = (
+                    f"Type exactly: {confirmation_phrase(disk)}"
+                    if disk is not None
+                    else "No disk selected."
+                )
+        elif kind == "menu":
+            self.menu_index = index
+            self.handle_key("\n")
+
+    def _handle_mouse(self) -> None:
+        try:
+            _, mouse_x, mouse_y, _, bstate = curses.getmouse()
+        except curses.error:
+            return
+        click_mask = curses.BUTTON1_CLICKED | curses.BUTTON1_PRESSED
+        if not bstate & click_mask:
+            return
+        for row, start, end, kind, index in self._click_regions:
+            if mouse_y == row and start <= mouse_x < end:
+                self._activate_click(kind, index)
+                return
+
     def _system_action(self, action: str) -> bool:
         self._log(f"requested system action: {action}")
         for command in (["sudo", "-n", "systemctl", action], ["sudo", "-n", action]):
@@ -912,37 +1476,67 @@ class InstallerUI:
                 self._enter_disks()
             elif ch in ("\n", "\r", curses.KEY_ENTER):
                 if self.selectable:
-                    self.selected_disk = self.selectable[self.disk_cursor]
-                    self._log(
-                        f"target disk selected: {self.selected_disk.path} "
-                        f"({self.selected_disk.display_name}, {self.selected_disk.size_human})"
-                    )
-                    self._enter_account()
+                    self._choose_disk(self.disk_cursor)
             elif ch == "\x1b":
                 self.screen = "checks"
                 self.menu_index = 0
 
         elif self.screen == "account":
-            fields = self._account_fields()
-            if ch in (curses.KEY_UP,):
-                self.field_index = (self.field_index - 1) % len(fields)
+            fields = self._system_fields()
+            total = len(fields) + 1
+            if ch == curses.KEY_UP:
+                self.field_index = (self.field_index - 1) % total
                 self.form_error = ""
             elif ch in (curses.KEY_DOWN, "\t"):
-                self.field_index = (self.field_index + 1) % len(fields)
+                self.field_index = (self.field_index + 1) % total
                 self.form_error = ""
             elif ch in ("\n", "\r", curses.KEY_ENTER):
-                if self.field_index < len(fields) - 1:
-                    self.field_index += 1
-                    self.form_error = ""
+                if self.field_index < len(fields):
+                    kind = fields[self.field_index][2]
+                    if kind == "picker":
+                        self._open_picker(fields[self.field_index][0])
+                    else:
+                        self.field_index += 1
+                        self.form_error = ""
                 else:
-                    self._submit_account()
+                    self._submit_system_settings()
             elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
                 self._backspace_account()
+            elif ch == "\x15":
+                self._clear_account_field()
             elif ch == "\x1b":
                 self.screen = "disk"
                 self.menu_index = 0
             elif isinstance(ch, str) and len(ch) == 1:
                 self._edit_account_char(ch)
+
+        elif self.screen == "picker":
+            self._handle_picker_key(ch)
+
+        elif self.screen == "passwords":
+            fields = self._password_fields()
+            total = len(fields) + 1
+            if ch == curses.KEY_UP:
+                self.field_index = (self.field_index - 1) % total
+                self.form_error = ""
+            elif ch in (curses.KEY_DOWN, "\t"):
+                self.field_index = (self.field_index + 1) % total
+                self.form_error = ""
+            elif ch in ("\n", "\r", curses.KEY_ENTER):
+                if self.field_index < len(fields):
+                    self.field_index += 1
+                    self.form_error = ""
+                else:
+                    self._submit_passwords()
+            elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                self._backspace_password()
+            elif ch == "\x15":
+                self._clear_password_field()
+            elif ch == "\x1b":
+                self._enter_account()
+                self.field_index = len(self._system_fields())
+            elif isinstance(ch, str) and len(ch) == 1:
+                self._edit_password_char(ch)
 
         elif self.screen == "confirm":
             if ch in ("\n", "\r", curses.KEY_ENTER):
@@ -959,9 +1553,8 @@ class InstallerUI:
                 self.confirm_text = self.confirm_text[:-1]
                 self.confirm_error = ""
             elif ch == "\x1b":
-                self.screen = "account"
-                self.field_index = 5
-                self.form_error = ""
+                self._enter_passwords()
+                self.field_index = len(self._password_fields())
             elif isinstance(ch, str) and len(ch) == 1 and ch.isprintable():
                 if len(self.confirm_text) < 96:
                     self.confirm_text += ch
@@ -1011,6 +1604,13 @@ class InstallerUI:
                     curses.init_pair(1, curses.COLOR_WHITE, curses.COLOR_BLACK)
             except curses.error:
                 pass
+            try:
+                curses.mousemask(
+                    curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION
+                )
+                curses.mouseinterval(0)
+            except curses.error:
+                pass
             stdscr.timeout(100)
             while self.running:
                 if self.screen == "progress":
@@ -1023,6 +1623,9 @@ class InstallerUI:
                 if ch == curses.KEY_RESIZE:
                     continue
                 if self.screen == "progress":
+                    continue
+                if ch == curses.KEY_MOUSE:
+                    self._handle_mouse()
                     continue
                 self.handle_key(ch)
             return self.exit_code

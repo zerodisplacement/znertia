@@ -10,8 +10,10 @@ build does and does not do.
 
 ## What works
 
-- Debian 13 (trixie) amd64 UEFI live ISO built with `live-build`
-  (`iso-hybrid`, GRUB EFI, Plymouth `znertia` splash, ZNERTIA GRUB theme).
+- Debian 13 (trixie) amd64 hybrid live ISO built with `live-build`
+  (`iso-hybrid` with BIOS GRUB, UEFI shim/GRUB El Torito and an embedded
+  GPT EFI System Partition for USB boot, Plymouth `znertia` splash, ZNERTIA
+  GRUB theme).
 - Live user `znertia` (default live-config password `live`). On boot,
   `greetd` starts a kiosk `cage` + `foot` session running the monochrome
   ZNERTIA installer UI. "Try live desktop" hands off to the Hyprland live
@@ -48,16 +50,18 @@ build does and does not do.
 - **Kiosk installer UI** (`installer/tui.py`): full-screen monochrome curses
   interface with ANSI Shadow wordmark. Screens: Welcome, Hardware &
   compatibility checks, explicit target disk selection (model, capacity,
-  device, removable/ineligible reasons), account creation, partition-layout
-  preview, final confirmation requiring the exact phrase `ERASE <device>`,
-  live progress, completion/reboot, and live-desktop fallback.
+  device, removable/ineligible reasons), system/account settings (full name,
+  username, hostname, timezone picker, keyboard-layout picker, locale picker),
+  user and root password setup, partition-layout preview, final confirmation
+  requiring the exact phrase `ERASE <device>`, live progress,
+  completion/reboot, and live-desktop fallback.
 - **Privileged disk backend** (`installer/disk/`): read-only whole-disk
   discovery refuses mounted, read-only, swap/held, changed, or undersized
   (< 12 GiB) disks before any command. After confirmation it creates a GPT
   disk with 1 MiB BIOS boot, 512 MiB FAT32 EFI System partition, and ext4
   root, copies the complete live Debian/ZNERTIA filesystem, writes fstab,
-  hostname, hosts, locale, keymap, and timezone, creates the user account
-  (password sent via stdin only), cleans live-only units, deploys ZNERTIA
+  hostname, hosts, locale, keymap, timezone, and accounts (both the user and
+  root passwords are sent via stdin only), cleans live-only units, deploys ZNERTIA
   runtime/assets and graphical login using the existing installer stages in
   a chroot, regenerates initramfs, installs GRUB UEFI (with no-NVRAM and
   removable fallbacks and best-effort BIOS), generates grub.cfg, syncs, and

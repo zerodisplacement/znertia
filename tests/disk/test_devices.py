@@ -144,6 +144,33 @@ class DeviceDiscoveryTests(unittest.TestCase):
             self.assertEqual([disk.name for disk in disks], ["nvme0n1"])
             self.assertEqual(disks[0].partitions, ("nvme0n1p1", "nvme0n1p2"))
 
+    def test_live_boot_medium_is_ineligible(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_disk(
+                root,
+                "sda",
+                partitions=(1, 2),
+                partition_majmin={1: "8:1", 2: "8:2"},
+            )
+            (root / "proc" / "self").mkdir(parents=True)
+            (root / "proc" / "self" / "mountinfo").write_text(
+                "100 1 8:1 / /run/live/medium ro - iso9660 /dev/sda1 ro\n",
+                encoding="utf-8",
+            )
+            (root / "proc" / "swaps").write_text(
+                "Filename Type Size Used Priority\n", encoding="utf-8"
+            )
+            disks = discover_disks(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+            )
+            self.assertFalse(disks[0].eligible)
+            reasons = " ".join(disks[0].ineligibility_reasons())
+            self.assertIn("live installation medium", reasons)
+
     def test_missing_sysfs_returns_empty(self) -> None:
         self.assertEqual(discover_disks(sys_block_root=Path("/nonexistent")), [])
 

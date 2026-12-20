@@ -39,6 +39,7 @@ UEFI_MARKERS = (
     "EFI/BOOT/",
     "efi/boot/",
 )
+HYBRID_PLATFORMS = ("BIOS", "UEFI")
 
 
 def sha256_file(path: Path) -> str:
@@ -130,6 +131,46 @@ def inspect_iso(iso: Path, xorriso: str) -> None:
     if missing:
         raise ValueError(
             "ISO is missing required live/UEFI path(s): " + ", ".join(missing)
+        )
+
+    report = _run(
+        [
+            xorriso,
+            "-indev",
+            str(iso),
+            "-report_el_torito",
+            "plain",
+            "-report_system_area",
+            "plain",
+        ]
+    )
+    if report.returncode != 0:
+        raise ValueError(
+            f"xorriso could not inspect boot layout for {iso}: {report.stderr.strip()}"
+        )
+    report_text = report.stdout
+    platforms: set[str] = set()
+    for line in report_text.splitlines():
+        match = re.search(r"El Torito boot img\s*:\s*\d+\s+(\S+)", line)
+        if match:
+            platforms.add(match.group(1).upper())
+    missing_platforms = [
+        platform for platform in HYBRID_PLATFORMS if platform not in platforms
+    ]
+    if missing_platforms:
+        raise ValueError(
+            "ISO is missing hybrid boot support: missing El Torito platform(s) "
+            + ", ".join(missing_platforms)
+        )
+    has_mbr = any("MBR" in line for line in report_text.splitlines() if "System area summary" in line or "Boot record" in line)
+    has_gpt = any("GPT" in line for line in report_text.splitlines() if "System area summary" in line or "Boot record" in line)
+    has_efi_partition = "EFI boot partition" in report_text or (
+        "GPT partition path" in report_text and "efi.img" in report_text
+    )
+    if "No System Area was loaded" in report_text or not (has_mbr and has_gpt and has_efi_partition):
+        raise ValueError(
+            "ISO is not a hybrid USB image: missing MBR/GPT EFI System Partition "
+            "boot layout"
         )
 
 

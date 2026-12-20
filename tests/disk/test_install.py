@@ -6,7 +6,7 @@ from pathlib import Path
 
 from installer.disk.devices import DiskInfo
 from installer.disk.executor import DiskInstallError, Executor, Progress
-from installer.disk.install import run_disk_install
+from installer.disk.install import _bind_efi_vars, run_disk_install
 from installer.disk.plan import InstallPlan, confirmation_phrase
 from installer.lib.runner import CommandResult
 
@@ -265,6 +265,39 @@ class DiskInstallTests(unittest.TestCase):
         self.assertIn("no EFI bootloader", str(raised.exception))
         commands = [command for command, _ in runner.commands]
         self.assertIn(str(self.target), [command[-1] for command in commands if command[0] == "umount"])
+
+    def test_efivarfs_is_bind_mounted_into_chroot_when_present(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "host-efivars"
+            source.mkdir()
+            target = root / "target"
+            target_efi_vars = target / "sys" / "firmware" / "efi" / "efivars"
+            target_efi_vars.mkdir(parents=True)
+            runner = RecordingRunner()
+            mounted: list[str] = []
+            _bind_efi_vars(
+                Executor(runner),  # type: ignore[arg-type]
+                target,
+                mounted,
+                efi_vars_host=source,
+            )
+            self.assertIn(
+                ("mount", "--bind", str(source), str(target_efi_vars)),
+                [command for command, _ in runner.commands],
+            )
+            self.assertEqual(mounted, [str(target_efi_vars)])
+            # Without host efivars (legacy BIOS boot) nothing is mounted.
+            runner2 = RecordingRunner()
+            mounted2: list[str] = []
+            _bind_efi_vars(
+                Executor(runner2),  # type: ignore[arg-type]
+                target,
+                mounted2,
+                efi_vars_host=root / "missing",
+            )
+            self.assertEqual(runner2.commands, [])
+            self.assertEqual(mounted2, [])
 
     def test_grub_nvram_failure_falls_back(self) -> None:
         def fail_nvram(command, stdin):

@@ -144,6 +144,32 @@ def _chroot_env(home: str, username: str | None = None, uid: int | None = None) 
     return env
 
 
+def _bind_efi_vars(
+    executor: Executor,
+    target_root: Path,
+    mounted: list[str],
+    *,
+    efi_vars_host: Path = Path("/sys/firmware/efi/efivars"),
+) -> None:
+    """Expose host efivarfs in the chroot for grub-install NVRAM updates.
+
+    A plain ``mount --bind /sys`` does not carry the efivarfs submount into
+    the target chroot, which makes grub-install silently skip registering the
+    firmware boot entry. Bind efivarfs explicitly when the live system was
+    booted in UEFI mode.
+    """
+
+    target_efi_vars = target_root / "sys" / "firmware" / "efi" / "efivars"
+    if not efi_vars_host.is_dir() or not target_efi_vars.is_dir():
+        return
+    executor.run(
+        ["mount", "--bind", str(efi_vars_host), str(target_efi_vars)],
+        timeout=60.0,
+        action="bind-mount EFI variables",
+    )
+    mounted.append(str(target_efi_vars))
+
+
 def _cleanup_mounts(
     executor: Executor, mounted: list[str], progress: Progress
 ) -> None:
@@ -386,6 +412,7 @@ def _perform_install(
             action=f"bind-mount {source}",
         )
         mounted.append(str(target))
+    _bind_efi_vars(executor, target_root, mounted)
     uid = _next_id(_used_ids(target_root, "etc/passwd", 2))
     gid = _next_id(_used_ids(target_root, "etc/group", 2))
     target_user_home = f"/home/{plan.username}"
@@ -568,5 +595,6 @@ __all__ = [
     "DEFAULT_SOURCE_ROOT",
     "DEFAULT_TARGET_ROOT",
     "RSYNC_EXCLUDES",
+    "_bind_efi_vars",
     "run_disk_install",
 ]

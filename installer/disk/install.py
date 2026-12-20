@@ -356,6 +356,31 @@ def _perform_install(
     groups = configure_target_system(
         target_root, plan, root_uuid=root_uuid, esp_uuid=esp_uuid
     )
+    # Bind mounts are required before any chroot command (useradd/chpasswd
+    # need /dev; later setup/initramfs/GRUB need /proc, /sys, /dev/pts) and
+    # are removed in reverse order by cleanup.
+    payload_mount = target_root / "run" / "znertia-payload"
+    payload_mount.mkdir(parents=True, exist_ok=True)
+    executor.run(
+        ["mount", "--bind", str(payload_host), str(payload_mount)],
+        timeout=60.0,
+        action="bind-mount offline payload",
+    )
+    mounted.append(str(payload_mount))
+    for source, relative in (
+        ("/dev", "dev"),
+        ("/dev/pts", "dev/pts"),
+        ("/proc", "proc"),
+        ("/sys", "sys"),
+    ):
+        target = target_root / relative
+        target.mkdir(parents=True, exist_ok=True)
+        executor.run(
+            ["mount", "--bind", source, str(target)],
+            timeout=60.0,
+            action=f"bind-mount {source}",
+        )
+        mounted.append(str(target))
     uid = _next_id(_used_ids(target_root, "etc/passwd", 2))
     gid = _next_id(_used_ids(target_root, "etc/group", 2))
     target_user_home = f"/home/{plan.username}"
@@ -402,30 +427,6 @@ def _perform_install(
 
     # -- deploy ZNERTIA into target user/session --------------------------
     progress.step("deploy", "Deploying ZNERTIA desktop configuration and installed login")
-    # Bind mounts are added here and removed in reverse order by cleanup.
-    payload_mount = target_root / "run" / "znertia-payload"
-    payload_mount.mkdir(parents=True, exist_ok=True)
-    executor.run(
-        ["mount", "--bind", str(payload_host), str(payload_mount)],
-        timeout=60.0,
-        action="bind-mount offline payload",
-    )
-    mounted.append(str(payload_mount))
-    for source, relative in (
-        ("/dev", "dev"),
-        ("/dev/pts", "dev/pts"),
-        ("/proc", "proc"),
-        ("/sys", "sys"),
-    ):
-        target = target_root / relative
-        target.mkdir(parents=True, exist_ok=True)
-        executor.run(
-            ["mount", "--bind", source, str(target)],
-            timeout=60.0,
-            action=f"bind-mount {source}",
-        )
-        mounted.append(str(target))
-
     executor.run(
         [*chroot, "systemd-machine-id-setup"],
         timeout=60.0,

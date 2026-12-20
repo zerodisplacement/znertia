@@ -15,8 +15,9 @@
 | Stage F - validation and completion | Implemented (commands, plan, drift, theme validate) |
 | Public release channel and signing | Design only |
 | Graphical login (greetd + cage + gtkgreet) | Implemented; no autologin |
-| ISO live foundation (`iso/`) | Implemented; live-build/VM acceptance pending |
+| ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; CI ISO build/VM smoke verification; physical acceptance pending |
 | Offline payload mode (`--offline`, `--payload-path`) | Implemented and unit-tested |
+| Target-disk install (GPT, user, chroot deploy, GRUB UEFI) | Implemented and unit-tested; physical acceptance pending |
 | Disposable blank Debian 13 VM acceptance | Not performed |
 
 ## Entry point
@@ -229,6 +230,36 @@ without `--offline` is a usage error (exit `2`); the default payload root is
 
 The offline mode still provisions the running Debian 13 system only. It does
 not add disk partitioning, base OS installation, or bootloader stages.
+
+## Target-disk installer
+
+The bootable ISO launches `installer/tui.py` in a `cage` + `foot` kiosk
+terminal as the live user. The UI is pure black/white curses with the ANSI
+Shadow wordmark and drives a separate privileged backend over stdin/stdout:
+
+- `installer/disk/devices.py` — read-only sysfs/mountinfo/swap whole-disk
+  discovery with model, size, device, removable/read-only state, mount/swap/
+  holder detection and ineligibility reasons.
+- `installer/disk/plan.py` — explicit disk identity, fixed GPT layout,
+  account validation, exact `ERASE <device>` confirmation, and plan
+  serialization (password omitted from public dict/repr).
+- `installer/disk/cli.py` — root backend (`znertia-disk-install`), with the
+  plan/password read from stdin and progress emitted as structured lines.
+- `installer/disk/install.py` — destructive stages: partition with
+  `wipefs`/`sgdisk`/`partprobe`, format FAT32 ESP and ext4 root, mount, copy
+  the live filesystem with `rsync`, write fstab/identity/locale/keymap and
+  account, bind-mount `/dev`, `/proc`, `/sys` and the offline payload, run the
+  existing target-user runtime+deploy stages and Stage E graphical-login
+  helper in a chroot, regenerate initramfs, install GRUB UEFI (normal,
+  no-NVRAM fallback, removable fallback, optional BIOS), run grub-mkconfig,
+  sync and unmount. Mounts are cleaned up on failure.
+- `installer/disk/system_config.py` and `target_setup.py`/`target_system.py`
+  — target root configuration and chroot deployment helpers.
+
+The backend refuses read-only, mounted, held, undersized, missing, or changed
+disks and invalid/missing confirmations before running any destructive
+command. Tests use injectable executors and synthetic sysfs/target trees; no
+test touches a real block device.
 
 ## Privilege model
 

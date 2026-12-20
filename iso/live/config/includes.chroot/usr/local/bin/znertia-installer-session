@@ -4,6 +4,10 @@
 # Exit code 42 from the UI hands off to the Hyprland live desktop; any other
 # failure falls back to the live desktop so the image remains usable.
 set -eu
+export PATH="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+if [ -z "${HOME:-}" ]; then
+    export HOME="/home/znertia"
+fi
 
 uid=$(id -u)
 gid=$(id -g)

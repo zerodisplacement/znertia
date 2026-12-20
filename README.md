@@ -57,7 +57,7 @@ ZNERTIA is being prepared for its first public release. The repository contains 
 | Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and configures graphical login (greetd + cage + gtkgreet). |
 | Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
 | Automated test suite | Passing locally | `514` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-19. |
-| ISO live foundation (`iso/`) | Implemented, build not yet run locally | Debian 13 amd64 UEFI live-build config, Hyprland live session, offline APT/runtime payload and installer offline mode. Not a disk installer; no target-disk partitioning/bootloader/install. |
+| ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; GitHub Actions ISO build and VM smoke verification | Debian 13 amd64 UEFI live-build image with a monochrome offline disk installer, automatic GPT partitioning, account creation, full rootfs deployment, GRUB UEFI bootloader, and offline payload. Physical hardware acceptance pending. |
 | Fresh Debian 13 VM acceptance | Pending | Not run in this environment. Required before calling the installer release-ready. |
 | Public development bootstrap | Implemented on `develop` | Public source clone with no GitHub account required; full fresh-VM acceptance is still pending. |
 | Signed stable release channel | Not ready | No signed public channel manifest or published stable release flow yet. |
@@ -77,7 +77,7 @@ The features below reflect code and manifests present in this repository.
 - **Installer pipeline** - Local-checkout installer (`install.sh` / `python3 -m installer`) with preflight, dry-run, install, logging, state journal, and lock handling.
 - **User-local runtime management** - Walker/Elephant/provider/font artifacts are pinned by version and SHA-256 in [`bootstrap/upstream.toml`](bootstrap/upstream.toml).
 - **Branding assets** - ZNERTIA wordmark and Plymouth theme source under [`src/branding/`](src/branding/).
-- **ISO live foundation** - Debian 13 amd64 UEFI live-build configuration, Hyprland live session, ZNERTIA Plymouth/GRUB branding, and an offline payload consumed by the existing installer (`--offline` / `--payload-path`). See [`iso/README.md`](iso/README.md).
+- **ZNERTIA installer ISO** - Debian 13 amd64 UEFI live-build configuration, cage/foot monochrome kiosk installer, safe disk backend, ZNERTIA Plymouth/GRUB branding, and a complete offline payload. See [`iso/README.md`](iso/README.md).
 
 ## Visual identity
 
@@ -144,12 +144,19 @@ python3 -m installer --install --dry-run --state-dir /tmp/znertia-install --log-
 
 For details and limitations, see [`docs/install.md`](docs/install.md).
 
-### ISO live foundation (offline payload; not a disk installer)
+### ZNERTIA offline installer ISO
 
-The [`iso/`](iso/README.md) tree adds a Debian 13 amd64 UEFI `live-build`
-foundation that boots to a Hyprland live desktop and carries an offline payload
-for the existing Python installer. The installer's offline mode can be used
-directly from a checkout:
+The [`iso/`](iso/README.md) tree builds a Debian 13 amd64 UEFI live ISO that
+boots directly into a black/white kiosk installer. The installer discovers
+whole disks read-only, runs compatibility checks, requires explicit target
+selection and an exact `ERASE <device>` confirmation, partitions the disk
+automatically (GPT: BIOS boot + 512 MiB EFI System FAT32 + ext4 root), creates
+the user account, copies the complete Debian/ZNERTIA base and desktop
+filesystem, deploys the ZNERTIA desktop and graphical login offline, and
+installs GRUB UEFI with removable fallback. No network is required during
+installation.
+
+The existing installer also exposes direct offline mode:
 
 ```sh
 python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-only
@@ -164,16 +171,15 @@ sh iso/scripts/build.sh --check
 sh iso/scripts/build.sh --build-dir /tmp/znertia-iso-build --output-dir /tmp/znertia-iso-output
 ```
 
-The manually triggered [`.github/workflows/iso.yml`](.github/workflows/iso.yml)
-runs the same build in a `debian:trixie` container and uploads the ISO and
-SHA-256 checksum as workflow artifacts. It does not publish a release.
+The [`.github/workflows/iso.yml`](.github/workflows/iso.yml) workflow builds
+the same image in a privileged `debian:trixie` container and uploads the ISO
+and SHA-256 checksum as workflow artifacts. It does not publish a release.
 
-**Important limitation:** the ISO foundation is a live desktop and offline
-payload, not a disk installer. The existing installer only provisions the
-running Debian 13 system; target-disk selection, partitioning/formatting, base
-OS installation, and bootloader installation are not implemented. No ISO
-build, boot, or desktop acceptance run has been verified locally because the
-development host lacks live-build prerequisites and root build access.
+**Important limitation:** the installer erases the selected whole disk using a
+fixed GPT layout; manual partitioning, encryption, LVM/RAID, dual-boot
+preservation, and Secure Boot key signing are not implemented. Physical
+hardware boot/install acceptance is still required before treating the image
+as release-ready.
 
 ### Stable release channel (not yet published)
 

@@ -146,7 +146,7 @@ SQUASHFS_REQUIRED = (
     "opt/znertia/payload/repo/Packages",
     "opt/znertia/payload/repo/Release",
     "etc/greetd/config.toml",
-    "usr/bin/grub-install",
+    "usr/sbin/grub-install",
     "usr/lib/grub/x86_64-efi",
 )
 

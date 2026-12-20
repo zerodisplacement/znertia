@@ -67,40 +67,32 @@ sh install.sh --install
 
 This is **not** a public end-user install path. It depends on private repository access and release assets.
 
-### 4. ISO live foundation and offline installer mode (not a disk installer)
+### 4. ZNERTIA offline installer ISO
 
 The [`iso/`](../iso/README.md) tree builds a Debian 13 amd64 UEFI live image
-with a Hyprland live session and an offline payload at
-`/opt/znertia/payload`:
+that boots into the ZNERTIA monochrome installer UI. It supports welcome,
+hardware/compatibility checks, explicit target disk selection, automatic GPT
+partitioning, user account creation, final `ERASE <device>` confirmation,
+installation progress, offline system/desktop deployment, GRUB UEFI
+bootloader installation, and reboot.
 
-- `repo/` is a flat APT repository built from the live image's own APT cache;
-- `runtime/` contains SHA-256 verified runtime/font archives.
+The ISO carries the complete base/desktop filesystem, firmware, Debian
+packages, ZNERTIA source/deployment assets, verified Walker/Elephant/font
+runtime archives, and a flat offline package payload. Installation does not
+require a network connection and does not depend on an existing Debian
+installation.
 
-The existing installer accepts `--offline` and `--payload-path PATH`
-(`--payload-path` requires `--offline` and defaults to
-`/opt/znertia/payload`):
+The existing installer also accepts `--offline` and `--payload-path PATH`:
 
 ```sh
 python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-only
 python3 -m installer --offline --payload-path /opt/znertia/payload --install --dry-run
 ```
 
-In offline mode preflight skips the network probe and checks the payload;
-Stage B uses an isolated temporary APT configuration whose only source is the
-local `file:` repository (it does not edit `/etc/apt/sources.list.d`); Stage C
-verifies every pending local archive against its pinned SHA-256 before
-extracting anything and never downloads.
-
-Inside the live ISO, `znertia-install-live` invokes this offline mode. It
-defaults to a read-only preflight and never adds `--install` on its own.
-`--install` only provisions the running live system; it is not a disk install.
-
-**Limitation:** the ISO foundation is not a target-disk installer. The
-existing installer only provisions the running Debian 13 system. There is no
-target-disk selection, partitioning/formatting, base OS installation, or
-bootloader installation. The ISO build workflow is
-[`.github/workflows/iso.yml`](../.github/workflows/iso.yml) (manual trigger);
-boot and fresh-install VM acceptance remain pending.
+**Limitations:** the installer erases the selected whole disk with a fixed GPT
+layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + ext4 root). Manual
+partitioning, encryption, LVM/RAID, dual-boot preservation, and Secure Boot
+key signing are not implemented. Physical hardware acceptance remains pending.
 
 ### 5. Signed stable release bootstrap (planned, not ready)
 
@@ -112,7 +104,7 @@ The public development bootstrap above is separate from the planned stable relea
 |---|---|---|
 | A. Preflight | Validate host and target | Checks OS/arch/user/sudo/disk/network/conflicts; read-only. |
 | B. System preparation | Install system packages | Uses narrow `sudo apt-get` commands; configures backports when required; deploys Plymouth theme assets when applicable. |
-| C. Runtime installation | Install user-local runtimes | Downloads/verifies declared runtime artifacts (Walker, Elephant, providers, fonts) into user-local versioned directories. |
+| C. Runtime installation | Install user-local runtimes | Verifies and installs declared runtime artifacts (Walker, Elephant, providers, fonts) from the network or ISO offline payload into user-local versioned directories. |
 | D. Deployment | Apply ZNERTIA desktop config | Renders/copies/links managed files from `src/` using `deploy/manifest.toml`; backups and rollback on failure. |
 | E. First-login/session preparation | Enable user services / login integration | Enables user units; configures graphical-login path (greetd + cage + gtkgreet) in code. |
 | F. Validation | Verify result | Checks commands, deployment state/drift, and theme validation. |
@@ -166,7 +158,7 @@ Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [
 ## Known limitations (current)
 
 - Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
-- The ISO foundation is not a target-disk installer (no partitioning, base OS install, or bootloader stage).
+- Manual partitioning, encryption, LVM/RAID, dual-boot preservation, and Secure Boot key signing are not implemented; the installer uses a fixed automatic GPT layout.
 - Public release/bootstrap channel is **not published** (no signed public manifests/release host).
 - Waybar network/Bluetooth actions use Debian's `nmtui` and `bluetoothctl`; `nmrs-tui` and `bluetui` are optional user-installed alternatives, not installer dependencies.
 - Debian package versions for some components may differ from the originally audited desktop versions.

@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **547 tests** (verified on 2026-12-20 with
+The current suite contains **548 tests** (verified on 2026-12-20 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
 library (tests that inspect a throwaway ISO or exercise the real APT solver
 skip when the optional tool is unavailable). It does not require root, does
@@ -116,11 +116,15 @@ suite.
 
 ## Disposable Debian 13 VM matrix
 
-The first real installation must happen in a disposable VM, never on the
-development desktop. This has **not** been performed in the current
-environment. The ISO build also requires Debian 13 host prerequisites and
-root/`sudo` that are not available locally; use the manual `iso.yml` workflow
-in a `debian:trixie` container or a disposable Debian 13 builder.
+Real installations must happen in a disposable VM or dedicated spare hardware,
+never on the development desktop. The target-disk ISO installer was verified
+on 2026-12-20 in QEMU with OVMF UEFI firmware against a disposable 20 GiB
+virtio disk (no physical hardware or host disk was modified). The Stage A-F
+`install.sh` matrix below has still not been run in a clean VM. The ISO build
+requires Debian 13 host prerequisites and root/`sudo` that are unavailable on
+the development desktop, so builds run through the `iso.yml` workflow in a
+privileged `debian:trixie` container. Physical-hardware boot and installation
+acceptance remains pending on ANTON.
 
 | Case | Expectation | Status |
 |---|---|---|
@@ -131,10 +135,10 @@ in a `debian:trixie` container or a disposable Debian 13 builder.
 | Bad checksum | Abort before extraction | Unit-tested |
 | Network lost during download | Abort with a recoverable message | Unit-tested via fakes |
 | Rerun after success | No destructive changes, empty package plan | Unit-tested |
-| Reboot and graphical login | greetd + cage + gtkgreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Implemented in code; VM acceptance not run |
-| ISO build in Debian 13 container | `iso/scripts/build.sh` produces non-empty ISO and SHA-256; `verify-iso.py --check-squashfs` passes | Verified in GitHub Actions (privileged `debian:trixie` container) |
-| ISO UEFI boot into installer UI | Kernel/initramfs/SquashFS/GRUB chain boots into cage+foot kiosk TUI | Pending QEMU/OVMF and physical hardware test |
-| Complete offline target-disk install | Explicit disk selection + confirmation installs base/desktop/user/bootloader and boots independently | Pending QEMU/OVMF and physical hardware test |
+| Reboot and graphical login | greetd + gtkgreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Verified in QEMU/OVMF target-disk install for greetd/gtkgreet login, Hyprland, Waybar, and Nord wallpaper; remaining app/keybinding checks and physical hardware pending |
+| ISO build in Debian 13 container | `iso/scripts/build.sh` produces non-empty ISO and SHA-256; `verify-iso.py --check-squashfs` passes | Verified in GitHub Actions run `50597040690` (privileged `debian:trixie` container) |
+| ISO UEFI boot into installer UI | Kernel/initramfs/SquashFS/GRUB chain boots into cage+foot kiosk TUI | Verified in QEMU/OVMF 2026-12-20: GRUB auto-boot, Plymouth, pure-black cage+foot TUI, all hardware/offline-payload checks OK; physical hardware pending on ANTON |
+| Complete offline target-disk install | Explicit disk selection + confirmation installs base/desktop/user/bootloader and boots independently | Verified in QEMU/OVMF 2026-12-20 on 20 GiB `/dev/vda`: explicit `ERASE /dev/vda` confirmation, install completed, installed disk booted via UEFI GRUB to greetd login and Hyprland desktop; physical hardware pending on ANTON |
 | Manual partitioning/encryption/LVM/RAID/dual-boot | Not implemented; fixed automatic GPT layout only | Explicitly unsupported |
 
 ## Acceptance test
@@ -154,9 +158,12 @@ in a `debian:trixie` container or a disposable Debian 13 builder.
    enablement, package plan, runtime links, theme state, logs, and backups.
 10. Confirm the validator reports no missing required dependency.
 
-This acceptance test has **not** been run yet. Until it passes, the installer is
-not release-ready and must not be described as a validated installable product.
-Likewise, no ISO boot or live desktop acceptance run has been verified yet.
+This Stage A-F `install.sh` acceptance test has **not** been run yet. The
+target-disk ISO installer has passed the QEMU/OVMF live-boot, full offline
+install, and installed-disk boot/login test recorded above, but it has not been
+tested on physical hardware (ANTON). Until both acceptance paths are verified,
+the product must not be described as physically validated, and the
+Stage A-F installer must not be described as fully VM-tested.
 
 ## Safety
 

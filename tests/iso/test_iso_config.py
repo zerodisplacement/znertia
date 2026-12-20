@@ -174,6 +174,7 @@ class IsoHooksTests(unittest.TestCase):
         self.assertIn("SHA256:", payload)
         self.assertIn("date -u -R", payload)
         self.assertIn("--download-only --reinstall install", payload)
+        self.assertIn('chmod 0644 "$REPO_ROOT/Packages" "$REPO_ROOT/Release"', payload)
 
         branding = (hooks_dir / "0400-znertia-live-branding.chroot").read_text(encoding="utf-8")
         self.assertIn("/usr/share/znertia/src/branding/plymouth/znertia", branding)
@@ -199,6 +200,16 @@ class IsoHooksTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('title-text: "ZNERTIA"', theme)
         self.assertIn('desktop-image: "../splash.png"', theme)
+        grub_cfg = (
+            LIVE_ROOT / "config" / "bootloaders" / "grub-pc" / "config.cfg"
+        ).read_text(encoding="utf-8")
+        self.assertIn("set timeout=5", grub_cfg)
+        foot_cfg = (
+            INCLUDES / "usr/share/znertia-live/foot-installer.ini"
+        ).read_text(encoding="utf-8")
+        self.assertIn("background=000000", foot_cfg)
+        self.assertIn("foreground=f4f1ea", foot_cfg)
+        self.assertNotIn("{{", foot_cfg)
         # The Plymouth theme itself is reused from the canonical source tree.
         plymouth = REPO_ROOT / "src" / "branding" / "plymouth" / "znertia"
         for name in (
@@ -249,6 +260,11 @@ class LiveSessionAndSetupTests(unittest.TestCase):
         self.assertIn("/usr/bin/start-hyprland", wrapper)
         self.assertIn("/usr/share/znertia-live/hyprland-fallback.conf", wrapper)
         self.assertIn("deployed configuration unavailable", wrapper)
+        installer_session = (
+            INCLUDES / "usr/local/bin/znertia-installer-session"
+        ).read_text(encoding="utf-8")
+        self.assertIn("/usr/share/znertia-live/foot-installer.ini", installer_session)
+        self.assertIn("znertia-installer", installer_session)
         fallback = (
             INCLUDES / "usr/share/znertia-live/hyprland-fallback.conf"
         ).read_text(encoding="utf-8")

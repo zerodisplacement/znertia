@@ -26,8 +26,8 @@ export DESKTOP_SESSION="${DESKTOP_SESSION:-ZNERTIA}"
 
 if [ -x /usr/bin/cage ] && command -v foot >/dev/null 2>&1 && [ -f /usr/share/znertia/installer/tui.py ]; then
     set +e
-    /usr/bin/cage -d -s -- /usr/bin/foot --app-id=znertia-installer -F \
-        -e /usr/bin/python3 /usr/share/znertia/installer/tui.py
+    /usr/bin/cage -d -s -- /usr/bin/foot --config=/usr/share/znertia-live/foot-installer.ini \
+        --app-id=znertia-installer -F -e /usr/bin/python3 /usr/share/znertia/installer/tui.py
     rc=$?
     set -e
     if [ "$rc" -eq 42 ]; then

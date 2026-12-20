@@ -76,8 +76,15 @@ class DiskInfo:
     @property
     def display_name(self) -> str:
         model = self.model or self.name
-        if self.vendor and not model.lower().startswith(self.vendor.lower()):
-            model = f"{self.vendor} {model}"
+        vendor = self.vendor
+        if vendor.startswith("0x"):
+            vendor = ""
+        if model == self.name and not vendor:
+            if self.name.startswith("vd") or self.name.startswith("xvd"):
+                return "Virtio block device"
+            return f"Block device ({self.name})"
+        if vendor and not model.lower().startswith(vendor.lower()):
+            model = f"{vendor} {model}"
         return model
 
     def ineligibility_reasons(

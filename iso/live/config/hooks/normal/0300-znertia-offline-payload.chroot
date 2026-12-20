@@ -136,6 +136,10 @@ SHA256:
  $packages_sha $packages_size Packages
 EOF
 mv -f "$release_tmp" Release
+# Metadata is read by the unprivileged live user during installer checks.
+chmod 0755 "$REPO_ROOT"
+chmod 0644 "$REPO_ROOT/Packages" "$REPO_ROOT/Release"
+chmod 0644 "$REPO_ROOT"/*.deb 2>/dev/null || true
 
 # Verify every required package name is present in Packages, and verify the
 # runtime archive directory staged by fetch-runtime-payload.py is complete.

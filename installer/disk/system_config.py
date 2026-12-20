@@ -217,6 +217,12 @@ def sanitize_live_user(root: Path, username: str = LIVE_USERNAME) -> None:
 
     for relative in (
         "etc/sudoers.d/live",
+        "etc/passwd-",
+        "etc/shadow-",
+        "etc/group-",
+        "etc/gshadow-",
+        "etc/subuid-",
+        "etc/subgid-",
         "home/" + username,
         "var/lib/live",
         "var/log/live",

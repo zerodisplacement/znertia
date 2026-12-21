@@ -23,12 +23,12 @@ background-color={{ palette.surface.primary }}ff
 text-color={{ palette.foreground.primary }}ff
 border-size=2
 border-color={{ palette.accent.primary }}ff
-border-radius=12
+border-radius=0
 width=340
 padding=14,16
 margin=10
 max-icon-size=44
-icon-border-radius=10
+icon-border-radius=0
 icon-location=left
 default-timeout=4000
 

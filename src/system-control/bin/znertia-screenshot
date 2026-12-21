@@ -294,20 +294,24 @@ def copy_to_clipboard(path: Path) -> tuple[bool, str]:
     if not wl_copy:
         return False, "wl-copy is not installed"
     try:
-        with path.open("rb") as handle:
+        with path.open("rb") as handle, tempfile.TemporaryFile() as errors:
+            # wl-copy forks a clipboard owner that inherits open descriptors.
+            # A stderr pipe would stay open until that daemon exits, blocking
+            # the caller for the full timeout; a regular file does not wait.
             result = subprocess.run(
                 [wl_copy, "--type", "image/png"],
                 stdin=handle,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                timeout=15,
+                stderr=errors,
+                timeout=5,
                 check=False,
             )
+            if result.returncode != 0:
+                errors.seek(0)
+                detail = errors.read().decode("utf-8", "replace").strip()
+                return False, f"wl-copy failed: {detail or 'unknown error'}"
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"wl-copy failed: {exc}"
-    if result.returncode != 0:
-        detail = result.stderr.decode("utf-8", "replace").strip()
-        return False, f"wl-copy failed: {detail or 'unknown error'}"
     return True, ""
 
 
@@ -421,6 +425,9 @@ def run(mode: str) -> int:
         notify("Screenshot failed", message)
         return 1
 
+    # Notify as soon as the file is saved; clipboard copy is best-effort and
+    # must never delay the confirmation.
+    notify("Screenshot saved", display_location(directory))
     copied, clipboard_detail = copy_to_clipboard(path)
     if copied:
         log_action(f"screenshot {mode}: saved {path} (clipboard yes)")
@@ -428,7 +435,6 @@ def run(mode: str) -> int:
         log_action(
             f"screenshot {mode}: saved {path} (clipboard no: {clipboard_detail})"
         )
-    notify("Screenshot saved", display_location(directory))
     return 0
 
 

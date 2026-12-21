@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import unittest
 from pathlib import Path
@@ -197,6 +198,9 @@ if [ "${FAKE_WLCOPY_FAIL:-0}" = 1 ]; then
     printf 'wl-copy synthetic failure\\n' >&2
     exit 1
 fi
+if [ "${FAKE_WLCOPY_DAEMON:-0}" = 1 ]; then
+    (sleep 3) &
+fi
 exit 0
 """,
         )
@@ -299,6 +303,15 @@ printf 'ANNOTATED' >"$output"
         self.assertTrue(any(line == "wl-copy --type image/png" for line in calls))
         notify = [line for line in calls if line.startswith("notify ")]
         self.assertEqual(len(notify), 1)
+        notify_index = next(
+            index for index, line in enumerate(calls) if line.startswith("notify ")
+        )
+        clipboard_index = next(
+            index
+            for index, line in enumerate(calls)
+            if line.startswith("wl-copy ")
+        )
+        self.assertLess(notify_index, clipboard_index)
         self.assertIn("--app-name=ZNERTIA", notify[0])
         self.assertIn("--icon=camera-photo", notify[0])
         self.assertTrue(
@@ -507,6 +520,15 @@ printf 'ANNOTATED' >"$output"
         self.assertNotIn("clipboard", notify[0])
         log = (self.home / ".local/state/system-control/actions.log").read_text()
         self.assertIn("clipboard no: wl-copy is not installed", log)
+
+    def test_log_background_wl_copy_owner_does_not_block(self) -> None:
+        started = time.monotonic()
+        result = self.run_shot("full", extra_env={"FAKE_WLCOPY_DAEMON": "1"})
+        elapsed = time.monotonic() - started
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLess(elapsed, 1.5)
+        log = (self.home / ".local/state/system-control/actions.log").read_text()
+        self.assertIn("(clipboard yes)", log)
 
     def test_wl_copy_failure_keeps_saved_screenshot(self) -> None:
         result = self.run_shot("full", extra_env={"FAKE_WLCOPY_FAIL": "1"})
@@ -809,8 +831,8 @@ exit 0
             "border-color={{ palette.status.success }}ff",
             "border-color={{ palette.border.inactive }}ff",
             "border-color={{ palette.status.error }}ff",
-            "border-radius=12",
-            "icon-border-radius=10",
+            "border-radius=0",
+            "icon-border-radius=0",
             "max-icon-size=44",
         ):
             with self.subTest(option=option):

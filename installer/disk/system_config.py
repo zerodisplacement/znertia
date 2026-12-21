@@ -293,6 +293,14 @@ def configure_target_system(
                 root, f"etc/systemd/system/multi-user.target.wants/{service}", unit
             )
 
+    swayosd = unit_file(root, "swayosd-libinput-backend.service")
+    if swayosd:
+        ensure_symlink(
+            root,
+            "etc/systemd/system/graphical.target.wants/swayosd-libinput-backend.service",
+            swayosd,
+        )
+
     # Keep greetd on VT 1 without competing getty@tty1 (Stage E greeter uses
     # VT 1). The live drop-in was removed above; install the system equivalent.
     write_target_file(

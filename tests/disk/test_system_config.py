@@ -63,6 +63,7 @@ class SystemConfigTests(unittest.TestCase):
                 "usr/lib/systemd/system/seatd.service",
                 "usr/lib/systemd/system/NetworkManager.service",
                 "usr/lib/systemd/system/bluetooth.service",
+                "usr/lib/systemd/system/swayosd-libinput-backend.service",
                 "etc/systemd/system/znertia-live-setup.service",
                 "etc/systemd/system/graphical.target.wants/znertia-live-setup.service",
                 "etc/systemd/system/basic.target.wants/live-config.service",
@@ -106,6 +107,13 @@ class SystemConfigTests(unittest.TestCase):
             )
             self.assertTrue((root / "etc/systemd/system/multi-user.target.wants/NetworkManager.service").is_symlink())
             self.assertTrue((root / "etc/systemd/system/multi-user.target.wants/bluetooth.service").is_symlink())
+            self.assertEqual(
+                os.readlink(
+                    root
+                    / "etc/systemd/system/graphical.target.wants/swayosd-libinput-backend.service"
+                ),
+                "/usr/lib/systemd/system/swayosd-libinput-backend.service",
+            )
             self.assertFalse((root / "etc/systemd/system/znertia-live-setup.service").exists())
             self.assertFalse(
                 (root / "etc/systemd/system/graphical.target.wants/znertia-live-setup.service").exists()

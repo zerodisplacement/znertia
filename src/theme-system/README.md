@@ -34,6 +34,7 @@ No palette schema change was needed. Both themes keep the original 19 semantic c
 │   ├── hyprland/colors.conf.template
 │   ├── waybar/style.css.template
 │   ├── walker/style.css.template
+│   ├── swayosd/style.css.template
 │   ├── wofi/style.css.template
 │   ├── wofi/selector-config.template
 │   ├── foot/foot.ini.template
@@ -51,6 +52,7 @@ No palette schema change was needed. Both themes keep the original 19 semantic c
 │   ├── hyprland/colors.conf
 │   ├── waybar/style.css
 │   ├── walker/style.css
+│   ├── swayosd/style.css
 │   ├── wofi/style.css
 │   ├── wofi/selector-config
 │   ├── foot/foot.ini
@@ -180,6 +182,7 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Wofi | `~/.config/wofi/style.css` symlink | Retained only as a rollback/legacy artifact; no active menu binding uses Wofi. |
 | Foot | `~/.config/foot/foot.ini` symlink | New terminals use the palette. Existing terminals are not restarted. Validated with `foot -C`. |
 | Mako | `~/.config/mako/config` symlink; `makoctl reload` | Background, text and accent border update immediately. Notification behaviour is preserved. |
+| SwayOSD | `~/.config/swayosd/style.css` symlink; `swayosd-server.service` restarts to reload | Sharp-cornered volume, brightness and lock-key OSD uses palette background, accent progress/icon and foreground label. Hyprland disables layer animation for the `swayosd` namespace. |
 | GTK 3 | `~/.config/gtk-3.0/gtk.css` and `settings.ini` symlinks | New GTK 3 apps read the CSS; running apps may need a restart. |
 | GTK 4 | `~/.config/gtk-4.0/gtk.css` symlink | Window-scoped libadwaita custom properties and palette-derived `color-mix()` tints. New GTK 4 apps read them at startup. |
 | Nautilus | Explicit `window.nautilus-window` rules plus `gtk-theme=Adwaita-dark`, `color-scheme=prefer-dark` | Window, header bar, sidebar, file view, rows, selection, buttons, entries, popovers, dialogs and tooltips follow the palette. Relaunch Nautilus after a switch. Nautilus is never force-closed. |
@@ -197,6 +200,7 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Walker | `font.mono-css` in generated CSS | `walker.service` restart (Walker 2.17 has no CSS file monitor). |
 | GTK 3 / GTK 4 / Nautilus | `font.css`, `gtk-font-name={{ font.pango }}` and gsettings `font-name` / `document-font-name` / `monospace-font-name` | gsettings is live; user CSS is read at app startup, so relaunch running GTK apps for CSS-only details. |
 | Mako | `font={{ font.pango }}` | `makoctl reload`. |
+| SwayOSD | `font.mono-css` in generated OSD stylesheet | `swayosd-server.service` restart. |
 | Wofi | `font.mono-css` (legacy rollback artifact) | Not active. |
 
 Font selection is stored in `state/font` and applied without touching theme, wallpaper, Hyprland or icon state. Both Nord and Everforest render from the active font, so theme switching preserves it.

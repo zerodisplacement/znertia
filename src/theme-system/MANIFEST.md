@@ -21,6 +21,7 @@ The implementation is lightweight: one Python standard-library engine, one compa
 │   ├── hyprlock/hyprlock.conf.template
 │   ├── waybar/style.css.template
 │   ├── walker/style.css.template
+│   ├── swayosd/style.css.template
 │   ├── wofi/style.css.template
 │   ├── wofi/selector-config.template
 │   ├── foot/foot.ini.template
@@ -38,6 +39,7 @@ The implementation is lightweight: one Python standard-library engine, one compa
 │   ├── hyprlock/hyprlock.conf
 │   ├── waybar/style.css
 │   ├── walker/style.css
+│   ├── swayosd/style.css
 │   ├── wofi/style.css
 │   ├── wofi/selector-config
 │   ├── foot/foot.ini
@@ -90,6 +92,7 @@ The implementation is lightweight: one Python standard-library engine, one compa
 | `templates/hyprlock/hyprlock.conf.template` | template | Hyprlock 0.9.6 lock screen, palette/wallpaper/font driven. |
 | `templates/waybar/style.css.template` | template | Waybar GTK CSS for background, text, workspaces, modules, borders and tooltips. |
 | `templates/walker/style.css.template` | template | Dark GTK4 CSS for Walker using only palette-derived colours and clear selected states. |
+| `templates/swayosd/style.css.template` | template | Sharp-cornered GTK4 CSS for the SwayOSD volume, brightness and lock-key overlay. |
 | `templates/wofi/style.css.template` | template | Legacy Wofi stylesheet retained for rollback only. |
 | `templates/wofi/selector-config.template` | template | Compact 380×150 Wofi config for the theme selector. |
 | `templates/foot/foot.ini.template` | template | Foot `[colors]`, `[cursor]` and `[csd]` values. |
@@ -135,6 +138,7 @@ These are derived and must never be edited by hand. Each is rendered from its ma
 | `generated/hyprlock/hyprlock.conf` | `templates/hyprlock/hyprlock.conf.template` | Linked from `~/.config/hypr/hyprlock.conf`. |
 | `generated/waybar/style.css` | `templates/waybar/style.css.template` | Linked from `~/.config/waybar/style.css`. |
 | `generated/walker/style.css` | `templates/walker/style.css.template` | Linked from `~/.config/walker/themes/theme-system/style.css`. |
+| `generated/swayosd/style.css` | `templates/swayosd/style.css.template` | Linked from `~/.config/swayosd/style.css`; theme/font switches restart `swayosd-server.service`. |
 | `generated/wofi/style.css` | `templates/wofi/style.css.template` | Legacy artifact linked from `~/.config/wofi/style.css`; not used by active menus. |
 | `generated/wofi/selector-config` | `templates/wofi/selector-config.template` | Legacy artifact; not used by active menus. |
 | `generated/foot/foot.ini` | `templates/foot/foot.ini.template` | Linked from `~/.config/foot/foot.ini`. |

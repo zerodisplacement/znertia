@@ -41,6 +41,7 @@ WALLPAPER_LINK = GENERATED_ROOT / "wallpaper" / "current"
 WALLPAPER_SERVICE = "theme-wallpaper.service"
 WALKER_SERVICE = "walker.service"
 ELEPHANT_SERVICE = "elephant.service"
+SWAYOSD_SERVICE = "swayosd-server.service"
 MENU_REFRESH_UNIT_PREFIX = "theme-menu-refresh"
 
 ALLOWED_THEMES = ("nord", "everforest")
@@ -70,6 +71,7 @@ TEMPLATE_MAP: dict[str, str] = {
     "greetd/gtkgreet.css": "greetd/gtkgreet.css.template",
     "waybar/style.css": "waybar/style.css.template",
     "walker/style.css": "walker/style.css.template",
+    "swayosd/style.css": "swayosd/style.css.template",
     # Walker's Font selector is generated from the font registry.
     "elephant/font-selector.toml": "elephant/font-selector.toml.template",
     "elephant/wallpaper-selector.toml": "elephant/wallpaper-selector.toml.template",
@@ -88,6 +90,7 @@ TEMPLATE_MAP: dict[str, str] = {
 LIVE_SYMLINKS: dict[pathlib.Path, pathlib.Path] = {
     HOME / ".config/waybar/style.css": GENERATED_ROOT / "waybar/style.css",
     HOME / ".config/walker/themes/theme-system/style.css": GENERATED_ROOT / "walker/style.css",
+    HOME / ".config/swayosd/style.css": GENERATED_ROOT / "swayosd/style.css",
     HOME / ".config/elephant/menus/font-selector.toml": GENERATED_ROOT / "elephant/font-selector.toml",
     HOME / ".config/elephant/menus/theme-system-wallpapers.toml": GENERATED_ROOT
     / "elephant/wallpaper-selector.toml",
@@ -703,6 +706,27 @@ def validate_hyprland_colors(text: str, label: str) -> None:
         raise ThemeError(f"{label}: missing active/inactive border colours")
 
 
+def validate_swayosd_css(text: str, label: str) -> None:
+    validate_css(text, label)
+    required = (
+        "window#osd",
+        "window#osd #container",
+        "window#osd image",
+        "window#osd label",
+        "window#osd progressbar",
+        "window#osd trough",
+        "window#osd progress",
+    )
+    for token in required:
+        if token not in text:
+            raise ThemeError(f"{label}: missing required selector {token!r}")
+    for radius in re.findall(r"border-radius\s*:\s*([^;]+);", text):
+        if radius.strip() != "0":
+            raise ThemeError(
+                f"{label}: border-radius must be 0 for sharp vertices, got {radius.strip()!r}"
+            )
+
+
 def validate_hyprlock_config(text: str, label: str) -> None:
     if text.count("{") != text.count("}"):
         raise ThemeError(f"{label}: unbalanced braces")
@@ -872,6 +896,7 @@ def validate_rendered(rendered: dict[str, str]) -> None:
         "greetd/gtkgreet.css": lambda t: validate_css(t, "greetd/gtkgreet.css"),
         "waybar/style.css": lambda t: validate_css(t, "waybar/style.css"),
         "walker/style.css": lambda t: validate_css(t, "walker/style.css"),
+        "swayosd/style.css": lambda t: validate_swayosd_css(t, "swayosd/style.css"),
         "elephant/font-selector.toml": lambda t: validate_menu(t, "elephant/font-selector.toml"),
         "elephant/wallpaper-selector.toml": lambda t: validate_menu(
             t, "elephant/wallpaper-selector.toml"
@@ -1319,6 +1344,15 @@ def restart_walker() -> None:
         raise ThemeError(f"failed to restart {WALKER_SERVICE}")
 
 
+def restart_swayosd() -> None:
+    """SwayOSD loads its stylesheet at startup; restart the user service to rebind."""
+    if systemctl_user("cat", SWAYOSD_SERVICE, check=False).returncode != 0:
+        return
+    result = systemctl_user("restart", SWAYOSD_SERVICE, check=False, timeout=15)
+    if result.returncode != 0:
+        raise ThemeError(f"failed to restart {SWAYOSD_SERVICE}")
+
+
 def schedule_menu_refresh() -> None:
     """Restart Elephant after the current menu action has exited.
 
@@ -1385,6 +1419,7 @@ def refresh_applications() -> list[str]:
         ("hyprland", reload_hyprland),
         ("mako", reload_mako),
         ("waybar", reload_waybar_style),
+        ("swayosd", restart_swayosd),
     ):
         try:
             action()
@@ -1399,6 +1434,7 @@ def refresh_font_applications() -> list[str]:
     for label, action in (
         ("mako", reload_mako),
         ("waybar", reload_waybar_style),
+        ("swayosd", restart_swayosd),
         ("walker", restart_walker),
     ):
         try:
@@ -1518,6 +1554,7 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
         reload_hyprland()
         reload_mako()
         reload_waybar_style()
+        restart_swayosd()
 
         atomic_write(STATE_CURRENT, theme + "\n")
         registry = load_font_registry()
@@ -1648,6 +1685,7 @@ def cmd_font_set(font_id: str, *, force: bool = False) -> int:
         apply_font_settings(font_id, registry)
         reload_mako()
         reload_waybar_style()
+        restart_swayosd()
         restart_walker()
         atomic_write(STATE_FONT, font_id + "\n")
         last_apply = read_json(STATE_LAST_APPLY)

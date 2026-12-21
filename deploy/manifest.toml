@@ -135,6 +135,22 @@ generated_from = "src/theme-system/templates/waybar/style.css.template"
 target = "~/.config/theme-system/generated/waybar/style.css"
 
 [[paths]]
+component = "swayosd"
+live = "~/.config/swayosd/config.toml"
+repo = "src/swayosd/config.toml"
+class = "source"
+strategy = "copy"
+notes = "SwayOSD server settings: 100% max volume, percentage labels, and bottom placement."
+
+[[paths]]
+component = "swayosd"
+live = "~/.config/swayosd/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/swayosd/style.css.template"
+target = "~/.config/theme-system/generated/swayosd/style.css"
+
+[[paths]]
 component = "waybar"
 live = "~/.config/waybar/backup/"
 class = "state"
@@ -449,6 +465,13 @@ strategy = "copy"
 component = "systemd-user"
 live = "~/.config/systemd/user/znertia-first-login.service"
 repo = "src/systemd/user/znertia-first-login.service"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "systemd-user"
+live = "~/.config/systemd/user/swayosd-server.service"
+repo = "src/systemd/user/swayosd-server.service"
 class = "source"
 strategy = "copy"
 

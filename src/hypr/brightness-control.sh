@@ -78,8 +78,21 @@ else
     (( target < min )) && target=$min
 fi
 
+show_osd() {
+    local percent=$1
+    if command -v swayosd-client >/dev/null 2>&1; then
+        swayosd-client --custom-message "Brightness ${percent}%" \
+            --custom-icon display-brightness-symbolic >/dev/null 2>&1 || true
+    fi
+}
+
+percent=$(( (target * 100 + max / 2) / max ))
+
 # Avoid a redundant D-Bus write when already at the requested boundary.
-(( target == raw_current )) && exit 0
+if (( target == raw_current )); then
+    show_osd "$percent"
+    exit 0
+fi
 
 if ! busctl --system call \
     org.freedesktop.login1 \
@@ -88,3 +101,5 @@ if ! busctl --system call \
     ssu backlight "$DEVICE" "$target"; then
     die "logind SetBrightness failed for ${DEVICE}=${target}"
 fi
+
+show_osd "$percent"

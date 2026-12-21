@@ -82,8 +82,10 @@ A one-shot `znertia-first-login.service` then:
 - writes `~/.local/state/znertia/first-login.json` so later logins do no work.
 
 Waybar network and Bluetooth actions use Debian's `nmtui` and `bluetoothctl`.
-**Packages** opens GNOME Software; **Updates** opens ZNERTIA's separate source
-update tool.
+**Packages** opens the ZNERTIA Software TUI; **Updates** opens ZNERTIA's separate source
+update tool. Volume, mute, brightness, and Caps/Num/Scroll Lock changes display the
+theme-matched SwayOSD overlay; media keys use `swayosd-client`, and brightness still
+uses the logind helper.
 
 ## Existing checkout and reruns
 

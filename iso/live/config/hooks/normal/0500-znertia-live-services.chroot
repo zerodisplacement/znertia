@@ -31,4 +31,10 @@ ln -sfn "$GREETD_UNIT" /etc/systemd/system/display-manager.service
 mkdir -p /etc/systemd/system/graphical.target.wants
 ln -sfn "$SETUP_UNIT" /etc/systemd/system/graphical.target.wants/znertia-live-setup.service
 
+# SwayOSD's LibInput backend (Caps/Num/Scroll Lock OSD) wants graphical.target.
+SWAYOSD_UNIT=/usr/lib/systemd/system/swayosd-libinput-backend.service
+if [ -f "$SWAYOSD_UNIT" ]; then
+    ln -sfn "$SWAYOSD_UNIT" /etc/systemd/system/graphical.target.wants/swayosd-libinput-backend.service
+fi
+
 echo "znertia-live-services: enabled greetd and znertia-live-setup.service"

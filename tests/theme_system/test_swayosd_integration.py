@@ -78,6 +78,18 @@ class SwayOSDThemeTests(unittest.TestCase):
                         f"background-color: {palette['background']['primary']};",
                         rendered,
                     )
+                    self.assertIn(
+                        f"border: 1px solid {palette['accent']['primary']};",
+                        rendered,
+                    )
+                    self.assertIn(
+                        f"inset 0 0 2px {rgba(palette['accent']['primary'], '0.8')}",
+                        rendered,
+                    )
+                    self.assertIn(
+                        f"inset 0 0 12px {rgba(palette['accent']['primary'], '0.3')}",
+                        rendered,
+                    )
                     radii = [
                         value.strip()
                         for value in re.findall(

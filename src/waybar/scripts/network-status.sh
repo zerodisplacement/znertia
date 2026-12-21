@@ -53,7 +53,7 @@ if [[ -z "$iface" ]]; then
 fi
 
 if [[ -z "$iface" ]]; then
-  printf '{"text":"○","tooltip":"No active network interface","class":"disconnected","percentage":0}\n'
+  printf '{"text":"󰤮","tooltip":"No active network interface","class":"disconnected","percentage":0}\n'
   exit 0
 fi
 
@@ -86,9 +86,26 @@ if [[ "$kind" == "wifi" ]]; then
 fi
 
 case "$kind" in
-  wifi) icon="≋"; label="Wi-Fi" ;;
-  ethernet) icon="⬡"; label="Ethernet" ;;
-  *) icon="○"; label="Network" ;;
+  wifi)
+    label="Wi-Fi"
+    if [[ -z "$quality" || "$quality" -le 20 ]]; then
+      icon="󰤟"
+    elif (( quality <= 45 )); then
+      icon="󰤢"
+    elif (( quality <= 75 )); then
+      icon="󰤥"
+    else
+      icon="󰤨"
+    fi
+    ;;
+  ethernet)
+    icon="󰈀"
+    label="Ethernet"
+    ;;
+  *)
+    icon="󰤮"
+    label="Network"
+    ;;
 esac
 
 tooltip="$label [$iface]"

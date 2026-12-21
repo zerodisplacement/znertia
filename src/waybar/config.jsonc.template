@@ -1,33 +1,31 @@
 // Waybar configuration — slim, minimal, theme-system compatible.
-// Interface icons come from the central Lucide registry via image modules.
-// Workspace states are expressed by CSS; no glyph replaces a real icon.
+// Interface icons use Nerd Font glyphs; workspace states are expressed by CSS.
 {
   "layer": "top",
   "position": "top",
-  "height": 32,
+  "height": 34,
   "spacing": 0,
   "margin-top": 0,
   "margin-left": 0,
   "margin-right": 0,
   "reload_style_on_change": true,
 
-  "modules-left": ["image#launcher", "custom/sep", "hyprland/workspaces"],
+  "modules-left": ["custom/launcher", "custom/sep", "hyprland/workspaces"],
   "modules-center": ["clock"],
   "modules-right": [
-    "image#network",
+    "custom/network",
     "custom/sep-right",
-    "image#bluetooth",
+    "bluetooth",
     "custom/sep-right",
-    "image#audio",
+    "custom/audio",
     "custom/sep-right",
-    "image#cpu",
+    "cpu",
     "custom/sep-right",
-    "image#battery"
+    "battery"
   ],
 
-  "image#launcher": {
-    "path": "{{HOME}}/.config/theme-system/generated/icons/current/waybar.launcher.png",
-    "size": 16,
+  "custom/launcher": {
+    "format": "󰰶",
     "tooltip": true,
     "tooltip-format": "Application launcher (Super + Space)\nRight-click: terminal",
     "on-click": "{{HOME}}/.config/system-control/bin/open-control-center",
@@ -83,26 +81,32 @@
     }
   },
 
-  "image#network": {
-    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon network",
+  "custom/network": {
+    "exec": "{{HOME}}/.config/waybar/scripts/network-status.sh",
+    "return-type": "json",
     "interval": 5,
-    "size": 16,
+    "format": "{}",
     "tooltip": true,
     "on-click": "foot --app-id=nmrs-tui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e nmtui"
   },
 
-  "image#bluetooth": {
-    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon bluetooth",
-    "interval": 1,
-    "size": 16,
+  "bluetooth": {
+    "format": "󰂯",
+    "format-connected": "󰂱",
+    "format-disabled": "󰂲",
+    "format-off": "󰂲",
+    "format-no-controller": "󰂲",
     "tooltip": true,
+    "tooltip-format": "Bluetooth: {controller_alias}",
+    "tooltip-format-connected": "Bluetooth: {controller_alias}\n{device_enumerate}",
     "on-click": "foot --app-id=bluetui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e bluetoothctl"
   },
 
-  "image#audio": {
-    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon audio",
-    "interval": 5,
-    "size": 16,
+  "custom/audio": {
+    "exec": "{{HOME}}/.config/waybar/scripts/audio-status.sh",
+    "return-type": "json",
+    "interval": 2,
+    "format": "{}",
     "tooltip": true,
     "on-click": "pavucontrol",
     "on-click-right": "swayosd-client --output-volume mute-toggle",
@@ -110,19 +114,23 @@
     "on-scroll-down": "swayosd-client --output-volume -5"
   },
 
-  "image#cpu": {
-    "path": "{{HOME}}/.config/theme-system/generated/icons/current/waybar.cpu.png",
-    "size": 16,
+  "cpu": {
+    "interval": 5,
+    "format": "󰍛",
     "tooltip": true,
-    "tooltip-format": "System monitor (btop)",
+    "tooltip-format": "CPU: {usage}%",
     "on-click": "env LANG={{LOCALE}} LC_ALL={{LOCALE}} foot --app-id=btop-float --window-size-pixels=960x605 -e btop"
   },
 
-  "image#battery": {
-    "exec": "{{HOME}}/.config/theme-system/icons/adapters/waybar/waybar-icon battery",
+  "battery": {
     "interval": 5,
-    "size": 16,
+    "format": "{icon}",
+    "format-charging": "󰂄",
+    "format-plugged": "󰂄",
+    "format-full": "󰁹",
+    "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
     "tooltip": true,
+    "tooltip-format": "Battery: {capacity}% {timeTo}",
     "on-click": "{{HOME}}/.config/system-control/bin/open-power-profiles"
   }
 }

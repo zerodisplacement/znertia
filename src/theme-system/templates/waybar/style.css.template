@@ -63,42 +63,106 @@ tooltip label {
   margin: 0 12px;
 }
 
-/* Launcher and status icons share one grid and one hover language. */
-#image-launcher,
-#image-network,
-#image-bluetooth,
-#image-audio,
-#image-cpu,
-#image-battery {
-  padding: 0 10px;
+/* Nerd Font status icons share one optical grid and hover language. */
+#custom-launcher,
+#custom-network,
+#bluetooth,
+#custom-audio,
+#cpu,
+#battery {
+  padding: 0 7px;
   margin: 0;
-  opacity: 0.86;
+  opacity: 0.96;
   transition: opacity 120ms ease, background-color 120ms ease;
 }
 
-#image-launcher:hover,
-#image-network:hover,
-#image-bluetooth:hover,
-#image-audio:hover,
-#image-cpu:hover,
-#image-battery:hover {
+/* Optical sizing: each Nerd Font glyph is scaled by its drawn bounds so
+ * the modules read as the same visual weight in the bar. */
+#custom-launcher,
+#cpu {
+  font-size: 23px;
+}
+#custom-network {
+  font-size: 27px;
+}
+#custom-network.ethernet {
+  font-size: 24px;
+}
+#custom-network.disconnected {
+  font-size: 26px;
+}
+#bluetooth {
+  font-size: 16px;
+}
+#bluetooth.connected {
+  font-size: 20px;
+}
+#bluetooth.disabled,
+#bluetooth.off {
+  font-size: 18px;
+}
+#custom-audio {
+  font-size: 16px;
+}
+#custom-audio.medium {
+  font-size: 19px;
+}
+#custom-audio.high {
+  font-size: 23px;
+}
+#custom-audio.muted {
+  font-size: 22px;
+  color: @error;
   opacity: 1;
-  background-color: alpha(@selection, 0.34);
+}
+#battery {
+  font-size: 16px;
 }
 
-#image-battery.warning,
-#image-battery.critical {
+#custom-launcher:hover,
+#custom-network:hover,
+#bluetooth:hover,
+#custom-audio:hover,
+#cpu:hover,
+#battery:hover {
+  opacity: 1;
+  background-color: alpha(@selection, 0.42);
+}
+
+#custom-network.disconnected,
+#bluetooth.disabled,
+#bluetooth.off {
+  opacity: 0.45;
+}
+
+#bluetooth.connected {
+  opacity: 1;
+}
+
+#battery.charging,
+#battery.plugged {
+  color: @success;
+  opacity: 1;
+}
+
+#battery.warning {
+  color: @warning;
+  opacity: 1;
+}
+
+#battery.critical {
+  color: @error;
   opacity: 1;
 }
 
 /* Hairline dividers use a plain ASCII rule, tinted by the palette. */
 #custom-sep,
 #custom-sep-right {
-  color: alpha(@border-inactive, 0.85);
+  color: alpha(@border-inactive, 0.62);
   font-family: {{ font.mono-css }};
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 400;
-  padding: 0 9px;
+  padding: 0 6px;
 }
 
 /* Workspaces: zero-padded numbers, state carried by colour and a 2px rule. */
@@ -133,7 +197,7 @@ tooltip label {
 
 #workspaces button.active {
   color: @accent;
-  background-color: alpha(@accent, 0.1);
+  background-color: alpha(@accent, 0.12);
   border-bottom-color: @accent;
 }
 

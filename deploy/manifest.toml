@@ -128,6 +128,13 @@ strategy = "copy"
 
 [[paths]]
 component = "waybar"
+live = "~/.config/waybar/scripts/audio-status.sh"
+repo = "src/waybar/scripts/audio-status.sh"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "waybar"
 live = "~/.config/waybar/style.css"
 class = "link"
 strategy = "symlink"

@@ -78,19 +78,11 @@ file = "control-screenshot.toml"
 icon = "action.screenshot"
 
 [[menus.entries]]
-text = "Full screen"
+text = "Full Screen"
 icon = "action.screenshot"
 
 [[menus.entries]]
-text = "Select region"
-icon = "action.screenshot"
-
-[[menus.entries]]
-text = "Active window"
-icon = "action.screenshot"
-
-[[menus.entries]]
-text = "Select region and annotate"
+text = "Select Region"
 icon = "action.screenshot"
 
 [[menus]]

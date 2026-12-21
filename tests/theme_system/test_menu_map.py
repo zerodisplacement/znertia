@@ -74,10 +74,8 @@ class ControlTriggerMenuMapTests(unittest.TestCase):
         self.assertEqual(
             {entry["text"]: entry["icon"] for entry in menu.get("entries", [])},
             {
-                "Full screen": "action.screenshot",
-                "Select region": "action.screenshot",
-                "Active window": "action.screenshot",
-                "Select region and annotate": "action.screenshot",
+                "Full Screen": "action.screenshot",
+                "Select Region": "action.screenshot",
             },
         )
 

@@ -31,9 +31,9 @@ case "${1:-}" in
             command_in_path "$tool" || missing="$missing${missing:+, }$tool"
         done
         if [ -z "$missing" ]; then
-            printf 'Screenshot - available (grim + slurp + wl-copy)\n'
+            printf 'Screenshot - available\n'
         else
-            printf 'Screenshot - unavailable (missing: %s)\n' "$missing"
+            printf 'Screenshot - unavailable: missing %s\n' "$missing"
         fi
         ;;
     screenshot-annotate)
@@ -42,9 +42,9 @@ case "${1:-}" in
             command_in_path "$tool" || missing="$missing${missing:+, }$tool"
         done
         if [ -z "$missing" ]; then
-            printf 'Annotation - available (satty)\n'
+            printf 'Annotation - available\n'
         else
-            printf 'Annotation - unavailable (missing: %s)\n' "$missing"
+            printf 'Annotation - unavailable: missing %s\n' "$missing"
         fi
         ;;
     theme)

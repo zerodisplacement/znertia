@@ -547,29 +547,17 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
         self.assertEqual(menu["parent"], "control-trigger")
         entries = {entry["text"]: entry for entry in menu["entries"]}
         expected = {
-            "Full screen": (
+            "Full Screen": (
                 "screenshot-full",
                 "screenshot-full",
-                "screenshot",
             ),
-            "Select region": (
+            "Select Region": (
                 "screenshot-region",
                 "screenshot-region",
-                "screenshot",
-            ),
-            "Active window": (
-                "screenshot-window",
-                "screenshot-window",
-                "screenshot",
-            ),
-            "Select region and annotate": (
-                "screenshot-annotate",
-                "screenshot-annotate",
-                "screenshot-annotate",
             ),
         }
         self.assertEqual(set(entries), set(expected))
-        for text, (value, action_suffix, status_suffix) in expected.items():
+        for text, (value, action_suffix) in expected.items():
             with self.subTest(entry=text):
                 entry = entries[text]
                 self.assertEqual(entry["value"], value)
@@ -578,11 +566,7 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
                     "$HOME/.config/system-control/bin/control-center-action "
                     + action_suffix,
                 )
-                self.assertEqual(
-                    entry["async"],
-                    "$HOME/.config/system-control/bin/control-center-status "
-                    + status_suffix,
-                )
+                self.assertNotIn("async", entry)
 
         mapping = load_toml(MENU_MAP)
         specs = {
@@ -657,7 +641,8 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
             )
             self.assertEqual(available.returncode, 0, available.stderr)
             self.assertIn("Screenshot - available", available.stdout)
-            self.assertIn("grim + slurp + wl-copy", available.stdout)
+            self.assertNotIn("(", available.stdout)
+            self.assertNotIn("grim + slurp", available.stdout)
 
             (bin_dir / "wl-copy").unlink()
             degraded = subprocess.run(
@@ -677,7 +662,9 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
                 text=True,
                 check=False,
             )
-            self.assertIn("Annotation - available (satty)", annotate.stdout)
+            self.assertEqual(annotate.returncode, 0, annotate.stderr)
+            self.assertIn("Annotation - available", annotate.stdout)
+            self.assertNotIn("(", annotate.stdout)
 
             (bin_dir / "satty").unlink()
             missing = subprocess.run(

@@ -82,6 +82,7 @@ class SwayOSDThemeTests(unittest.TestCase):
                         f"border: 1px solid {palette['accent']['primary']};",
                         rendered,
                     )
+                    self.assertNotIn("border-left:", rendered)
                     self.assertIn(
                         f"inset 0 0 2px {rgba(palette['accent']['primary'], '0.8')}",
                         rendered,

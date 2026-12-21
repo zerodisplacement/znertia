@@ -57,16 +57,29 @@ class ControlCenterMenuMapTests(unittest.TestCase):
 
 
 class ControlTriggerMenuMapTests(unittest.TestCase):
-    def test_all_screenshot_entries_map_to_the_screenshot_icon(self) -> None:
+    def test_trigger_menu_maps_night_light_and_screenshot(self) -> None:
         menu = menu_by_file(load_menu_map(), "control-trigger.toml")
-        for text in (
-            "Screenshot (full screen)",
-            "Screenshot (region)",
-            "Screenshot (window)",
-            "Screenshot (annotate)",
-        ):
-            with self.subTest(entry=text):
-                self.assertEqual(entry_by_text(menu, text)["icon"], "action.screenshot")
+        self.assertEqual(menu["icon"], "menu.trigger")
+        self.assertEqual(
+            {entry["text"]: entry["icon"] for entry in menu.get("entries", [])},
+            {
+                "Night Light": "action.night-light",
+                "Screenshot": "action.screenshot",
+            },
+        )
+
+    def test_screenshot_submenu_maps_all_capture_modes(self) -> None:
+        menu = menu_by_file(load_menu_map(), "control-screenshot.toml")
+        self.assertEqual(menu["icon"], "action.screenshot")
+        self.assertEqual(
+            {entry["text"]: entry["icon"] for entry in menu.get("entries", [])},
+            {
+                "Full screen": "action.screenshot",
+                "Select region": "action.screenshot",
+                "Active window": "action.screenshot",
+                "Select region and annotate": "action.screenshot",
+            },
+        )
 
 
 class ControlSystemMenuMapTests(unittest.TestCase):

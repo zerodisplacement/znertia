@@ -1,0 +1,47 @@
+name = "control-screenshot"
+name_pretty = "Screenshot"
+description = "Choose how to capture the screen"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+parent = "control-trigger"
+fixed_order = true
+hide_from_providerlist = true
+
+[[entries]]
+text = "Full screen"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "capture", "full", "screen", "desktop", "monitor", "all", "grim"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot"
+value = "screenshot-full"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-full"
+
+[[entries]]
+text = "Select region"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "capture", "region", "area", "select", "selection", "crop", "slurp"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot"
+value = "screenshot-region"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-region"
+
+[[entries]]
+text = "Active window"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "capture", "window", "active", "focused", "hyprctl"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot"
+value = "screenshot-window"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-window"
+
+[[entries]]
+text = "Select region and annotate"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "capture", "annotate", "edit", "draw", "region", "satty"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot-annotate"
+value = "screenshot-annotate"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-annotate"

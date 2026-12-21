@@ -70,24 +70,28 @@ text = "Night Light"
 icon = "action.night-light"
 
 [[menus.entries]]
-text = "Screenshot (full screen)"
+text = "Screenshot"
+icon = "action.screenshot"
+
+[[menus]]
+file = "control-screenshot.toml"
 icon = "action.screenshot"
 
 [[menus.entries]]
-text = "Screenshot (region)"
+text = "Full screen"
 icon = "action.screenshot"
 
 [[menus.entries]]
-text = "Screenshot (window)"
+text = "Select region"
 icon = "action.screenshot"
 
 [[menus.entries]]
-text = "Screenshot (annotate)"
+text = "Active window"
 icon = "action.screenshot"
 
 [[menus.entries]]
-text = "Screen recording"
-icon = "action.record"
+text = "Select region and annotate"
+icon = "action.screenshot"
 
 [[menus]]
 file = "control-power-profiles.toml"

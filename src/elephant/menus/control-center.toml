@@ -17,7 +17,7 @@ actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-a
 [[entries]]
 text = "Trigger"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.trigger.png"
-keywords = ["night", "light", "screenshot", "record", "capture"]
+keywords = ["night", "light", "screenshot", "capture", "annotate"]
 submenu = "control-trigger"
 value = "control-trigger"
 

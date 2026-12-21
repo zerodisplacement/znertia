@@ -131,9 +131,6 @@ case "$action" in
     screenshot-annotate)
         exec "$SCRIPT_DIR/znertia-screenshot" annotate
         ;;
-    screen-record)
-        log_action 'screen recording not wired: no supported recorder configured'
-        ;;
     system-info)
         if command_in_path fastfetch && command_in_path foot; then
             config="$HOME/.config/fastfetch/config.jsonc"

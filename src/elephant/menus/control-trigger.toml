@@ -18,51 +18,8 @@ value = "nightlight-toggle"
 "menus:default" = "$HOME/.config/system-control/bin/control-center-action nightlight-toggle"
 
 [[entries]]
-text = "Screenshot (full screen)"
+text = "Screenshot"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
-keywords = ["screenshot", "capture", "grim"]
-async = "$HOME/.config/system-control/bin/control-center-status screenshot"
-value = "screenshot-full"
-
-[entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-full"
-
-[[entries]]
-text = "Screenshot (region)"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
-keywords = ["screenshot", "selection", "slurp"]
-async = "$HOME/.config/system-control/bin/control-center-status screenshot"
-value = "screenshot-region"
-
-[entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-region"
-
-[[entries]]
-text = "Screenshot (window)"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
-keywords = ["screenshot", "window", "active", "focused", "hyprctl"]
-async = "$HOME/.config/system-control/bin/control-center-status screenshot"
-value = "screenshot-window"
-
-[entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-window"
-
-[[entries]]
-text = "Screenshot (annotate)"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
-keywords = ["screenshot", "annotate", "edit", "draw", "satty"]
-async = "$HOME/.config/system-control/bin/control-center-status screenshot-annotate"
-value = "screenshot-annotate"
-
-[entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-annotate"
-
-[[entries]]
-text = "Screen recording"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.record.png"
-keywords = ["record", "video", "screen"]
-async = "$HOME/.config/system-control/bin/control-center-status recorder"
-value = "screen-record"
-
-[entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action screen-record"
+keywords = ["screenshot", "capture", "grim", "region", "window", "annotate", "satty", "screen"]
+submenu = "control-screenshot"
+value = "control-screenshot"

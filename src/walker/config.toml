@@ -41,6 +41,7 @@ anchor_right = true
 "menus:control-setup-elephant" = { input = "Elephant", list = "No configuration files" }
 "menus:control-setup-theme" = { input = "Theme", list = "No configuration files" }
 "menus:control-setup-system-control" = { input = "System Control", list = "No configuration files" }
+"menus:control-screenshot" = { input = "Screenshot", list = "No capture options available" }
 "menus:control-power-profiles" = { input = "Power Profile", list = "No profiles available" }
 "menus:theme-selector" = { input = "Theme", list = "No themes available" }
 "menus:font-selector" = { input = "Font", list = "No fonts available" }
@@ -119,6 +120,7 @@ fallback = [
 "menus:control-style" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-system" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-trigger" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+"menus:control-screenshot" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-update" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:control-wallpaper" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
 "menus:theme-system-wallpapers" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]

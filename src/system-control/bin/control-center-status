@@ -47,20 +47,6 @@ case "${1:-}" in
             printf 'Annotation - unavailable (missing: %s)\n' "$missing"
         fi
         ;;
-    recorder)
-        found=
-        for recorder in wf-recorder gpu-screen-recorder kooha; do
-            if command_in_path "$recorder"; then
-                found=$recorder
-                break
-            fi
-        done
-        if [ -n "$found" ]; then
-            printf 'Screen recording - detected (%s), no menu action wired\n' "$found"
-        else
-            printf 'Screen recording - unavailable (no recorder installed)\n'
-        fi
-        ;;
     theme)
         id=${2:-}
         label=$(theme_label "$id")

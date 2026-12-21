@@ -18,6 +18,8 @@ ACTION = REPO_ROOT / "src" / "system-control" / "bin" / "control-center-action"
 STATUS = REPO_ROOT / "src" / "system-control" / "bin" / "control-center-status"
 LIB = REPO_ROOT / "src" / "system-control" / "bin" / "system-control-lib"
 TRIGGER_MENU = REPO_ROOT / "src" / "elephant" / "menus" / "control-trigger.toml"
+SCREENSHOT_MENU = REPO_ROOT / "src" / "elephant" / "menus" / "control-screenshot.toml"
+WALKER_CONFIG = REPO_ROOT / "src" / "walker" / "config.toml"
 MENU_MAP = (
     REPO_ROOT
     / "src"
@@ -522,32 +524,51 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
                         mode,
                     )
 
-    def test_trigger_menu_and_walker_icon_map_cover_all_entries(self) -> None:
+    def test_trigger_menu_has_one_screenshot_submenu_and_no_recorder(self) -> None:
         menu = load_toml(TRIGGER_MENU)
         self.assertEqual(menu["parent"], "control-center")
         entries = {entry["text"]: entry for entry in menu["entries"]}
+        self.assertEqual(set(entries), {"Night Light", "Screenshot"})
+        screenshot = entries["Screenshot"]
+        self.assertEqual(screenshot["submenu"], "control-screenshot")
+        self.assertEqual(screenshot["value"], "control-screenshot")
+
+        self.assertNotIn(
+            "Screen recording",
+            TRIGGER_MENU.read_text(encoding="utf-8"),
+        )
+        action_text = ACTION.read_text(encoding="utf-8")
+        status_text = STATUS.read_text(encoding="utf-8")
+        self.assertNotIn("screen-record", action_text)
+        self.assertNotIn("recorder", status_text)
+
+    def test_screenshot_submenu_and_walker_icon_map_cover_all_entries(self) -> None:
+        menu = load_toml(SCREENSHOT_MENU)
+        self.assertEqual(menu["parent"], "control-trigger")
+        entries = {entry["text"]: entry for entry in menu["entries"]}
         expected = {
-            "Screenshot (full screen)": (
+            "Full screen": (
                 "screenshot-full",
                 "screenshot-full",
                 "screenshot",
             ),
-            "Screenshot (region)": (
+            "Select region": (
                 "screenshot-region",
                 "screenshot-region",
                 "screenshot",
             ),
-            "Screenshot (window)": (
+            "Active window": (
                 "screenshot-window",
                 "screenshot-window",
                 "screenshot",
             ),
-            "Screenshot (annotate)": (
+            "Select region and annotate": (
                 "screenshot-annotate",
                 "screenshot-annotate",
                 "screenshot-annotate",
             ),
         }
+        self.assertEqual(set(entries), set(expected))
         for text, (value, action_suffix, status_suffix) in expected.items():
             with self.subTest(entry=text):
                 entry = entries[text]
@@ -564,13 +585,41 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
                 )
 
         mapping = load_toml(MENU_MAP)
-        spec = next(
-            item for item in mapping["menus"] if item["file"] == "control-trigger.toml"
+        specs = {
+            item["file"]: item
+            for item in mapping["menus"]
+            if item["file"] in ("control-trigger.toml", "control-screenshot.toml")
+        }
+        self.assertEqual(
+            set(specs), {"control-trigger.toml", "control-screenshot.toml"}
         )
-        mapped = {entry["text"]: entry["icon"] for entry in spec["entries"]}
+        trigger = load_toml(TRIGGER_MENU)
+        trigger_map = {
+            entry["text"]: entry["icon"] for entry in specs["control-trigger.toml"]["entries"]
+        }
+        self.assertEqual(
+            set(trigger_map), {entry["text"] for entry in trigger["entries"]}
+        )
+        for text in ("Night Light", "Screenshot"):
+            self.assertEqual(trigger_map[text], "action.screenshot" if text == "Screenshot" else "action.night-light")
+        mapped = {
+            entry["text"]: entry["icon"]
+            for entry in specs["control-screenshot.toml"]["entries"]
+        }
         self.assertEqual(set(mapped), set(entries))
         for text in expected:
             self.assertEqual(mapped[text], "action.screenshot")
+
+        walker = load_toml(WALKER_CONFIG)
+        self.assertIn("menus:control-screenshot", walker["placeholders"])
+        bindings = walker["providers"]["actions"]["menus:control-screenshot"]
+        self.assertTrue(
+            any(
+                binding.get("action") == "menus:parent"
+                and binding.get("bind") == "Escape"
+                for binding in bindings
+            )
+        )
 
     def test_keybindings_use_the_unified_command(self) -> None:
         text = KEYBINDINGS.read_text(encoding="utf-8")

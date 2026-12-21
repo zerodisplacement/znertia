@@ -36,6 +36,9 @@ WINDOWRULES = (
 UPSTREAM = REPO_ROOT / "bootstrap" / "upstream.toml"
 MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
 SATTY_WRAPPER = REPO_ROOT / "src" / "bin" / "satty.template"
+MAKO_TEMPLATE = (
+    REPO_ROOT / "src" / "theme-system" / "templates" / "mako" / "config.template"
+)
 
 
 def load_module():
@@ -287,11 +290,41 @@ printf 'ANNOTATED' >"$output"
         self.assertTrue(any(line == "wl-copy --type image/png" for line in calls))
         notify = [line for line in calls if line.startswith("notify ")]
         self.assertEqual(len(notify), 1)
-        self.assertIn("Screenshot saved", notify[0])
-        self.assertIn("copied to clipboard", notify[0])
+        self.assertIn("--app-name=ZNERTIA", notify[0])
+        self.assertIn("--icon=camera-photo", notify[0])
+        self.assertTrue(
+            notify[0].endswith("-- Screenshot saved ~/Pictures/Screenshots"),
+            notify[0],
+        )
+        self.assertNotIn("clipboard", notify[0])
 
         log = (self.home / ".local/state/system-control/actions.log").read_text()
         self.assertIn("screenshot full: saved", log)
+        self.assertIn("(clipboard yes)", log)
+
+    def test_saved_notification_uses_themed_icon_when_present(self) -> None:
+        config = self.root / "config"
+        icon = (
+            config
+            / "theme-system"
+            / "generated"
+            / "icons"
+            / "current"
+            / "action.screenshot.png"
+        )
+        icon.parent.mkdir(parents=True)
+        icon.write_bytes(b"themed-icon")
+        result = self.run_shot(
+            "full", extra_env={"XDG_CONFIG_HOME": str(config)}
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        notify = [line for line in self.calls() if line.startswith("notify ")]
+        self.assertEqual(len(notify), 1)
+        self.assertIn(f"--icon={icon}", notify[0])
+        self.assertTrue(
+            notify[0].endswith("-- Screenshot saved ~/Pictures/Screenshots"),
+            notify[0],
+        )
 
     def test_region_capture_handles_multi_monitor_geometry(self) -> None:
         result = self.run_shot(
@@ -425,14 +458,27 @@ printf 'ANNOTATED' >"$output"
         self.assertTrue((self.shots / "screenshot-2026-12-21_10-00-00-full.png").is_file())
         notify = [line for line in self.calls() if line.startswith("notify ")]
         self.assertEqual(len(notify), 1)
-        self.assertIn("clipboard unavailable", notify[0])
+        self.assertTrue(
+            notify[0].endswith("-- Screenshot saved ~/Pictures/Screenshots"),
+            notify[0],
+        )
+        self.assertNotIn("clipboard", notify[0])
+        log = (self.home / ".local/state/system-control/actions.log").read_text()
+        self.assertIn("clipboard no: wl-copy is not installed", log)
 
     def test_wl_copy_failure_keeps_saved_screenshot(self) -> None:
         result = self.run_shot("full", extra_env={"FAKE_WLCOPY_FAIL": "1"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((self.shots / "screenshot-2026-12-21_10-00-00-full.png").is_file())
         notify = [line for line in self.calls() if line.startswith("notify ")]
-        self.assertIn("clipboard unavailable", notify[0])
+        self.assertEqual(len(notify), 1)
+        self.assertTrue(
+            notify[0].endswith("-- Screenshot saved ~/Pictures/Screenshots"),
+            notify[0],
+        )
+        self.assertNotIn("clipboard", notify[0])
+        log = (self.home / ".local/state/system-control/actions.log").read_text()
+        self.assertIn("clipboard no: wl-copy failed: wl-copy synthetic failure", log)
 
     def test_missing_notify_send_does_not_block_capture(self) -> None:
         (self.bin / "notify-send").unlink()
@@ -475,6 +521,11 @@ printf 'ANNOTATED' >"$output"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((custom / "screenshot-2026-12-21_10-00-00-full.png").is_file())
         self.assertFalse(self.shots.exists())
+        notify = [line for line in self.calls() if line.startswith("notify ")]
+        self.assertEqual(len(notify), 1)
+        self.assertTrue(
+            notify[0].endswith(f"-- Screenshot saved {custom}"), notify[0]
+        )
 
 
 class ScreenshotIntegrationTests(unittest.TestCase):
@@ -523,6 +574,76 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
                         (home / "dispatched").read_text(encoding="utf-8").strip(),
                         mode,
                     )
+
+    def test_menu_screenshot_closes_walker_before_capture(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            config = root / "config"
+            bin_dir = config / "system-control" / "bin"
+            fake_bin = root / "bin"
+            home.mkdir()
+            bin_dir.mkdir(parents=True)
+            fake_bin.mkdir()
+            calls = root / "calls"
+            visible = root / "visible"
+            shutil.copy2(ACTION, bin_dir / "control-center-action")
+            shutil.copy2(LIB, bin_dir / "system-control-lib")
+            write_executable(
+                bin_dir / "znertia-screenshot",
+                """#!/bin/sh
+printf 'screenshot %s\\n' "$*" >>"$CALL_LOG"
+""",
+            )
+            write_executable(
+                fake_bin / "walker",
+                """#!/bin/sh
+printf 'walker %s\\n' "$*" >>"$CALL_LOG"
+if [ "${1:-}" = -q ]; then
+    : >"$WALKER_VISIBLE"
+fi
+""",
+            )
+            write_executable(
+                fake_bin / "hyprctl",
+                """#!/bin/sh
+if [ "${1:-}" = -j ] && [ "${2:-}" = layers ]; then
+    if [ -s "$WALKER_VISIBLE" ]; then
+        printf '{"namespace": "walker"}\\n'
+    else
+        printf '{}\\n'
+    fi
+fi
+exit 0
+""",
+            )
+            env = {
+                "HOME": str(home),
+                "XDG_CONFIG_HOME": str(config),
+                "XDG_RUNTIME_DIR": str(root / "runtime"),
+                "PATH": f"{fake_bin}:/usr/bin:/bin",
+                "LANG": "C.UTF-8",
+                "CALL_LOG": str(calls),
+                "WALKER_VISIBLE": str(visible),
+            }
+            for action, mode in (
+                ("screenshot-full", "full"),
+                ("screenshot-region", "region"),
+            ):
+                with self.subTest(action=action):
+                    calls.write_text("", encoding="utf-8")
+                    visible.write_text("walker\n", encoding="utf-8")
+                    result = subprocess.run(
+                        [str(bin_dir / "control-center-action"), action],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    lines = calls.read_text(encoding="utf-8").splitlines()
+                    self.assertEqual(lines[0], "walker -q")
+                    self.assertEqual(lines[-1], f"screenshot {mode}")
 
     def test_trigger_menu_has_one_screenshot_submenu_and_no_recorder(self) -> None:
         menu = load_toml(TRIGGER_MENU)
@@ -621,6 +742,30 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
         )
         self.assertNotIn("grim", text)
         self.assertNotIn("slurp", text)
+
+    def test_mako_template_styles_znertia_notifications(self) -> None:
+        template = MAKO_TEMPLATE.read_text(encoding="utf-8")
+        for section in (
+            "[app-name=ZNERTIA]",
+            '[app-name=ZNERTIA summary="Screenshot saved"]',
+            '[app-name=ZNERTIA summary="Screenshot cancelled"]',
+            '[app-name=ZNERTIA summary="Screenshot failed"]',
+        ):
+            with self.subTest(section=section):
+                self.assertIn(section, template)
+        for option in (
+            "background-color={{ palette.surface.primary }}ff",
+            "text-color={{ palette.foreground.primary }}ff",
+            "border-size=2",
+            "border-color={{ palette.status.success }}ff",
+            "border-color={{ palette.border.inactive }}ff",
+            "border-color={{ palette.status.error }}ff",
+            "border-radius=12",
+            "icon-border-radius=10",
+            "max-icon-size=44",
+        ):
+            with self.subTest(option=option):
+                self.assertIn(option, template)
 
     def test_status_reports_availability(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

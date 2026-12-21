@@ -15,3 +15,31 @@ margin=8
 padding=8
 default-timeout=5000
 anchor=top-right
+
+# ZNERTIA screenshot notifications: a rounded palette card with a themed icon.
+# Later criteria override only the border and timeout for each outcome.
+[app-name=ZNERTIA]
+background-color={{ palette.surface.primary }}ff
+text-color={{ palette.foreground.primary }}ff
+border-size=2
+border-color={{ palette.accent.primary }}ff
+border-radius=12
+width=340
+padding=14,16
+margin=10
+max-icon-size=44
+icon-border-radius=10
+icon-location=left
+default-timeout=4000
+
+[app-name=ZNERTIA summary="Screenshot saved"]
+border-color={{ palette.status.success }}ff
+default-timeout=3500
+
+[app-name=ZNERTIA summary="Screenshot cancelled"]
+border-color={{ palette.border.inactive }}ff
+default-timeout=2500
+
+[app-name=ZNERTIA summary="Screenshot failed"]
+border-color={{ palette.status.error }}ff
+default-timeout=6000

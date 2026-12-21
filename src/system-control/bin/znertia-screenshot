@@ -10,8 +10,9 @@ One implementation for Hyprland keybindings, Walker menus, and System Control:
 
 Every successful capture is saved as a collision-free timestamped PNG under
 ~/Pictures/Screenshots (override with ZNERTIA_SCREENSHOT_DIR), copied to the
-Wayland clipboard with wl-copy when available, and reported with one concise
-mako notification. Cancelling slurp or satty saves nothing and exits cleanly.
+Wayland clipboard with wl-copy when available, and reported with one short
+mako notification naming the destination folder. Cancelling slurp or satty
+saves nothing and exits cleanly.
 """
 
 from __future__ import annotations
@@ -57,6 +58,38 @@ def screenshot_dir() -> Path:
     return home_dir() / "Pictures" / "Screenshots"
 
 
+def config_home_dir() -> Path:
+    config_home = _env_value("XDG_CONFIG_HOME")
+    return Path(config_home) if config_home else home_dir() / ".config"
+
+
+def display_location(directory: Path) -> str:
+    """Shorten a save directory under $HOME to a ``~`` path for notifications."""
+    home = home_dir()
+    try:
+        relative = directory.resolve().relative_to(home.resolve())
+    except (OSError, ValueError):
+        return str(directory)
+    return "~" if str(relative) == "." else f"~/{relative}"
+
+
+def notification_icon() -> str:
+    themed = (
+        config_home_dir()
+        / "theme-system"
+        / "generated"
+        / "icons"
+        / "current"
+        / "action.screenshot.png"
+    )
+    try:
+        if themed.is_file():
+            return str(themed)
+    except OSError:
+        pass
+    return "camera-photo"
+
+
 def action_log_path() -> Path:
     return home_dir() / ".local" / "state" / "system-control" / "actions.log"
 
@@ -81,7 +114,7 @@ def notify(summary: str, body: str, *, urgency: str = "normal") -> None:
             [
                 executable,
                 "--app-name=ZNERTIA",
-                "--icon=camera-photo",
+                f"--icon={notification_icon()}",
                 f"--urgency={urgency}",
                 "--",
                 summary,
@@ -374,12 +407,11 @@ def run(mode: str) -> int:
     copied, clipboard_detail = copy_to_clipboard(path)
     if copied:
         log_action(f"screenshot {mode}: saved {path} (clipboard yes)")
-        notify("Screenshot saved", f"{path.name} · copied to clipboard")
     else:
         log_action(
             f"screenshot {mode}: saved {path} (clipboard no: {clipboard_detail})"
         )
-        notify("Screenshot saved", f"{path.name} · clipboard unavailable")
+    notify("Screenshot saved", display_location(directory))
     return 0
 
 

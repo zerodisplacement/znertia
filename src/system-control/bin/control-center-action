@@ -120,9 +120,15 @@ case "$action" in
         nightlight_toggle
         ;;
     screenshot-full)
+        # Close a visible Walker before capturing so the menu itself is never
+        # part of the screenshot and the capture owns the full desktop.
+        close_walker
         exec "$SCRIPT_DIR/znertia-screenshot" full
         ;;
     screenshot-region)
+        # Start interactive region selection only after Walker is gone so
+        # Select Region shows the same overlay as the Print shortcut.
+        close_walker
         exec "$SCRIPT_DIR/znertia-screenshot" region
         ;;
     screenshot-window)

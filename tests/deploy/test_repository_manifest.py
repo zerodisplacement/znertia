@@ -98,6 +98,7 @@ class RepositoryManifestPlanTests(unittest.TestCase):
         self.assertIn(str(self.home / ".config/theme-system/bin/theme-engine.py"), lives)
         self.assertIn(str(self.home / ".local/bin/walker"), lives)
         self.assertIn(str(self.home / ".local/bin/elephant"), lives)
+        self.assertIn(str(self.home / ".local/bin/satty"), lives)
         self.assertIn(str(self.home / ".config/system-control/bin/open-launcher"), lives)
 
     def test_runtime_entries_are_not_deployed_as_files(self) -> None:

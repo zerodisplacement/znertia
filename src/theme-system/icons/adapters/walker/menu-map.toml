@@ -78,6 +78,14 @@ text = "Screenshot (region)"
 icon = "action.screenshot"
 
 [[menus.entries]]
+text = "Screenshot (window)"
+icon = "action.screenshot"
+
+[[menus.entries]]
+text = "Screenshot (annotate)"
+icon = "action.screenshot"
+
+[[menus.entries]]
 text = "Screen recording"
 icon = "action.record"
 

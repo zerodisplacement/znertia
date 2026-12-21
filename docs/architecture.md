@@ -67,7 +67,7 @@ system-control
   ├── Hyprland (hyprctl)
   ├── theme-system engine
   ├── PipeWire / power-profiles-daemon / D-Bus
-  └── grim, slurp, wl-copy, foot, nvim
+  └── grim, slurp, wl-copy, notify-send, satty, foot, nvim
 ```
 
 ## Path policy

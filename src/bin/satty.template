@@ -1,0 +1,4 @@
+#!/bin/sh
+# User-local Satty annotation launcher. The runtime is replaced by changing the
+# versioned directory behind ~/.local/share/satty/current.
+exec "{{HOME}}/.local/share/satty/current/satty" "$@"

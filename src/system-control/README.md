@@ -31,6 +31,8 @@ Architecture:
 | `Super + Ctrl + T` | Theme selector | `bin/open-theme-selector` (Walker `menus:theme-selector`) |
 | `Super + Ctrl + Shift + T` | Wallpaper selector | `bin/open-wallpaper-selector` (Walker `menus:theme-system-wallpapers`) |
 | Battery icon in Waybar | Power Profile menu | `bin/open-power-profiles` (Walker `menus:control-power-profiles`) |
+| `Print` or `Ctrl + Shift + S` | Screenshot region | `bin/znertia-screenshot region` |
+| `Shift + Print` | Screenshot full screen | `bin/znertia-screenshot full` |
 | `Escape` in the launcher | System Control Center | `bin/launcher-escape` via a non-consuming Hyprland bind |
 
 All provider openers close any visible Walker instance before launching the new provider, so provider switches start from a clean Walker state instead of inheriting stale list/selection state. Escape in the application launcher switches to the same System Control Center as `Super + Alt + Space` through Elephant's native provider update, avoiding the close/wait/reopen cycle while still resetting Walker state; the clean opener remains its fallback. Escape elsewhere is passed through unchanged.
@@ -40,7 +42,7 @@ Escape closes the top-level menu without activating anything. Inside a submenu, 
 ## Menu map
 
 - **Apps** — application launcher.
-- **Trigger** — Night Light ON/OFF toggle backed by a user-session `hyprsunset` at 4500 K; full/region screenshots via grim/slurp/wl-copy; recorder availability status.
+- **Trigger** — Night Light ON/OFF toggle backed by a user-session `hyprsunset` at 4500 K; full-screen, interactive-region, active-window, and satty annotation screenshots through the unified `bin/znertia-screenshot` command; recorder availability status.
 - **Power profiles** — Performance / Balanced / Power Saver, backed by `power-profiles-daemon`; reachable only from the Waybar battery icon.
 - **Style** — theme selector; Font selector (generated from the central font registry); active-theme wallpaper selector using theme-owned images.
 - **Packages** — GNOME Software backed by Debian APT/PackageKit; separate from ZNERTIA source updates.
@@ -95,6 +97,21 @@ Hyprland's `PATH` was extended in `hyprland.conf` with `~/.local/bin` and the ex
 
 `trigger → Night Light` is a single ON/OFF toggle; there is no temperature menu or confirmation step. It starts `hyprsunset -t 4500` in the user session and stops that same process on the next activation. The process carries a private `ZNERTIA_SYSTEM_CONTROL_NIGHTLIGHT=1` environment marker, so state checks and shutdown only affect this feature's instance and never an unrelated `hyprsunset` client. Hyprland reloads and session restarts need no service or extra setup: the menu checks the live process each time and reports `Night Light - ON (4500 K)` or `Night Light - OFF` through the existing async entry text.
 
+## Screenshots
+
+`bin/znertia-screenshot` is the single implementation used by Hyprland keybindings and Walker → Trigger. Modes:
+
+| Invocation | Behaviour |
+|---|---|
+| `znertia-screenshot full` | Capture every output with `grim` (multi-monitor desktop). |
+| `znertia-screenshot region` | Select an area with `slurp`, then capture it with `grim`. |
+| `znertia-screenshot window` | Query the focused window with `hyprctl activewindow -j` and capture its geometry with `grim -g`. |
+| `znertia-screenshot annotate` | Select a region, then open it in `satty`; saving writes the annotated PNG to the normal destination. |
+
+Successful captures are stored in `~/Pictures/Screenshots/` (override with `ZNERTIA_SCREENSHOT_DIR`) as `screenshot-<YYYY-MM-DD_HH-MM-SS>-<mode>.png`; collisions get `-1`, `-2`, … and existing files are never overwritten. The directory is created when needed. Each saved image is copied to the Wayland clipboard with `wl-copy` when available and reported with one mako notification through `notify-send`. Cancelling `slurp` or exiting `satty` without saving leaves no screenshot, removes temporary files, and reports a low-urgency cancellation; failures report the missing tool or compositor error. The action and result are also appended to `~/.local/state/system-control/actions.log`.
+
+This Hyprland compositor supports active-window capture reliably through `hyprctl`; region selection and full-desktop capture work across monitors. Clipboard copy is best-effort: if `wl-copy` is unavailable or fails, the PNG is still saved and the notification says clipboard is unavailable. `satty` is installed as a pinned user-local runtime because Debian 13 does not package it; the menu status reports it unavailable if the runtime is missing.
+
 ## Power profiles
 
 The Waybar battery icon is the only entry point to `menus:control-power-profiles`; the option is intentionally absent from System Control. The opener shows a compact, search-free panel in the centre of the screen with all three entries — **Performance**, **Balanced** and **Power Saver** — visible at once, and Escape cancels straight back to the desktop. The active entry is reported through `control-center-status power-profile <id>`.
@@ -105,4 +122,4 @@ The Waybar battery icon is the only entry point to `menus:control-power-profiles
 
 ## Status limitations
 
-Unavailable features are shown as status text rather than broken actions: screen recorder, lock screen, and package changes. Night Light reports `OFF` when no managed `hyprsunset` process is running, or `unavailable` if the `hyprsunset` binary is missing. Power profiles report `unavailable` if `powerprofilesctl` or its D-Bus daemon is missing. Screenshots use the installed grim/slurp/wl-copy utilities. Power actions use `systemctl` only after `busctl ... CanSuspend|CanReboot|CanPowerOff` reports `yes`; selecting the entry runs the action directly with no confirmation submenu. (systemd 257 no longer accepts the power verbs on `loginctl`.)
+Unavailable features are shown as status text rather than broken actions: screen recorder, lock screen, and package changes. Night Light reports `OFF` when no managed `hyprsunset` process is running, or `unavailable` if the `hyprsunset` binary is missing. Power profiles report `unavailable` if `powerprofilesctl` or its D-Bus daemon is missing. Screenshots use the installed `grim`/`slurp`/`wl-copy`/`notify-send` utilities, with `satty` for annotation. Power actions use `systemctl` only after `busctl ... CanSuspend|CanReboot|CanPowerOff` reports `yes`; selecting the entry runs the action directly with no confirmation submenu. (systemd 257 no longer accepts the power verbs on `loginctl`.)

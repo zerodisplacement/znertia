@@ -1,0 +1,403 @@
+#!/usr/bin/env python3
+"""ZNERTIA unified screenshot command.
+
+One implementation for Hyprland keybindings, Walker menus, and System Control:
+
+    znertia-screenshot full       capture every output (grim)
+    znertia-screenshot region     interactive region selection (slurp + grim)
+    znertia-screenshot window     focused Hyprland window (hyprctl + grim)
+    znertia-screenshot annotate   region selection, then satty annotation
+
+Every successful capture is saved as a collision-free timestamped PNG under
+~/Pictures/Screenshots (override with ZNERTIA_SCREENSHOT_DIR), copied to the
+Wayland clipboard with wl-copy when available, and reported with one concise
+mako notification. Cancelling slurp or satty saves nothing and exits cleanly.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Sequence
+
+MODES = ("full", "region", "window", "annotate")
+_SAFE_STAMP = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+class ScreenshotError(RuntimeError):
+    """A screenshot could not be completed."""
+
+
+class ScreenshotCancelled(RuntimeError):
+    """The user cancelled region selection or annotation."""
+
+
+def _env_value(name: str) -> str | None:
+    value = os.environ.get(name, "").strip()
+    return value or None
+
+
+def home_dir() -> Path:
+    home = _env_value("HOME")
+    return Path(home) if home else Path.home()
+
+
+def screenshot_dir() -> Path:
+    override = _env_value("ZNERTIA_SCREENSHOT_DIR")
+    if override:
+        return Path(override).expanduser()
+    return home_dir() / "Pictures" / "Screenshots"
+
+
+def action_log_path() -> Path:
+    return home_dir() / ".local" / "state" / "system-control" / "actions.log"
+
+
+def log_action(message: str) -> None:
+    path = action_log_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"{stamp} {message}\n")
+    except OSError:
+        pass
+
+
+def notify(summary: str, body: str, *, urgency: str = "normal") -> None:
+    executable = shutil.which("notify-send")
+    if not executable:
+        return
+    try:
+        subprocess.run(
+            [
+                executable,
+                "--app-name=ZNERTIA",
+                "--icon=camera-photo",
+                f"--urgency={urgency}",
+                "--",
+                summary,
+                body,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _timestamp() -> str:
+    override = _env_value("ZNERTIA_SCREENSHOT_TIMESTAMP")
+    if override:
+        cleaned = _SAFE_STAMP.sub("-", override).strip("-")
+        if cleaned:
+            return cleaned
+    return time.strftime("%Y-%m-%d_%H-%M-%S")
+
+
+def candidate_name(mode: str, stamp: str, index: int = 0) -> str:
+    suffix = "" if index == 0 else f"-{index}"
+    return f"screenshot-{stamp}-{mode}{suffix}.png"
+
+
+def publish_capture(
+    source: Path, directory: Path, mode: str, stamp: str
+) -> Path:
+    """Publish a completed capture without overwriting an existing file.
+
+    Hard-linking the finished PNG into place makes the no-clobber check atomic
+    even if two captures share a timestamp. Filesystems without hard links fall
+    back to a lexists check plus rename.
+    """
+    index = 0
+    while True:
+        candidate = directory / candidate_name(mode, stamp, index)
+        try:
+            os.link(source, candidate)
+        except FileExistsError:
+            index += 1
+            continue
+        except OSError:
+            if os.path.lexists(candidate):
+                index += 1
+                continue
+            os.replace(source, candidate)
+            try:
+                os.chmod(candidate, 0o600)
+            except OSError:
+                pass
+            return candidate
+        try:
+            source.unlink()
+        except OSError:
+            pass
+        try:
+            os.chmod(candidate, 0o600)
+        except OSError:
+            pass
+        return candidate
+
+
+def parse_window_geometry(payload: str) -> str | None:
+    """Return grim geometry for a Hyprland ``activewindow -j`` payload."""
+    try:
+        data = json.loads(payload or "{}")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    at = data.get("at")
+    size = data.get("size")
+    if not (
+        isinstance(at, (list, tuple))
+        and isinstance(size, (list, tuple))
+        and len(at) == 2
+        and len(size) == 2
+    ):
+        return None
+    values = (*at, *size)
+    if not all(
+        isinstance(value, int) and not isinstance(value, bool) for value in values
+    ):
+        return None
+    x, y, width, height = values
+    if width <= 0 or height <= 0:
+        return None
+    return f"{x},{y} {width}x{height}"
+
+
+def _require(command: str, purpose: str) -> str:
+    executable = shutil.which(command)
+    if not executable:
+        raise ScreenshotError(f"{command} is not installed ({purpose})")
+    return executable
+
+
+def _run_grim(grim: str, destination: Path, geometry: str | None = None) -> None:
+    command = [grim]
+    if geometry is not None:
+        command.extend(["-g", geometry])
+    command.append(str(destination))
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise ScreenshotError(f"could not run grim: {exc}") from exc
+    if (
+        result.returncode != 0
+        or not destination.is_file()
+        or destination.stat().st_size == 0
+    ):
+        try:
+            destination.unlink()
+        except OSError:
+            pass
+        detail = (result.stderr or result.stdout).strip()
+        raise ScreenshotError(f"grim failed: {detail or 'no image was written'}")
+
+
+def select_region(slurp: str) -> str:
+    try:
+        result = subprocess.run([slurp], capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise ScreenshotError(f"could not run slurp: {exc}") from exc
+    geometry = result.stdout.strip()
+    if result.returncode != 0 or not geometry:
+        raise ScreenshotCancelled()
+    return geometry.splitlines()[0].strip()
+
+
+def active_window_geometry() -> str:
+    hyprctl = _require("hyprctl", "active window capture needs Hyprland")
+    try:
+        result = subprocess.run(
+            [hyprctl, "activewindow", "-j"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise ScreenshotError(f"could not query Hyprland: {exc}") from exc
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        suffix = f": {detail}" if detail else ""
+        raise ScreenshotError(
+            f"Hyprland did not report the active window{suffix}"
+        )
+    geometry = parse_window_geometry(result.stdout)
+    if geometry is None:
+        raise ScreenshotError("no focused window is available to capture")
+    return geometry
+
+
+def copy_to_clipboard(path: Path) -> tuple[bool, str]:
+    wl_copy = shutil.which("wl-copy")
+    if not wl_copy:
+        return False, "wl-copy is not installed"
+    try:
+        with path.open("rb") as handle:
+            result = subprocess.run(
+                [wl_copy, "--type", "image/png"],
+                stdin=handle,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=15,
+                check=False,
+            )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"wl-copy failed: {exc}"
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace").strip()
+        return False, f"wl-copy failed: {detail or 'unknown error'}"
+    return True, ""
+
+
+def _annotate(
+    satty: str, raw: Path, directory: Path, mode: str, stamp: str
+) -> Path:
+    descriptor, output_name = tempfile.mkstemp(
+        prefix=".znertia-annotate-", suffix=".png", dir=directory
+    )
+    os.close(descriptor)
+    annotated = Path(output_name)
+    # satty writes the annotated result itself; start from a non-existent path
+    # so a cancelled session can be detected by the absence of the file.
+    try:
+        annotated.unlink()
+    except OSError:
+        pass
+    try:
+        command = [
+            satty,
+            "--filename",
+            str(raw),
+            "--output-filename",
+            str(annotated),
+            "--early-exit",
+            "save",
+            "--actions-on-escape",
+            "exit",
+            "--actions-on-enter",
+            "save-to-file",
+            "--disable-notifications",
+        ]
+        try:
+            result = subprocess.run(
+                command, capture_output=True, text=True, check=False
+            )
+        except OSError as exc:
+            raise ScreenshotError(f"could not run satty: {exc}") from exc
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip()
+            raise ScreenshotError(f"satty failed: {detail or result.returncode}")
+        if not annotated.is_file() or annotated.stat().st_size == 0:
+            raise ScreenshotCancelled()
+        return publish_capture(annotated, directory, mode, stamp)
+    finally:
+        try:
+            annotated.unlink()
+        except OSError:
+            pass
+
+
+def capture(mode: str, directory: Path, stamp: str) -> Path:
+    grim = _require("grim", "screenshot capture")
+    if mode == "region":
+        slurp = _require("slurp", "region selection")
+    elif mode == "annotate":
+        slurp = _require("slurp", "region selection")
+        satty = _require("satty", "screenshot annotation")
+    else:
+        slurp = None
+        satty = None
+
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ScreenshotError(f"could not create screenshot directory: {exc}") from exc
+
+    descriptor, raw_name = tempfile.mkstemp(
+        prefix=".znertia-screenshot-", suffix=".png", dir=directory
+    )
+    os.close(descriptor)
+    raw = Path(raw_name)
+    try:
+        if mode == "full":
+            _run_grim(grim, raw)
+        elif mode == "region":
+            assert slurp is not None
+            _run_grim(grim, raw, select_region(slurp))
+        elif mode == "window":
+            _run_grim(grim, raw, active_window_geometry())
+        elif mode == "annotate":
+            assert slurp is not None and satty is not None
+            _run_grim(grim, raw, select_region(slurp))
+            return _annotate(satty, raw, directory, mode, stamp)
+        else:
+            raise ScreenshotError(f"unknown screenshot mode: {mode}")
+        return publish_capture(raw, directory, mode, stamp)
+    finally:
+        try:
+            raw.unlink()
+        except OSError:
+            pass
+
+
+def run(mode: str) -> int:
+    stamp = _timestamp()
+    directory = screenshot_dir()
+    try:
+        path = capture(mode, directory, stamp)
+    except ScreenshotCancelled:
+        log_action(f"screenshot {mode}: cancelled")
+        notify("Screenshot cancelled", "No image was saved", urgency="low")
+        return 0
+    except ScreenshotError as exc:
+        log_action(f"screenshot {mode}: failed ({exc})")
+        notify("Screenshot failed", str(exc))
+        return 1
+    except OSError as exc:
+        message = f"could not save screenshot: {exc}"
+        log_action(f"screenshot {mode}: failed ({message})")
+        notify("Screenshot failed", message)
+        return 1
+
+    copied, clipboard_detail = copy_to_clipboard(path)
+    if copied:
+        log_action(f"screenshot {mode}: saved {path} (clipboard yes)")
+        notify("Screenshot saved", f"{path.name} · copied to clipboard")
+    else:
+        log_action(
+            f"screenshot {mode}: saved {path} (clipboard no: {clipboard_detail})"
+        )
+        notify("Screenshot saved", f"{path.name} · clipboard unavailable")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="znertia-screenshot",
+        description="Capture, save, copy, or annotate a ZNERTIA screenshot.",
+    )
+    parser.add_argument(
+        "mode",
+        nargs="?",
+        default="region",
+        choices=MODES,
+        help="capture mode (default: region)",
+    )
+    args = parser.parse_args(argv)
+    return run(args.mode)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

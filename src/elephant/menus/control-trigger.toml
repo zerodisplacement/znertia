@@ -38,6 +38,26 @@ value = "screenshot-region"
 "menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-region"
 
 [[entries]]
+text = "Screenshot (window)"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "window", "active", "focused", "hyprctl"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot"
+value = "screenshot-window"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-window"
+
+[[entries]]
+text = "Screenshot (annotate)"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+keywords = ["screenshot", "annotate", "edit", "draw", "satty"]
+async = "$HOME/.config/system-control/bin/control-center-status screenshot-annotate"
+value = "screenshot-annotate"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action screenshot-annotate"
+
+[[entries]]
 text = "Screen recording"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.record.png"
 keywords = ["record", "video", "screen"]

@@ -479,6 +479,13 @@ repo = "src/bin/elephant.template"
 class = "source"
 strategy = "render-copy"
 
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/satty"
+repo = "src/bin/satty.template"
+class = "source"
+strategy = "render-copy"
+
 # --- Runtime and local overlays --------------------------------------------
 
 [[paths]]
@@ -494,6 +501,13 @@ live = "~/.local/share/elephant/"
 class = "runtime"
 strategy = "fetch-with-checksum"
 notes = "Elephant provider host; providers are separate files below ~/.config."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/satty/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Satty screenshot annotation editor; one versioned directory plus a current link."
 
 [[paths]]
 component = "runtime"

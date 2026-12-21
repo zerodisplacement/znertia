@@ -26,10 +26,25 @@ case "${1:-}" in
         nightlight_status_text
         ;;
     screenshot)
-        if command_in_path grim && command_in_path wl-copy; then
-            printf 'Screenshot - available (grim + wl-copy)\n'
+        missing=
+        for tool in grim slurp wl-copy; do
+            command_in_path "$tool" || missing="$missing${missing:+, }$tool"
+        done
+        if [ -z "$missing" ]; then
+            printf 'Screenshot - available (grim + slurp + wl-copy)\n'
         else
-            printf 'Screenshot - unavailable (grim/wl-copy missing)\n'
+            printf 'Screenshot - unavailable (missing: %s)\n' "$missing"
+        fi
+        ;;
+    screenshot-annotate)
+        missing=
+        for tool in grim slurp satty; do
+            command_in_path "$tool" || missing="$missing${missing:+, }$tool"
+        done
+        if [ -z "$missing" ]; then
+            printf 'Annotation - available (satty)\n'
+        else
+            printf 'Annotation - unavailable (missing: %s)\n' "$missing"
         fi
         ;;
     recorder)

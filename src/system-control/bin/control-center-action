@@ -33,29 +33,6 @@ open_link() {
     log_action "xdg-open unavailable for $url"
 }
 
-screenshot() {
-    mode=$1
-    if ! command_in_path grim || ! command_in_path wl-copy; then
-        log_action 'screenshot unavailable: grim/wl-copy missing'
-        return 0
-    fi
-    mkdir -p "$HOME/Pictures"
-    output="$HOME/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png"
-    if [ "$mode" = region ]; then
-        command_in_path slurp || {
-            log_action 'region screenshot unavailable: slurp missing'
-            return 0
-        }
-        geometry=$(slurp) || return 0
-        [ -n "$geometry" ] || return 0
-        grim -g "$geometry" "$output" || return 0
-    else
-        grim "$output" || return 0
-    fi
-    wl-copy <"$output" || true
-    log_action "screenshot saved: $output"
-}
-
 power_action() {
     op=$1
     if [ "$confirmed" -ne 1 ]; then
@@ -143,10 +120,16 @@ case "$action" in
         nightlight_toggle
         ;;
     screenshot-full)
-        screenshot full
+        exec "$SCRIPT_DIR/znertia-screenshot" full
         ;;
     screenshot-region)
-        screenshot region
+        exec "$SCRIPT_DIR/znertia-screenshot" region
+        ;;
+    screenshot-window)
+        exec "$SCRIPT_DIR/znertia-screenshot" window
+        ;;
+    screenshot-annotate)
+        exec "$SCRIPT_DIR/znertia-screenshot" annotate
         ;;
     screen-record)
         log_action 'screen recording not wired: no supported recorder configured'

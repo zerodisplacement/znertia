@@ -56,6 +56,19 @@ class ControlCenterMenuMapTests(unittest.TestCase):
         self.assertEqual(entry_by_text(control_center, "Updates")["icon"], "menu.update")
 
 
+class ControlTriggerMenuMapTests(unittest.TestCase):
+    def test_all_screenshot_entries_map_to_the_screenshot_icon(self) -> None:
+        menu = menu_by_file(load_menu_map(), "control-trigger.toml")
+        for text in (
+            "Screenshot (full screen)",
+            "Screenshot (region)",
+            "Screenshot (window)",
+            "Screenshot (annotate)",
+        ):
+            with self.subTest(entry=text):
+                self.assertEqual(entry_by_text(menu, text)["icon"], "action.screenshot")
+
+
 class ControlSystemMenuMapTests(unittest.TestCase):
     def test_lock_entry_maps_to_action_lock_icon(self) -> None:
         control_system = menu_by_file(load_menu_map(), "control-system.toml")

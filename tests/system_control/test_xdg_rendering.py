@@ -143,6 +143,16 @@ class HyprlandXdgRenderingTests(unittest.TestCase):
         self.assertIn(
             f"exec, {root}/hypr/brightness-control.sh down", keybindings
         )
+        self.assertIn(
+            f"bind = , Print, exec, "
+            f"{root}/system-control/bin/znertia-screenshot region",
+            keybindings,
+        )
+        self.assertIn(
+            f"bind = CTRL SHIFT, S, exec, "
+            f"{root}/system-control/bin/znertia-screenshot region",
+            keybindings,
+        )
 
     def test_unknown_tokens_still_fail_closed(self) -> None:
         with self.assertRaises(ValueError):

@@ -1,0 +1,685 @@
+from __future__ import annotations
+
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-screenshot"
+ACTION = REPO_ROOT / "src" / "system-control" / "bin" / "control-center-action"
+STATUS = REPO_ROOT / "src" / "system-control" / "bin" / "control-center-status"
+LIB = REPO_ROOT / "src" / "system-control" / "bin" / "system-control-lib"
+TRIGGER_MENU = REPO_ROOT / "src" / "elephant" / "menus" / "control-trigger.toml"
+MENU_MAP = (
+    REPO_ROOT
+    / "src"
+    / "theme-system"
+    / "icons"
+    / "adapters"
+    / "walker"
+    / "menu-map.toml"
+)
+KEYBINDINGS = REPO_ROOT / "src" / "znertia" / "config" / "hyprland" / "keybindings.conf"
+WINDOWRULES = (
+    REPO_ROOT / "src" / "znertia" / "config" / "hyprland" / "windowrules.conf"
+)
+UPSTREAM = REPO_ROOT / "bootstrap" / "upstream.toml"
+MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
+SATTY_WRAPPER = REPO_ROOT / "src" / "bin" / "satty.template"
+
+
+def load_module():
+    name = "znertia_screenshot_test"
+    loader = importlib.machinery.SourceFileLoader(name, str(SCRIPT))
+    spec = importlib.util.spec_from_loader(name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def load_toml(path: Path) -> dict:
+    with path.open("rb") as handle:
+        return tomllib.load(handle)
+
+
+def write_executable(path: Path, content: str) -> None:
+    path.write_text(content, encoding="utf-8")
+    path.chmod(0o755)
+
+
+class ScreenshotPathTests(unittest.TestCase):
+    def test_publish_capture_avoids_files_and_symlinks(self) -> None:
+        module = load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            existing = directory / "screenshot-stamp-full.png"
+            existing.write_bytes(b"keep-me")
+            (directory / "screenshot-stamp-full-1.png").symlink_to(
+                directory / "missing.png"
+            )
+            source = directory / "source.png"
+            source.write_bytes(b"new-image")
+            published = module.publish_capture(source, directory, "full", "stamp")
+            self.assertEqual(published.name, "screenshot-stamp-full-2.png")
+            self.assertEqual(existing.read_bytes(), b"keep-me")
+            self.assertEqual(published.read_bytes(), b"new-image")
+            self.assertFalse(source.exists())
+
+    def test_candidate_names_include_mode_and_collision_index(self) -> None:
+        module = load_module()
+        self.assertEqual(
+            module.candidate_name("window", "2026-01-02_03-04-05"),
+            "screenshot-2026-01-02_03-04-05-window.png",
+        )
+        self.assertEqual(
+            module.candidate_name("annotate", "2026-01-02_03-04-05", 3),
+            "screenshot-2026-01-02_03-04-05-annotate-3.png",
+        )
+
+
+class WindowGeometryTests(unittest.TestCase):
+    def test_parses_hyprland_activewindow_json(self) -> None:
+        module = load_module()
+        self.assertEqual(
+            module.parse_window_geometry(
+                '{"at": [12, 44], "size": [1896, 1024], "class": "foot"}'
+            ),
+            "12,44 1896x1024",
+        )
+
+    def test_accepts_negative_multi_monitor_coordinates(self) -> None:
+        module = load_module()
+        self.assertEqual(
+            module.parse_window_geometry('{"at": [-1920, 0], "size": [1920, 1080]}'),
+            "-1920,0 1920x1080",
+        )
+
+    def test_rejects_missing_or_invalid_window_payloads(self) -> None:
+        module = load_module()
+        for payload in (
+            "",
+            "{}",
+            "[]",
+            "not json",
+            '{"at": [0, 0]}',
+            '{"at": [0, 0], "size": [0, 100]}',
+            '{"at": [0, 0], "size": [100, -1]}',
+            '{"at": [0, 0], "size": [true, 100]}',
+            '{"at": ["0", 0], "size": [100, 100]}',
+        ):
+            with self.subTest(payload=payload):
+                self.assertIsNone(module.parse_window_geometry(payload))
+
+
+class ScreenshotCommandTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory(prefix="znertia-screenshot-")
+        self.addCleanup(self.tempdir.cleanup)
+        self.root = Path(self.tempdir.name)
+        self.home = self.root / "home"
+        self.bin = self.root / "bin"
+        self.runtime = self.root / "runtime"
+        self.home.mkdir()
+        self.bin.mkdir()
+        self.runtime.mkdir()
+        self.calls_file = self.root / "calls"
+        self.clipboard = self.root / "clipboard"
+        self.shots = self.home / "Pictures" / "Screenshots"
+
+        self._write_fakes()
+        self.env = {
+            "HOME": str(self.home),
+            "XDG_RUNTIME_DIR": str(self.runtime),
+            "PATH": f"{self.bin}:/usr/local/bin:/usr/bin:/bin",
+            "LANG": "C.UTF-8",
+            "SCREENSHOT_CALLS": str(self.calls_file),
+            "SCREENSHOT_CLIPBOARD": str(self.clipboard),
+        }
+
+    def _write_fakes(self) -> None:
+        write_executable(
+            self.bin / "grim",
+            """#!/bin/sh
+printf 'grim %s\\n' "$*" >>"$SCREENSHOT_CALLS"
+geometry=
+output=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -g) geometry=${2:-}; shift 2 ;;
+        *) output=$1; shift ;;
+    esac
+done
+if [ "${FAKE_GRIM_FAIL:-0}" = 1 ]; then
+    printf 'grim synthetic failure\\n' >&2
+    exit 1
+fi
+printf 'PNGDATA:%s' "${geometry:-full}" >"$output"
+""",
+        )
+        write_executable(
+            self.bin / "slurp",
+            """#!/bin/sh
+printf 'slurp\\n' >>"$SCREENSHOT_CALLS"
+case "${FAKE_SLURP:-ok}" in
+    cancel) printf 'selection cancelled\\n' >&2; exit 1 ;;
+    empty) exit 0 ;;
+    *) printf '%s\\n' "${FAKE_SLURP_GEOMETRY:-10,20 300x200}" ;;
+esac
+""",
+        )
+        write_executable(
+            self.bin / "wl-copy",
+            """#!/bin/sh
+printf 'wl-copy %s\\n' "$*" >>"$SCREENSHOT_CALLS"
+/bin/cat >"$SCREENSHOT_CLIPBOARD"
+if [ "${FAKE_WLCOPY_FAIL:-0}" = 1 ]; then
+    printf 'wl-copy synthetic failure\\n' >&2
+    exit 1
+fi
+exit 0
+""",
+        )
+        write_executable(
+            self.bin / "notify-send",
+            """#!/bin/sh
+printf 'notify %s\\n' "$*" >>"$SCREENSHOT_CALLS"
+exit 0
+""",
+        )
+        write_executable(
+            self.bin / "hyprctl",
+            """#!/bin/sh
+printf 'hyprctl %s\\n' "$*" >>"$SCREENSHOT_CALLS"
+if [ "${FAKE_HYPRCTL_FAIL:-0}" = 1 ]; then
+    exit 1
+fi
+if [ "${1:-} ${2:-}" = "activewindow -j" ]; then
+    if [ -n "${FAKE_HYPRCTL_JSON:-}" ]; then
+        printf '%s\\n' "$FAKE_HYPRCTL_JSON"
+    else
+        printf '{}\\n'
+    fi
+    exit 0
+fi
+printf '{}\\n'
+""",
+        )
+        write_executable(
+            self.bin / "satty",
+            """#!/bin/sh
+printf 'satty %s\\n' "$*" >>"$SCREENSHOT_CALLS"
+input=
+output=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --filename) input=${2:-}; shift 2 ;;
+        --output-filename) output=${2:-}; shift 2 ;;
+        *) shift ;;
+    esac
+done
+case "${FAKE_SATTY:-save}" in
+    cancel) exit 0 ;;
+    fail) printf 'satty synthetic failure\\n' >&2; exit 1 ;;
+esac
+if [ ! -s "$input" ]; then
+    printf 'satty: missing input\\n' >&2
+    exit 1
+fi
+printf 'ANNOTATED' >"$output"
+""",
+        )
+
+    def calls(self) -> list[str]:
+        if not self.calls_file.exists():
+            return []
+        return self.calls_file.read_text(encoding="utf-8").splitlines()
+
+    def run_shot(
+        self,
+        mode: str,
+        *,
+        extra_env: dict[str, str] | None = None,
+        path: str | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        env = dict(self.env)
+        env["ZNERTIA_SCREENSHOT_TIMESTAMP"] = "2026-12-21_10-00-00"
+        if extra_env:
+            env.update(extra_env)
+        if path is not None:
+            env["PATH"] = path
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), mode],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+
+    def saved_files(self) -> list[Path]:
+        if not self.shots.exists():
+            return []
+        return sorted(self.shots.iterdir())
+
+    def test_full_capture_saves_copies_and_notifies(self) -> None:
+        result = self.run_shot("full")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        image = self.shots / "screenshot-2026-12-21_10-00-00-full.png"
+        self.assertTrue(image.is_file())
+        self.assertEqual(image.read_bytes(), b"PNGDATA:full")
+        self.assertEqual(self.clipboard.read_bytes(), b"PNGDATA:full")
+
+        calls = self.calls()
+        grim_calls = [line for line in calls if line.startswith("grim ")]
+        self.assertEqual(len(grim_calls), 1)
+        self.assertNotIn(" -g ", grim_calls[0])
+        self.assertTrue(any(line == "wl-copy --type image/png" for line in calls))
+        notify = [line for line in calls if line.startswith("notify ")]
+        self.assertEqual(len(notify), 1)
+        self.assertIn("Screenshot saved", notify[0])
+        self.assertIn("copied to clipboard", notify[0])
+
+        log = (self.home / ".local/state/system-control/actions.log").read_text()
+        self.assertIn("screenshot full: saved", log)
+
+    def test_region_capture_handles_multi_monitor_geometry(self) -> None:
+        result = self.run_shot(
+            "region",
+            extra_env={"FAKE_SLURP_GEOMETRY": "-1920,0 3840x1080"},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        image = self.shots / "screenshot-2026-12-21_10-00-00-region.png"
+        self.assertTrue(image.is_file())
+        self.assertEqual(image.read_bytes(), b"PNGDATA:-1920,0 3840x1080")
+        calls = self.calls()
+        self.assertTrue(any(line == "slurp" for line in calls))
+        self.assertTrue(any("-g -1920,0 3840x1080" in line for line in calls if line.startswith("grim ")))
+
+    def test_region_cancellation_saves_nothing_and_notifies(self) -> None:
+        for mode in ("cancel", "empty"):
+            with self.subTest(mode=mode):
+                result = self.run_shot("region", extra_env={"FAKE_SLURP": mode})
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.saved_files(), [])
+                calls = self.calls()
+                self.assertFalse(any(line.startswith("grim ") for line in calls))
+                notify = [line for line in calls if line.startswith("notify ")]
+                self.assertEqual(len(notify), 1)
+                self.assertIn("Screenshot cancelled", notify[0])
+                self.assertIn("No image was saved", notify[0])
+                self.calls_file.unlink()
+                if self.shots.exists():
+                    for child in self.shots.iterdir():
+                        child.unlink()
+
+    def test_window_capture_uses_focused_hyprland_window(self) -> None:
+        result = self.run_shot(
+            "window",
+            extra_env={
+                "FAKE_HYPRCTL_JSON": '{"at": [12, 44], "size": [1896, 1024]}'
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        image = self.shots / "screenshot-2026-12-21_10-00-00-window.png"
+        self.assertTrue(image.is_file())
+        self.assertEqual(image.read_bytes(), b"PNGDATA:12,44 1896x1024")
+        calls = self.calls()
+        self.assertTrue(any(line == "hyprctl activewindow -j" for line in calls))
+        self.assertTrue(any("-g 12,44 1896x1024" in line for line in calls if line.startswith("grim ")))
+
+    def test_window_capture_unavailable_is_reported(self) -> None:
+        for extra in (
+            {"FAKE_HYPRCTL_JSON": "{}"},
+            {"FAKE_HYPRCTL_FAIL": "1"},
+        ):
+            with self.subTest(extra=extra):
+                result = self.run_shot("window", extra_env=extra)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(self.saved_files(), [])
+                calls = self.calls()
+                self.assertFalse(any(line.startswith("grim ") for line in calls))
+                notify = [line for line in calls if line.startswith("notify ")]
+                self.assertEqual(len(notify), 1)
+                self.assertIn("Screenshot failed", notify[0])
+                self.calls_file.unlink()
+
+    def test_annotate_opens_satty_and_publishes_saved_output(self) -> None:
+        result = self.run_shot(
+            "annotate",
+            extra_env={"FAKE_SLURP_GEOMETRY": "10,20 300x200"},
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        image = self.shots / "screenshot-2026-12-21_10-00-00-annotate.png"
+        self.assertTrue(image.is_file())
+        self.assertEqual(image.read_bytes(), b"ANNOTATED")
+        self.assertEqual(self.clipboard.read_bytes(), b"ANNOTATED")
+        self.assertEqual(
+            sorted(path.name for path in self.saved_files()),
+            ["screenshot-2026-12-21_10-00-00-annotate.png"],
+        )
+        calls = self.calls()
+        satty = [line for line in calls if line.startswith("satty ")]
+        self.assertEqual(len(satty), 1)
+        for fragment in (
+            "--filename",
+            "--output-filename",
+            "--early-exit save",
+            "--actions-on-escape exit",
+            "--disable-notifications",
+        ):
+            self.assertIn(fragment, satty[0])
+
+    def test_annotate_cancellation_and_failure_leave_no_image(self) -> None:
+        for mode, code, summary in (
+            ("cancel", 0, "Screenshot cancelled"),
+            ("fail", 1, "Screenshot failed"),
+        ):
+            with self.subTest(mode=mode):
+                result = self.run_shot("annotate", extra_env={"FAKE_SATTY": mode})
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(self.saved_files(), [])
+                notify = [line for line in self.calls() if line.startswith("notify ")]
+                self.assertEqual(len(notify), 1)
+                self.assertIn(summary, notify[0])
+                self.calls_file.unlink()
+
+    def test_missing_dependencies_fail_gracefully(self) -> None:
+        cases = (
+            ("full", "grim", "grim is not installed"),
+            ("region", "slurp", "slurp is not installed"),
+            ("annotate", "satty", "satty is not installed"),
+        )
+        for mode, tool, message in cases:
+            with self.subTest(tool=tool):
+                fake = self.bin / tool
+                stored = fake.read_bytes()
+                fake.unlink()
+                try:
+                    result = self.run_shot(mode, path=str(self.bin))
+                finally:
+                    fake.write_bytes(stored)
+                    fake.chmod(0o755)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(self.saved_files(), [])
+                notify = [line for line in self.calls() if line.startswith("notify ")]
+                self.assertEqual(len(notify), 1)
+                self.assertIn("Screenshot failed", notify[0])
+                self.assertIn(message, notify[0])
+                self.calls_file.unlink()
+
+    def test_clipboard_and_notification_are_best_effort(self) -> None:
+        (self.bin / "wl-copy").unlink()
+        result = self.run_shot("full", path=str(self.bin))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.shots / "screenshot-2026-12-21_10-00-00-full.png").is_file())
+        notify = [line for line in self.calls() if line.startswith("notify ")]
+        self.assertEqual(len(notify), 1)
+        self.assertIn("clipboard unavailable", notify[0])
+
+    def test_wl_copy_failure_keeps_saved_screenshot(self) -> None:
+        result = self.run_shot("full", extra_env={"FAKE_WLCOPY_FAIL": "1"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.shots / "screenshot-2026-12-21_10-00-00-full.png").is_file())
+        notify = [line for line in self.calls() if line.startswith("notify ")]
+        self.assertIn("clipboard unavailable", notify[0])
+
+    def test_missing_notify_send_does_not_block_capture(self) -> None:
+        (self.bin / "notify-send").unlink()
+        result = self.run_shot("full", path=str(self.bin))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.shots / "screenshot-2026-12-21_10-00-00-full.png").is_file())
+
+    def test_grim_failure_leaves_no_broken_file(self) -> None:
+        result = self.run_shot("full", extra_env={"FAKE_GRIM_FAIL": "1"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.saved_files(), [])
+        notify = [line for line in self.calls() if line.startswith("notify ")]
+        self.assertEqual(len(notify), 1)
+        self.assertIn("grim failed", notify[0])
+
+    def test_existing_screenshots_are_never_overwritten(self) -> None:
+        self.shots.mkdir(parents=True)
+        existing = self.shots / "screenshot-2026-12-21_10-00-00-full.png"
+        existing.write_bytes(b"older-capture")
+        first = self.run_shot("full")
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertEqual(existing.read_bytes(), b"older-capture")
+        second = self.run_shot("full")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        names = sorted(path.name for path in self.saved_files())
+        self.assertEqual(
+            names,
+            [
+                "screenshot-2026-12-21_10-00-00-full-1.png",
+                "screenshot-2026-12-21_10-00-00-full-2.png",
+                "screenshot-2026-12-21_10-00-00-full.png",
+            ],
+        )
+
+    def test_custom_screenshot_directory_override(self) -> None:
+        custom = self.root / "custom-shots"
+        result = self.run_shot(
+            "full", extra_env={"ZNERTIA_SCREENSHOT_DIR": str(custom)}
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((custom / "screenshot-2026-12-21_10-00-00-full.png").is_file())
+        self.assertFalse(self.shots.exists())
+
+
+class ScreenshotIntegrationTests(unittest.TestCase):
+    def test_system_control_action_delegates_to_central_command(self) -> None:
+        source = ACTION.read_text(encoding="utf-8")
+        self.assertNotIn("wl-copy", source)
+        self.assertNotIn("slurp", source)
+        self.assertNotIn("grim", source)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            config = root / "config"
+            bin_dir = config / "system-control" / "bin"
+            home.mkdir()
+            bin_dir.mkdir(parents=True)
+            shutil.copy2(ACTION, bin_dir / "control-center-action")
+            shutil.copy2(LIB, bin_dir / "system-control-lib")
+            write_executable(
+                bin_dir / "znertia-screenshot",
+                """#!/bin/sh
+printf '%s\\n' "$*" >"$HOME/dispatched"
+""",
+            )
+            env = {
+                "HOME": str(home),
+                "XDG_CONFIG_HOME": str(config),
+                "PATH": "/usr/bin:/bin",
+                "LANG": "C.UTF-8",
+            }
+            for action, mode in (
+                ("screenshot-full", "full"),
+                ("screenshot-region", "region"),
+                ("screenshot-window", "window"),
+                ("screenshot-annotate", "annotate"),
+            ):
+                with self.subTest(action=action):
+                    result = subprocess.run(
+                        [str(bin_dir / "control-center-action"), action],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        (home / "dispatched").read_text(encoding="utf-8").strip(),
+                        mode,
+                    )
+
+    def test_trigger_menu_and_walker_icon_map_cover_all_entries(self) -> None:
+        menu = load_toml(TRIGGER_MENU)
+        self.assertEqual(menu["parent"], "control-center")
+        entries = {entry["text"]: entry for entry in menu["entries"]}
+        expected = {
+            "Screenshot (full screen)": (
+                "screenshot-full",
+                "screenshot-full",
+                "screenshot",
+            ),
+            "Screenshot (region)": (
+                "screenshot-region",
+                "screenshot-region",
+                "screenshot",
+            ),
+            "Screenshot (window)": (
+                "screenshot-window",
+                "screenshot-window",
+                "screenshot",
+            ),
+            "Screenshot (annotate)": (
+                "screenshot-annotate",
+                "screenshot-annotate",
+                "screenshot-annotate",
+            ),
+        }
+        for text, (value, action_suffix, status_suffix) in expected.items():
+            with self.subTest(entry=text):
+                entry = entries[text]
+                self.assertEqual(entry["value"], value)
+                self.assertEqual(
+                    entry["actions"]["menus:default"],
+                    "$HOME/.config/system-control/bin/control-center-action "
+                    + action_suffix,
+                )
+                self.assertEqual(
+                    entry["async"],
+                    "$HOME/.config/system-control/bin/control-center-status "
+                    + status_suffix,
+                )
+
+        mapping = load_toml(MENU_MAP)
+        spec = next(
+            item for item in mapping["menus"] if item["file"] == "control-trigger.toml"
+        )
+        mapped = {entry["text"]: entry["icon"] for entry in spec["entries"]}
+        self.assertEqual(set(mapped), set(entries))
+        for text in expected:
+            self.assertEqual(mapped[text], "action.screenshot")
+
+    def test_keybindings_use_the_unified_command(self) -> None:
+        text = KEYBINDINGS.read_text(encoding="utf-8")
+        self.assertIn(
+            "bind = , Print, exec, {{CONFIG_HOME}}/system-control/bin/znertia-screenshot region",
+            text,
+        )
+        self.assertIn(
+            "bind = SHIFT, Print, exec, {{CONFIG_HOME}}/system-control/bin/znertia-screenshot full",
+            text,
+        )
+        self.assertIn(
+            "bind = CTRL SHIFT, S, exec, {{CONFIG_HOME}}/system-control/bin/znertia-screenshot region",
+            text,
+        )
+        self.assertNotIn("grim", text)
+        self.assertNotIn("slurp", text)
+
+    def test_status_reports_availability(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            dirname = shutil.which("dirname") or "/usr/bin/dirname"
+            (bin_dir / "dirname").symlink_to(dirname)
+            for name in ("grim", "slurp", "wl-copy", "satty"):
+                write_executable(bin_dir / name, "#!/bin/sh\nexit 0\n")
+            env = {"HOME": str(root), "PATH": str(bin_dir), "LANG": "C.UTF-8"}
+            available = subprocess.run(
+                ["/bin/sh", str(STATUS), "screenshot"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(available.returncode, 0, available.stderr)
+            self.assertIn("Screenshot - available", available.stdout)
+            self.assertIn("grim + slurp + wl-copy", available.stdout)
+
+            (bin_dir / "wl-copy").unlink()
+            degraded = subprocess.run(
+                ["/bin/sh", str(STATUS), "screenshot"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertIn("Screenshot - unavailable", degraded.stdout)
+            self.assertIn("wl-copy", degraded.stdout)
+
+            annotate = subprocess.run(
+                ["/bin/sh", str(STATUS), "screenshot-annotate"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertIn("Annotation - available (satty)", annotate.stdout)
+
+            (bin_dir / "satty").unlink()
+            missing = subprocess.run(
+                ["/bin/sh", str(STATUS), "screenshot-annotate"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertIn("Annotation - unavailable", missing.stdout)
+            self.assertIn("satty", missing.stdout)
+
+    def test_satty_window_rule_keeps_annotation_floating(self) -> None:
+        text = WINDOWRULES.read_text(encoding="utf-8")
+        block = text.split("name = satty-annotation-window", 1)[1]
+        block = block.split("}", 1)[0]
+        self.assertIn("match:class = com.gabm.satty", block)
+        self.assertIn("float = true", block)
+        self.assertIn("center = true", block)
+
+    def test_packaging_declares_screenshot_tools_once(self) -> None:
+        upstream = load_toml(UPSTREAM)
+        packages = upstream["apt"]["runtime"]
+        commands = upstream["commands"]["required"]
+        for package in ("grim", "slurp", "wl-clipboard", "libnotify-bin"):
+            with self.subTest(package=package):
+                self.assertEqual(packages.count(package), 1)
+        for command in ("grim", "slurp", "wl-copy", "notify-send", "satty", "hyprctl"):
+            with self.subTest(command=command):
+                self.assertIn(command, commands)
+
+        satty = [spec for spec in upstream["runtime"] if spec["name"] == "satty"]
+        self.assertEqual(len(satty), 1)
+        spec = satty[0]
+        self.assertEqual(spec["kind"], "single-binary")
+        self.assertEqual(spec["version"], "0.23.0")
+        self.assertEqual(spec["command"], "satty")
+        self.assertEqual(spec["license"], "MPL-2.0")
+        self.assertEqual(
+            spec["archive"], "satty-x86_64-unknown-linux-gnu.tar.gz"
+        )
+        self.assertRegex(spec["checksum"], r"^[0-9a-f]{64}$")
+        self.assertTrue(spec["url"].startswith("https://"))
+
+        manifest = load_toml(MANIFEST)
+        lives = {entry["live"] for entry in manifest["paths"]}
+        self.assertIn("~/.local/bin/satty", lives)
+        self.assertIn("~/.local/share/satty/", lives)
+        wrapper = SATTY_WRAPPER.read_text(encoding="utf-8")
+        self.assertIn("{{HOME}}/.local/share/satty/current/satty", wrapper)
+
+
+if __name__ == "__main__":
+    unittest.main()

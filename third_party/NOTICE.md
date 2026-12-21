@@ -15,6 +15,7 @@ its own release channel and recorded in [`bootstrap/upstream.toml`](../bootstrap
 | swaybg | Wallpaper daemon | User-local release | MIT, record required |
 | Walker | Launcher frontend | User-local release | Record required |
 | Elephant | Data provider / menu host | User-local release | Record required |
+| Satty | Screenshot annotation editor | User-local release | MPL-2.0, see `third_party/licenses/satty-MPL-2.0.txt` |
 | Neovim | Editor | User-local archive | Record required |
 | CaskaydiaCove Nerd Font | Terminal/UI font | User-local font bundle | SIL Open Font License 1.1 |
 | Lucide icons | Interface icons | Source assets under theme system | ISC, see `src/theme-system/icons/LICENSES/lucide-ISC.txt` |

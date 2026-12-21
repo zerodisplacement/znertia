@@ -164,6 +164,8 @@ class _Layout:
     title_y: int
     subtitle_y: int
     panel_top: int
+    list_top: int
+    list_bottom: int
     detail_top: int
     footer_rule: int
     footer_y: int
@@ -176,6 +178,7 @@ def _compute_layout(width: int, height: int) -> _Layout:
     footer_rule = height - 3
     footer_y = height - 2
     body_bottom = footer_rule - 1
+    body_height = max(1, body_bottom - body_top + 1)
     if width >= 106:
         sidebar_width = 20
     elif width >= 96:
@@ -189,6 +192,21 @@ def _compute_layout(width: int, height: int) -> _Layout:
     divider_x = 1 + sidebar_width
     content_x = divider_x + 2
     content_right = width - 3
+    if body_height >= 30:
+        detail_height = 9
+    elif body_height >= 24:
+        detail_height = 8
+    elif body_height >= 18:
+        detail_height = 6
+    else:
+        detail_height = 4
+    detail_top = body_bottom - detail_height + 1
+    list_top = body_top + 5
+    list_bottom = detail_top - 2
+    if list_bottom < list_top:
+        detail_height = max(3, body_height - (list_top - body_top) - 1)
+        detail_top = body_bottom - detail_height + 1
+        list_bottom = detail_top - 2
     return _Layout(
         width=width,
         height=height,
@@ -202,7 +220,9 @@ def _compute_layout(width: int, height: int) -> _Layout:
         title_y=body_top,
         subtitle_y=body_top + 1,
         panel_top=body_top + 3,
-        detail_top=0,
+        list_top=list_top,
+        list_bottom=list_bottom,
+        detail_top=detail_top,
         footer_rule=footer_rule,
         footer_y=footer_y,
         sidebar_labels=sidebar_width >= 13,
@@ -244,14 +264,48 @@ def _subtitle(view: View) -> str:
     return "Fetch the selected channel and report any verified update."
 
 
-def _status_rows(view: View) -> list[tuple[str, str, str]]:
+def _status_rows(view: View) -> list[tuple[str, str, str, str]]:
+    status = (view.status or "NOT CHECKED").upper()
+    if view.update_available:
+        available_detail = "Verified update ready"
+    elif status == "UP TO DATE":
+        available_detail = "Matches installed revision"
+    elif view.checked:
+        available_detail = "No applicable update"
+    else:
+        available_detail = "Check required"
     return [
-        ("Installed", _short(view.installed_revision), "window"),
-        ("Available", _short(view.available_revision),
-         "window_info" if view.update_available else "window_soft"),
-        ("Status", _clip(view.status, 24), _status_pair(view)),
-        ("Last success", _clip(view.last_successful_update or "never", 24), "window_soft"),
-        ("Source", _clip(view.repo_name or REPO_NAME, 40), "window_soft"),
+        ("Installed", _short(view.installed_revision), "Current system revision", "window"),
+        (
+            "Available",
+            _short(view.available_revision) if view.available_revision else "—",
+            available_detail,
+            "window_info" if view.update_available else "window_soft",
+        ),
+        (
+            "Status",
+            _clip(view.status or "NOT CHECKED", 24),
+            _clip(_subtitle(view), 40),
+            _status_pair(view),
+        ),
+        (
+            "Channel",
+            _clip(view.channel or REPO_REF, 20),
+            "Selected update branch",
+            "window",
+        ),
+        (
+            "Last success",
+            _clip(view.last_successful_update or "never", 24),
+            "Most recent successful update",
+            "window_soft",
+        ),
+        (
+            "Source",
+            _clip(view.repo_name or REPO_NAME, 40),
+            "Verified update source",
+            "window_soft",
+        ),
     ]
 
 
@@ -386,23 +440,24 @@ def _put_right(surface: Any, y: int, right: int, text: str, pair: str,
 
 
 def _rounded_box(surface: Any, y: int, x: int, height: int, width: int,
-                 title: str, *, hint: str = "") -> None:
+                 title: str, *, hint: str = "", border_pair: str = "window_border",
+                 fill_pair: str = "window", title_pair: str = "window_accent") -> None:
     if height <= 0 or width <= 0:
         return
     for row in range(height):
-        surface.fill(y + row, x, width, "window")
-    surface.put(y, x, "┌", "window", True)
-    surface.put(y, x + width - 1, "┐", "window", True)
-    surface.put(y + height - 1, x, "└", "window", True)
-    surface.put(y + height - 1, x + width - 1, "┘", "window", True)
-    surface.put(y, x + 1, "─" * (width - 2), "window", True, width - 2)
-    surface.put(y + height - 1, x + 1, "─" * (width - 2), "window", True, width - 2)
+        surface.fill(y + row, x, width, fill_pair)
+    surface.put(y, x, "┌", border_pair, True)
+    surface.put(y, x + width - 1, "┐", border_pair, True)
+    surface.put(y + height - 1, x, "└", border_pair, True)
+    surface.put(y + height - 1, x + width - 1, "┘", border_pair, True)
+    surface.put(y, x + 1, "─" * (width - 2), border_pair, True, width - 2)
+    surface.put(y + height - 1, x + 1, "─" * (width - 2), border_pair, True, width - 2)
     for row in range(1, height - 1):
-        surface.put(y + row, x, "│", "window", True)
-        surface.put(y + row, x + width - 1, "│", "window", True)
+        surface.put(y + row, x, "│", border_pair, True)
+        surface.put(y + row, x + width - 1, "│", border_pair, True)
     if title and width > 8:
         label = f" {title} "
-        surface.put(y, x + 2, label, "window_accent", True, min(len(label), width - 4))
+        surface.put(y, x + 2, label, title_pair, True, min(len(label), width - 4))
     if hint:
         _put_right(surface, y, x + width - 3, hint, "window_subtle")
 
@@ -420,51 +475,34 @@ def _paint_too_small(surface: Any, view: View, layout: _Layout) -> None:
         surface.put(y, max(0, (layout.width - len(shown)) // 2), shown, pair, bold)
 
 
-def _paint_frame(surface: Any, layout: _Layout) -> None:
-    height, width = layout.height, layout.width
-    for y in range(1, height - 1):
-        surface.put(y, 0, "│", "window", True)
-        surface.put(y, width - 1, "│", "window", True)
-    surface.put(0, 0, "┌" + "─" * (width - 2) + "┐", "window", True, width)
-    surface.put(height - 1, 0, "└" + "─" * (width - 2) + "┘", "window", True, width)
-
-
-def _paint_header(surface: Any, view: View, layout: _Layout, theme_name: str) -> None:
+def _paint_header(surface: Any, view: View, layout: _Layout) -> None:
     y = 1
     surface.put(y, 2, "ZNERTIA", "window_accent", True)
     divider = 2 + len("ZNERTIA") + 2
-    surface.put(y, divider, "│", "window", True)
-    surface.put(y, divider + 2, "System Update", "window")
+    surface.put(y, divider, "·", "window_subtle")
+    surface.put(y, divider + 2, "System", "window")
     right = layout.width - 3
     if view.busy:
-        label = "Applying update" if (view.status or "").upper() == "APPLYING" else "Checking remote"
+        label = "Applying" if (view.status or "").upper() == "APPLYING" else "Checking"
         start = max(divider + 20, right - len(label) - 3)
         surface.put(y, start, ICON_SPINNER, "window_accent", True)
-        surface.put(y, start + 2, _clip(label, right - start - 2), "window_subtle")
+        surface.put(y, start + 2, _clip(label, right - start - 2), "window_soft")
     elif view.error:
         label = "Needs attention"
         start = max(divider + 20, right - len(label) - 3)
         surface.put(y, start, ICON_WARNING, "window_error", True)
         surface.put(y, start + 2, _clip(label, right - start - 2), "window_error")
-    elif theme_name:
-        _put_right(surface, y, right, theme_name, "window_subtle",
-                   max_width=max(1, right - (divider + 18)))
-    # Header rule with sidebar junction.
+    # A quiet inset rule replaces the old full-width frame.
     ry = 2
-    surface.put(ry, 0, "├", "window", True)
-    surface.put(ry, 1, "─" * (layout.width - 2), "window", True, layout.width - 2)
-    surface.put(ry, layout.width - 1, "┤", "window", True)
-    surface.put(ry, layout.divider_x, "┬", "window", True)
+    rule_width = max(1, layout.width - 4)
+    surface.put(ry, 2, "─" * rule_width, "window_border", width=rule_width)
 
 
-def _paint_sidebar(surface: Any, view: View, layout: _Layout, theme_name: str) -> None:
-    x = 1
-    width = layout.sidebar_width
-    for y in range(layout.body_top, layout.body_bottom + 1):
-        surface.fill(y, x, width, "window")
-        surface.put(y, layout.divider_x, "│", "window_soft", True)
+def _paint_sidebar(surface: Any, view: View, layout: _Layout) -> None:
+    x = 2
+    width = max(1, layout.sidebar_width - 1)
     if layout.show_sidebar_label:
-        surface.put(layout.body_top + 1, x + 2, "Actions", "window_subtle")
+        surface.put(layout.body_top + 1, x + 1, "Actions", "window_subtle")
     nav_top = layout.body_top + (2 if layout.show_sidebar_label else 1)
     body_height = layout.body_bottom - layout.body_top + 1
     gap = 1 if body_height >= 24 else 0
@@ -474,43 +512,40 @@ def _paint_sidebar(surface: Any, view: View, layout: _Layout, theme_name: str) -
             break
         active = index == view.selected and not view.confirm and not view.help
         if active:
-            surface.fill(row, x, width, "window")
-            surface.put(row, x, "›", "window_accent", True)
+            surface.fill(row, x, width, "selected")
+            surface.put(row, x, "›", "selected_green", True)
         if layout.sidebar_labels:
             icon_x, label_x = x + 2, x + 4
         else:
             icon_x, label_x = x + max(0, (width - 1) // 2), x + 2
-        icon_pair = "window_accent" if active else "window_subtle"
+        icon_pair = "selected_green" if active else "window_subtle"
         surface.put(row, icon_x, icon, icon_pair, active)
         if layout.sidebar_labels:
-            label_pair = "window_accent" if active else "window_soft"
+            label_pair = "selected" if active else "window_soft"
             available = max(1, layout.divider_x - label_x - 1)
             surface.put(row, label_x, _clip(short, available), label_pair, active, available)
             badge = ""
             badge_pair = "window_info"
             if index == CHANNEL_INDEX:
                 badge = _clip(view.channel or REPO_REF, 8)
-                badge_pair = "window_accent" if active else "window_subtle"
+                badge_pair = "selected_muted" if active else "window_subtle"
             elif index == 1 and view.update_available:
                 badge = "1"
             if badge:
-                _put_right(surface, row, layout.divider_x - 2, badge, badge_pair,
+                _put_right(surface, row, layout.divider_x - 1, badge, badge_pair,
                            active, max(1, width - 10))
         row += 1 + gap
     footer_rows = 2 if body_height >= 20 else 1
     footer_top = layout.body_bottom - footer_rows + 1
     if footer_top > row:
         if layout.sidebar_labels:
-            room = max(1, layout.divider_x - x - 12)
-            surface.put(footer_top, x + 2, _clip(theme_name, room), "window_subtle", width=room)
-            _put_right(surface, footer_top, layout.divider_x - 2, "?  Help",
-                       "window_subtle", max_width=7)
+            surface.put(footer_top, x + 1, "?  Help", "window_subtle", width=7)
         else:
             surface.put(layout.body_bottom, x + max(0, (width - 1) // 2), "?", "window_subtle")
 
 
 def _paint_title(surface: Any, view: View, layout: _Layout) -> None:
-    surface.put(layout.title_y, layout.content_x, "System Update", "window_accent", True,
+    surface.put(layout.title_y, layout.content_x, "Updates", "window_accent", True,
                 layout.content_width)
     status = view.status or "NOT CHECKED"
     _put_right(surface, layout.title_y, layout.content_right, status, _status_pair(view), True,
@@ -519,60 +554,119 @@ def _paint_title(surface: Any, view: View, layout: _Layout) -> None:
                 "window_soft", width=layout.content_width)
 
 
-def _paint_status_panel(surface: Any, view: View, layout: _Layout) -> int:
-    rows = _status_rows(view)
-    two_col = layout.content_width >= 64
-    inner_width = layout.content_width - 4
-    if two_col:
-        col_width = max(12, (inner_width - 3) // 2)
-        body_lines: list[list[tuple[str, str, str]]] = [
-            [rows[0], rows[2]],
-            [rows[1], rows[3]],
-            [rows[4]],
-        ]
-    else:
-        col_width = inner_width
-        body_lines = [[row] for row in rows]
-    height = len(body_lines) + 2
+def _paint_action_bar(surface: Any, view: View, layout: _Layout) -> None:
     y = layout.panel_top
-    _rounded_box(surface, y, layout.content_x, height, layout.content_width, "Revision status")
-    label_width = 13
-    for offset, cols in enumerate(body_lines):
-        row_y = y + 1 + offset
-        # A lone final row (Source) spans the full panel width in two-col mode.
-        span = inner_width if two_col and len(cols) == 1 else col_width
-        for col_index, (label, value, pair) in enumerate(cols):
-            col_x = layout.content_x + 2 + col_index * (col_width + (3 if two_col else 0))
-            surface.put(row_y, col_x, _pad(label, label_width), "window_accent", True, label_width)
-            surface.put(row_y, col_x + label_width, _clip(value, max(1, span - label_width)),
-                        pair, width=max(1, span - label_width))
-    return y + height
+    x = layout.content_x
+    width = layout.content_width
+    surface.fill(y, x, width, "panel")
+    if view.busy:
+        marker, marker_pair = ICON_SPINNER, "panel_green"
+        message = "Checking the selected channel…" if view.status == "CHECKING" \
+            else "Applying the verified update…"
+    elif view.error:
+        marker, marker_pair = ICON_WARNING, "panel_warn"
+        message = "Update needs attention · review the details below"
+    elif view.update_available:
+        marker, marker_pair = "›", "panel_green"
+        message = "Verified update ready · review changes before applying"
+    elif (view.status or "").upper() == "UP TO DATE":
+        marker, marker_pair = ICON_INFO, "panel_green"
+        message = "Your system is up to date"
+    else:
+        marker, marker_pair = ICON_INFO, "panel_green"
+        message = "Check the selected channel for updates"
+    surface.put(y, x, marker, marker_pair, True)
+
+    channel = f" Branch: {view.channel or REPO_REF} "
+    channel_x = max(x + 4, layout.content_right - len(channel) + 1)
+    surface.put(y, x + 2, _clip(message, max(1, channel_x - x - 3)),
+                "panel_muted", width=max(1, channel_x - x - 3))
+    surface.fill(y, channel_x, min(len(channel), layout.content_right - channel_x + 1), "panel_subtle")
+    surface.put(y, channel_x, channel, "panel_subtle",
+                width=min(len(channel), layout.content_right - channel_x + 1))
 
 
-def _paint_detail(surface: Any, view: View, layout: _Layout, panel_bottom: int) -> None:
-    top = panel_bottom + 2
+def _paint_revision_table(surface: Any, view: View, layout: _Layout) -> None:
+    rows = _status_rows(view)
+    row_width = max(8, layout.content_width - 1)
+    x = layout.content_x
+    header_y = layout.list_top - 1
+    field_x = x + 4
+    if layout.content_width >= 64:
+        field_width = max(15, min(22, row_width // 4))
+        value_width = max(16, min(26, row_width // 3))
+        value_x = field_x + field_width + 2
+        detail_x = value_x + value_width + 2
+        detail_width = max(1, x + row_width - detail_x)
+        columns = (
+            (field_x, "ITEM", field_width),
+            (value_x, "VALUE", value_width),
+            (detail_x, "DETAIL", detail_width),
+        )
+        for column_x, heading, column_width in columns:
+            surface.put(header_y, column_x, _clip(heading, column_width),
+                        "window_subtle", width=column_width)
+        rendered_rows = rows
+    else:
+        field_width = max(12, min(18, row_width // 3))
+        value_x = field_x + field_width + 2
+        value_width = max(1, x + row_width - value_x)
+        columns = ((field_x, "ITEM", field_width), (value_x, "VALUE", value_width))
+        for column_x, heading, column_width in columns:
+            surface.put(header_y, column_x, _clip(heading, column_width),
+                        "window_subtle", width=column_width)
+        rendered_rows = rows
+
+    visible_rows = max(0, layout.list_bottom - layout.list_top + 1)
+    for offset, (label, value, detail, pair) in enumerate(rendered_rows[:visible_rows]):
+        y = layout.list_top + offset
+        active = label == "Channel" and view.selected == CHANNEL_INDEX and not view.confirm and not view.help
+        if active:
+            surface.fill(y, x, row_width, "selected")
+        field_pair = "selected" if active else "window"
+        value_pair = "selected" if active else pair
+        surface.put(y, field_x, _clip(label, field_width), field_pair, active, field_width)
+        surface.put(y, value_x, _clip(value, value_width), value_pair, active, value_width)
+        if layout.content_width >= 64:
+            detail_pair = "selected_soft" if active else "window_soft"
+            surface.put(y, detail_x, _clip(detail, detail_width), detail_pair,
+                        width=detail_width)
+
+
+def _paint_detail(surface: Any, view: View, layout: _Layout) -> None:
+    top = layout.detail_top
     height = layout.body_bottom - top + 1
     if height < 3 or top > layout.body_bottom:
         return
-    title, raw_lines = _detail(view)
+    _section_title, raw_lines = _detail(view)
     inner_width = max(8, layout.content_width - 4)
     lines = _wrap_lines(raw_lines, inner_width)
-    if lines and lines[0][0] == title and lines[0][1] == "head":
-        lines = lines[1:]
-    # Error tail must stay visible; otherwise show from the scroll offset.
-    visible = height - 2
+    visible = max(1, height - 3)
     scroll = max(0, min(view.detail_scroll, max(0, len(lines) - visible)))
     if view.error and len(lines) > visible and scroll == 0:
         scroll = len(lines) - visible
     shown = lines[scroll:scroll + visible]
     hint = f" {scroll + 1}-{scroll + len(shown)}/{len(lines)} " if len(lines) > visible else ""
-    _rounded_box(surface, top, layout.content_x, height, layout.content_width, title, hint=hint)
+    _rounded_box(
+        surface,
+        top,
+        layout.content_x,
+        height,
+        layout.content_width,
+        "Details",
+        hint=hint,
+    )
+    surface.put(top + 1, layout.content_x + 2, "System update",
+                "window", True, max(1, layout.content_width // 2))
+    _put_right(surface, top + 1, layout.content_right - 2,
+               _clip(view.status or "NOT CHECKED", 24), _status_pair(view), True,
+               max(1, layout.content_width // 3))
     kind_pairs = {"head": ("window_accent", True), "soft": ("window_soft", False),
                   "warn": ("window_warn", False), "error": ("window_error", False),
                   "accent": ("window_accent", False)}
     for offset, (text, kind) in enumerate(shown):
         pair, bold = kind_pairs.get(kind, ("window_soft", False))
-        surface.put(top + 1 + offset, layout.content_x + 2, text, pair, bold, inner_width)
+        surface.put(top + 2 + offset, layout.content_x + 2, text, pair, bold, inner_width)
 
 
 def _footer_primary(view: View) -> tuple[str, str]:
@@ -616,12 +710,10 @@ def _draw_button(surface: Any, y: int, right: int, label: str, pair: str) -> int
 
 def _paint_footer(surface: Any, view: View, layout: _Layout) -> None:
     y = layout.footer_rule
-    surface.put(y, 0, "├", "window", True)
-    surface.put(y, 1, "─" * (layout.width - 2), "window", True, layout.width - 2)
-    surface.put(y, layout.width - 1, "┤", "window", True)
-    surface.put(y, layout.divider_x, "┴", "window", True)
+    rule_width = max(1, layout.width - 4)
+    surface.put(y, 2, "─" * rule_width, "window_border", width=rule_width)
     fy = layout.footer_y
-    surface.fill(fy, 1, layout.width - 2, "window")
+    surface.fill(fy, 2, layout.width - 4, "window")
     right = layout.width - 3
     primary_label, primary_pair = _footer_primary(view)
     primary_start = _draw_button(surface, fy, right, primary_label, primary_pair)
@@ -731,19 +823,19 @@ def _paint_modal(surface: Any, view: View, layout: _Layout) -> None:
                 "window_accent", True, inner_width)
 
 
-def _paint(surface: Any, view: View, width: int, height: int, theme_name: str = "") -> None:
+def _paint(surface: Any, view: View, width: int, height: int) -> None:
     width = max(32, int(width))
     height = max(12, int(height))
     layout = _compute_layout(width, height)
     if width < 70 or height < 20:
         _paint_too_small(surface, view, layout)
         return
-    _paint_frame(surface, layout)
-    _paint_header(surface, view, layout, theme_name)
-    _paint_sidebar(surface, view, layout, theme_name)
+    _paint_header(surface, view, layout)
+    _paint_sidebar(surface, view, layout)
     _paint_title(surface, view, layout)
-    panel_bottom = _paint_status_panel(surface, view, layout)
-    _paint_detail(surface, view, layout, panel_bottom)
+    _paint_action_bar(surface, view, layout)
+    _paint_revision_table(surface, view, layout)
+    _paint_detail(surface, view, layout)
     _paint_footer(surface, view, layout)
     _paint_modal(surface, view, layout)
 
@@ -761,14 +853,7 @@ def render_frame(view: View, width: int, height: int) -> list[str]:
 def _render_curses(screen: Any, view: View, *, color: bool) -> None:
     screen.erase()
     height, width = screen.getmaxyx()
-    theme_name = ""
-    if color and _COLOUR_READY and _THEME is not None:
-        try:
-            theme_name = _THEME.current_theme()
-        except Exception:  # noqa: BLE001 - theme label is decorative
-            theme_name = ""
-    _paint(_CursesSurface(screen, color=color), view, max(32, width), max(12, height),
-           theme_name)
+    _paint(_CursesSurface(screen, color=color), view, max(32, width), max(12, height))
     try:
         screen.refresh()
     except curses.error:

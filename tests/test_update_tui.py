@@ -28,10 +28,13 @@ def test_first_frame_is_compact_aligned_and_rendered_without_io() -> None:
     view = tui.View(installed_revision="a" * 40, status="NOT CHECKED", last_successful_update="never")
     frame = tui.render_frame(view, 110, 36)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
-    # Packages-TUI shell: framed window, wordmark header, sidebar nav.
+    # Shared packages-TUI shell: wordmark header, sidebar nav, table, details.
     assert "ZNERTIA" in text
-    assert "System Update" in text
-    assert "Revision status" in text
+    assert "Updates" in text
+    assert "ITEM" in text
+    assert "VALUE" in text
+    assert "DETAIL" in text
+    assert "Details" in text
     assert "Actions" in text
     assert "Check" in text
     assert "Apply" in text
@@ -60,6 +63,22 @@ def test_first_frame_is_compact_aligned_and_rendered_without_io() -> None:
     assert view.installed_revision == "a" * 40
 
 
+def test_default_screen_matches_package_shell_without_theme_name_or_outer_frame() -> None:
+    tui = load_tui()
+    frame = tui.render_frame(tui.View(), 110, 36)
+    text = "\n".join(frame)
+    assert "ZNERTIA  · System" in text
+    assert "Check the selected channel for updates" in text
+    assert "ITEM" in text and "VALUE" in text and "DETAIL" in text
+    assert "┌─ Details" in text
+    assert all(line[0] == " " and line[-1] == " " for line in frame)
+    assert not frame[0].strip() and not frame[-1].strip()
+    assert tui._THEME.current_theme() not in text
+    channel_view = tui.View(channel="develop", selected=tui.CHANNEL_INDEX)
+    channel_text = "\n".join(tui.render_frame(channel_view, 110, 36))
+    assert "Channel develop" in channel_text
+
+
 def test_help_modal_lists_shortcuts() -> None:
     tui = load_tui()
     view = tui.View(help=True)
@@ -78,6 +97,7 @@ def test_theme_binding_module_is_wired() -> None:
     assert tui._THEME is not None
     assert tui._THEME.current_theme() in {"Nord", "Everforest", "terminal-default"} or \
         "fallback" in tui._THEME.describe()
+    assert {"selected_green", "panel", "panel_subtle"} <= set(tui._THEME.PAIR_IDS)
 
 
 def test_narrow_render_and_revision_shortening() -> None:
@@ -86,7 +106,7 @@ def test_narrow_render_and_revision_shortening() -> None:
     frame = tui.render_frame(view, 72, 24)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
     assert "ZNERTIA" in text
-    assert "System Update" in text
+    assert "Updates" in text
     assert "Installed" in text
     assert "UPDATE AVAILABLE" in text
     assert all(len(line) <= 72 for line in frame)

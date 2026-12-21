@@ -135,6 +135,13 @@ strategy = "copy"
 
 [[paths]]
 component = "waybar"
+live = "~/.config/waybar/scripts/open-audio.sh"
+repo = "src/waybar/scripts/open-audio.sh"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "waybar"
 live = "~/.config/waybar/style.css"
 class = "link"
 strategy = "symlink"

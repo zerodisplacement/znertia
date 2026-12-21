@@ -108,7 +108,7 @@
     "interval": 2,
     "format": "{}",
     "tooltip": true,
-    "on-click": "pavucontrol",
+    "on-click": "{{HOME}}/.config/waybar/scripts/open-audio.sh",
     "on-click-right": "swayosd-client --output-volume mute-toggle",
     "on-scroll-up": "swayosd-client --output-volume 5",
     "on-scroll-down": "swayosd-client --output-volume -5"

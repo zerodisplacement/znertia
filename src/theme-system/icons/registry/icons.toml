@@ -238,6 +238,18 @@ role = "accent"
 asset = "menus/camera.svg"
 role = "accent"
 
+[icons."action.wifi"]
+asset = "system/wifi.svg"
+role = "accent"
+
+[icons."action.bluetooth"]
+asset = "system/bluetooth.svg"
+role = "accent"
+
+[icons."action.audio"]
+asset = "system/volume-2.svg"
+role = "accent"
+
 [icons."action.record"]
 asset = "menus/circle-dot.svg"
 role = "error"

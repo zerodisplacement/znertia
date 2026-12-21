@@ -8,6 +8,33 @@ hide_from_providerlist = true
 action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
+text = "Wi-Fi"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.wifi.png"
+keywords = ["wifi", "wi-fi", "network", "nmrs", "nmrs-tui", "nmtui", "internet"]
+value = "wifi"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action wifi"
+
+[[entries]]
+text = "Bluetooth"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.bluetooth.png"
+keywords = ["bluetooth", "bluez", "bluetui", "devices", "pair"]
+value = "bluetooth"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action bluetooth"
+
+[[entries]]
+text = "Audio"
+icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.audio.png"
+keywords = ["audio", "sound", "volume", "mixer", "pipewire", "pavucontrol"]
+value = "audio"
+
+[entries.actions]
+"menus:default" = "$HOME/.config/system-control/bin/control-center-action audio"
+
+[[entries]]
 text = "Night Light"
 icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.night-light.png"
 keywords = ["night", "light", "blue", "warm", "toggle", "temperature", "hyprsunset"]

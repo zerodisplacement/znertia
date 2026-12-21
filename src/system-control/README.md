@@ -43,7 +43,7 @@ Escape closes the top-level menu without activating anything. Inside a submenu, 
 ## Menu map
 
 - **Apps** — application launcher.
-- **Trigger** — Night Light ON/OFF toggle backed by a user-session `hyprsunset` at 4500 K; **Screenshot** opens a native submenu with two choices: **Full Screen** and **Select Region**, both through the unified `bin/znertia-screenshot` command.
+- **Trigger** — Night Light ON/OFF toggle backed by a user-session `hyprsunset` at 4500 K; **Screenshot** opens a native submenu with two choices: **Full Screen** and **Select Region**, both through the unified `bin/znertia-screenshot` command; **Wi-Fi** launches `nmrs-tui` (falling back to `nmtui`), **Bluetooth** launches `bluetui` (falling back to `bluetoothctl`), and **Audio** launches `pavucontrol`.
 - **Power profiles** — Performance / Balanced / Power Saver, backed by `power-profiles-daemon`; reachable only from the Waybar battery icon.
 - **Style** — theme selector; Font selector (generated from the central font registry); active-theme wallpaper selector using theme-owned images.
 - **Packages** — ZNERTIA Software TUI backed by APT and Flatpak; separate from ZNERTIA source updates.

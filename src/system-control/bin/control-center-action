@@ -77,6 +77,56 @@ case "$action" in
         log_action 'software installer: launch'
         exec "$launcher"
         ;;
+    wifi)
+        close_walker
+        if [ -x "$HOME/.cargo/bin/nmrs-tui" ]; then
+            wifi_tui="$HOME/.cargo/bin/nmrs-tui"
+        elif command_in_path nmrs-tui; then
+            wifi_tui=nmrs-tui
+        elif command_in_path nmtui; then
+            wifi_tui=nmtui
+        else
+            log_action 'wifi unavailable: nmrs-tui and nmtui missing'
+            exit 0
+        fi
+        if ! command_in_path foot; then
+            log_action 'wifi unavailable: foot is required'
+            exit 0
+        fi
+        log_action "wifi: launch $wifi_tui"
+        exec foot --app-id=nmrs-tui-float --window-size-pixels=960x605 \
+            -o colors-dark.alpha=0.75 -e "$wifi_tui" </dev/null
+        ;;
+    bluetooth)
+        close_walker
+        if command_in_path bluetui && [ -x "$SCRIPT_DIR/open-bluetui" ]; then
+            log_action 'bluetooth: launch bluetui'
+            exec "$SCRIPT_DIR/open-bluetui" </dev/null
+        fi
+        if ! command_in_path foot; then
+            log_action 'bluetooth unavailable: foot is required'
+            exit 0
+        fi
+        if command_in_path bluetui; then
+            log_action 'bluetooth: launch bluetui'
+            exec foot --app-id=bluetui-float --window-size-pixels=960x605 \
+                -o colors-dark.alpha=0.75 -e bluetui </dev/null
+        fi
+        if command_in_path bluetoothctl; then
+            log_action 'bluetooth: launch bluetoothctl'
+            exec foot --app-id=bluetui-float --window-size-pixels=960x605 \
+                -o colors-dark.alpha=0.75 -e bluetoothctl </dev/null
+        fi
+        log_action 'bluetooth unavailable: bluetui and bluetoothctl missing'
+        ;;
+    audio)
+        close_walker
+        if command_in_path pavucontrol; then
+            log_action 'audio: launch pavucontrol'
+            exec pavucontrol
+        fi
+        log_action 'audio unavailable: pavucontrol is not installed'
+        ;;
     theme-selector)
         exec "$SCRIPT_DIR/open-theme-selector"
         ;;

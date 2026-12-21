@@ -65,6 +65,9 @@ class ControlTriggerMenuMapTests(unittest.TestCase):
             {
                 "Night Light": "action.night-light",
                 "Screenshot": "action.screenshot",
+                "Wi-Fi": "action.wifi",
+                "Bluetooth": "action.bluetooth",
+                "Audio": "action.audio",
             },
         )
 

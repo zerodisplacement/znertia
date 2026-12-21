@@ -66,6 +66,18 @@ file = "control-trigger.toml"
 icon = "menu.trigger"
 
 [[menus.entries]]
+text = "Wi-Fi"
+icon = "action.wifi"
+
+[[menus.entries]]
+text = "Bluetooth"
+icon = "action.bluetooth"
+
+[[menus.entries]]
+text = "Audio"
+icon = "action.audio"
+
+[[menus.entries]]
 text = "Night Light"
 icon = "action.night-light"
 

@@ -720,10 +720,27 @@ exit 0
         menu = load_toml(TRIGGER_MENU)
         self.assertEqual(menu["parent"], "control-center")
         entries = {entry["text"]: entry for entry in menu["entries"]}
-        self.assertEqual(set(entries), {"Night Light", "Screenshot"})
+        self.assertEqual(
+            set(entries),
+            {"Night Light", "Screenshot", "Wi-Fi", "Bluetooth", "Audio"},
+        )
         screenshot = entries["Screenshot"]
         self.assertEqual(screenshot["submenu"], "control-screenshot")
         self.assertEqual(screenshot["value"], "control-screenshot")
+        for text, value in (
+            ("Wi-Fi", "wifi"),
+            ("Bluetooth", "bluetooth"),
+            ("Audio", "audio"),
+        ):
+            with self.subTest(entry=text):
+                entry = entries[text]
+                self.assertEqual(entry["value"], value)
+                self.assertEqual(
+                    entry["actions"]["menus:default"],
+                    "$HOME/.config/system-control/bin/control-center-action "
+                    + value,
+                )
+                self.assertNotIn("submenu", entry)
 
         self.assertNotIn(
             "Screen recording",

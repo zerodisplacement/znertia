@@ -38,7 +38,7 @@ Architecture:
 
 All provider openers close any visible Walker instance before launching the new provider, so provider switches start from a clean Walker state instead of inheriting stale list/selection state. Escape in the application launcher switches to the same System Control Center as `Super + Alt + Space` through Elephant's native provider update, avoiding the close/wait/reopen cycle while still resetting Walker state; the clean opener remains its fallback. The launcher-only submap is armed by `open-launcher` and reset by `walker-submap-watcher` when that launcher closes, with a per-launch token so a superseded watcher cannot disarm a newer launcher; `launcher-escape` also verifies Walker is still visible before switching, so Escape elsewhere is never intercepted and cannot open Walker over another application.
 
-Escape closes the top-level menu without activating anything. Inside a submenu, Elephant's native parent action returns to the previous menu; the Power Profile menu is the deliberate exception and Escape closes it directly instead of returning to System Control. Power actions run immediately from the System menu after a logind capability check; the old confirmation submenus are no longer referenced. **Packages** launches GNOME Software for APT/PackageKit operations; **Updates** remains the separate approval-gated ZNERTIA source updater.
+Escape closes the top-level menu without activating anything. Inside a submenu, Elephant's native parent action returns to the previous menu; the Power Profile menu is the deliberate exception and Escape closes it directly instead of returning to System Control. Power actions run immediately from the System menu after a logind capability check; the old confirmation submenus are no longer referenced. **Packages** launches the ZNERTIA Software TUI for APT/Flatpak operations; **Updates** remains the separate approval-gated ZNERTIA source updater.
 
 ## Menu map
 
@@ -46,7 +46,7 @@ Escape closes the top-level menu without activating anything. Inside a submenu, 
 - **Trigger** — Night Light ON/OFF toggle backed by a user-session `hyprsunset` at 4500 K; **Screenshot** opens a native submenu with two choices: **Full Screen** and **Select Region**, both through the unified `bin/znertia-screenshot` command.
 - **Power profiles** — Performance / Balanced / Power Saver, backed by `power-profiles-daemon`; reachable only from the Waybar battery icon.
 - **Style** — theme selector; Font selector (generated from the central font registry); active-theme wallpaper selector using theme-owned images.
-- **Packages** — GNOME Software backed by Debian APT/PackageKit; separate from ZNERTIA source updates.
+- **Packages** — ZNERTIA Software TUI backed by APT and Flatpak; separate from ZNERTIA source updates.
 - **Setup** — configuration categories generated from the validated index at `~/.config/znertia/config/index.json`; selecting a file opens its editable path in the terminal editor. Overridable files open a user-owned override under `~/.config/znertia/overrides/` (seeded once when missing); managed files open their live path. System information remains under **About**.
 - **Updates** — verified incremental ZNERTIA updates; see below.
 - **Learn** — local guides and upstream documentation.

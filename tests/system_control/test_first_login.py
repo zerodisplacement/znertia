@@ -214,8 +214,8 @@ class InstallerBaselineTests(unittest.TestCase):
         self.assertNotIn(".cargo/bin/nmrs-tui", waybar)
         self.assertNotIn("-e bluetui", waybar)
         action = (REPO_ROOT / "src" / "system-control" / "bin" / "control-center-action").read_text()
-        self.assertIn("exec gnome-software", action)
-        self.assertNotIn("znertia-installer-window", action)
+        self.assertIn("znertia-installer-window", action)
+        self.assertNotIn("exec gnome-software", action)
 
 
 if __name__ == "__main__":

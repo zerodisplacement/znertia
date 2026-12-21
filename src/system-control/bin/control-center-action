@@ -69,11 +69,13 @@ case "$action" in
         exec "$SCRIPT_DIR/open-launcher"
         ;;
     install-packages)
-        if command_in_path gnome-software; then
-            log_action 'software installer: launch GNOME Software'
-            exec gnome-software
+        launcher="$HOME/.config/znertia-installer/bin/znertia-installer-window"
+        if [ ! -x "$launcher" ]; then
+            log_action "software installer unavailable: $launcher"
+            exit 0
         fi
-        log_action 'software installer unavailable: gnome-software is not installed'
+        log_action 'software installer: launch'
+        exec "$launcher"
         ;;
     theme-selector)
         exec "$SCRIPT_DIR/open-theme-selector"

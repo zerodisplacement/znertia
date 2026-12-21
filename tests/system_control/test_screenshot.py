@@ -174,9 +174,16 @@ printf 'PNGDATA:%s' "${geometry:-full}" >"$output"
             self.bin / "slurp",
             """#!/bin/sh
 printf 'slurp\\n' >>"$SCREENSHOT_CALLS"
+if [ "${FAKE_SLURP_STDIN_PARSE:-0}" = 1 ]; then
+    if IFS= read -r line; then
+        printf 'invalid box format: %s\\n' "$line" >&2
+        exit 1
+    fi
+fi
 case "${FAKE_SLURP:-ok}" in
     cancel) printf 'selection cancelled\\n' >&2; exit 1 ;;
     empty) exit 0 ;;
+    fail) printf 'invalid box format: screenshot-region\\n' >&2; exit 1 ;;
     *) printf '%s\\n' "${FAKE_SLURP_GEOMETRY:-10,20 300x200}" ;;
 esac
 """,
@@ -254,6 +261,7 @@ printf 'ANNOTATED' >"$output"
         *,
         extra_env: dict[str, str] | None = None,
         path: str | None = None,
+        stdin_text: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = dict(self.env)
         env["ZNERTIA_SCREENSHOT_TIMESTAMP"] = "2026-12-21_10-00-00"
@@ -266,6 +274,7 @@ printf 'ANNOTATED' >"$output"
             env=env,
             capture_output=True,
             text=True,
+            input=stdin_text,
             check=False,
             timeout=20,
         )
@@ -338,6 +347,39 @@ printf 'ANNOTATED' >"$output"
         calls = self.calls()
         self.assertTrue(any(line == "slurp" for line in calls))
         self.assertTrue(any("-g -1920,0 3840x1080" in line for line in calls if line.startswith("grim ")))
+
+    def test_region_ignores_piped_menu_value_on_stdin(self) -> None:
+        # Elephant pipes the selected entry's value to menu actions. slurp
+        # treats non-TTY stdin as predefined boxes, which used to make menu
+        # Select Region fail instantly while the Print shortcut worked.
+        result = self.run_shot(
+            "region",
+            extra_env={"FAKE_SLURP_STDIN_PARSE": "1"},
+            stdin_text="screenshot-region\n",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        image = self.shots / "screenshot-2026-12-21_10-00-00-region.png"
+        self.assertTrue(image.is_file())
+        self.assertEqual(image.read_bytes(), b"PNGDATA:10,20 300x200")
+        notify = [line for line in self.calls() if line.startswith("notify ")]
+        self.assertEqual(len(notify), 1)
+        self.assertTrue(
+            notify[0].endswith("-- Screenshot saved ~/Pictures/Screenshots"),
+            notify[0],
+        )
+
+    def test_region_slurp_error_is_reported_as_failure(self) -> None:
+        result = self.run_shot("region", extra_env={"FAKE_SLURP": "fail"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.saved_files(), [])
+        calls = self.calls()
+        self.assertFalse(any(line.startswith("grim ") for line in calls))
+        notify = [line for line in calls if line.startswith("notify ")]
+        self.assertEqual(len(notify), 1)
+        self.assertIn("Screenshot failed", notify[0])
+        self.assertIn("invalid box format", notify[0])
+        log = (self.home / ".local/state/system-control/actions.log").read_text()
+        self.assertIn("screenshot region: failed (slurp failed:", log)
 
     def test_region_cancellation_saves_nothing_and_notifies(self) -> None:
         for mode in ("cancel", "empty"):
@@ -593,6 +635,9 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
                 bin_dir / "znertia-screenshot",
                 """#!/bin/sh
 printf 'screenshot %s\\n' "$*" >>"$CALL_LOG"
+if IFS= read -r line; then
+    printf 'stdin %s\\n' "$line" >>"$CALL_LOG"
+fi
 """,
             )
             write_executable(
@@ -636,6 +681,7 @@ exit 0
                     result = subprocess.run(
                         [str(bin_dir / "control-center-action"), action],
                         env=env,
+                        input="screenshot-region\n",
                         capture_output=True,
                         text=True,
                         check=False,
@@ -644,6 +690,9 @@ exit 0
                     lines = calls.read_text(encoding="utf-8").splitlines()
                     self.assertEqual(lines[0], "walker -q")
                     self.assertEqual(lines[-1], f"screenshot {mode}")
+                    self.assertFalse(
+                        any(line.startswith("stdin ") for line in lines), lines
+                    )
 
     def test_trigger_menu_has_one_screenshot_submenu_and_no_recorder(self) -> None:
         menu = load_toml(TRIGGER_MENU)

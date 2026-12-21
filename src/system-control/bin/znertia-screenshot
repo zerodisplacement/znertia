@@ -239,14 +239,31 @@ def _run_grim(grim: str, destination: Path, geometry: str | None = None) -> None
 
 
 def select_region(slurp: str) -> str:
+    # slurp parses non-TTY stdin as predefined selection boxes. Menu launchers
+    # (Elephant) pipe entry values to actions, so never let slurp inherit stdin.
     try:
-        result = subprocess.run([slurp], capture_output=True, text=True, check=False)
+        result = subprocess.run(
+            [slurp],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     except OSError as exc:
         raise ScreenshotError(f"could not run slurp: {exc}") from exc
     geometry = result.stdout.strip()
-    if result.returncode != 0 or not geometry:
+    if result.returncode == 0 and geometry:
+        return geometry.splitlines()[0].strip()
+    detail = result.stderr.strip()
+    if (
+        "selection cancelled" in detail
+        or (result.returncode == 0 and not geometry)
+        or (result.returncode == 1 and not detail)
+    ):
         raise ScreenshotCancelled()
-    return geometry.splitlines()[0].strip()
+    if not detail:
+        detail = f"exit code {result.returncode}"
+    raise ScreenshotError(f"slurp failed: {detail}")
 
 
 def active_window_geometry() -> str:

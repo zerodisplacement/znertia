@@ -5,7 +5,18 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
 
-[ "$(walker_mode)" = launcher ] || exit 0
+if [ "$(walker_mode)" != launcher ]; then
+    # A stale launcher submap must never swallow Escape elsewhere.
+    hyprctl dispatch submap reset >/dev/null 2>&1 || true
+    exit 0
+fi
+
+if ! walker_is_visible; then
+    # The launcher may already have closed just before its watcher reset the
+    # submap. Disarm the submap instead of opening Walker over another app.
+    hyprctl dispatch submap reset >/dev/null 2>&1 || true
+    exit 0
+fi
 
 # Leave the launcher-only submap before switching. Apply the root presentation
 # first, then use Elephant's native provider update to reset provider-global

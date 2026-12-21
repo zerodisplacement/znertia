@@ -10,6 +10,7 @@ THEME_ENGINE="$THEME_SYSTEM_ROOT/bin/theme-engine.py"
 ACTION_LOG="$HOME/.local/state/system-control/actions.log"
 WALKER_STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/system-control-walker"
 WALKER_MODE_FILE="$WALKER_STATE_DIR/mode"
+WALKER_LAUNCH_TOKEN_FILE="$WALKER_STATE_DIR/launcher-token"
 WALKER_PENDING_FILE="$WALKER_STATE_DIR/pending"
 
 command_in_path() {
@@ -42,6 +43,13 @@ walker_mode() {
         return 0
     fi
     sed -n '1s/ .*//p' "$WALKER_MODE_FILE"
+}
+
+walker_launch_token() {
+    if [ ! -f "$WALKER_LAUNCH_TOKEN_FILE" ]; then
+        return 0
+    fi
+    sed -n '1p' "$WALKER_LAUNCH_TOKEN_FILE"
 }
 
 walker_mode_age() {

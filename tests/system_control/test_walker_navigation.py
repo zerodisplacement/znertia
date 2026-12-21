@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import tomllib
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 MENUS_ROOT = REPO_ROOT / "src" / "elephant" / "menus"
 MENU_TEMPLATES = REPO_ROOT / "src" / "theme-system" / "templates" / "elephant"
 WALKER_CONFIG = REPO_ROOT / "src" / "walker" / "config.toml"
+KEYBINDINGS = REPO_ROOT / "src" / "znertia" / "config" / "hyprland" / "keybindings.conf"
 SYSTEM_CONTROL_BIN = REPO_ROOT / "src" / "system-control" / "bin"
 
 
@@ -86,6 +88,30 @@ class ElephantMenuNavigationTests(unittest.TestCase):
                     f"{provider} must handle Escape with menus:parent",
                 )
 
+    def test_hyprland_only_binds_escape_inside_the_launcher_submap(self) -> None:
+        source = KEYBINDINGS.read_text(encoding="utf-8")
+        in_launcher_submap = False
+        escape_binds: list[str] = []
+        for raw_line in source.splitlines():
+            line = raw_line.strip()
+            if line == "submap = walker-launcher":
+                in_launcher_submap = True
+                continue
+            if line == "submap = reset":
+                in_launcher_submap = False
+                continue
+            if line.startswith("bind") and ", Escape," in line:
+                self.assertTrue(
+                    in_launcher_submap,
+                    f"Escape must not be globally bound outside walker-launcher: {line}",
+                )
+                escape_binds.append(line)
+
+        self.assertEqual(
+            escape_binds, ["bind = , Escape, exec, $launcherEscape"]
+        )
+        self.assertNotIn("bindn = , Escape", source)
+
     def test_style_entries_never_switch_providers_through_action_scripts(self) -> None:
         style = menu_documents()["control-style"]
         links = {
@@ -114,6 +140,7 @@ class WalkerProviderSwitchTests(unittest.TestCase):
         self.runtime.mkdir()
         self.fake_bin.mkdir()
         self.calls = self.root / "calls"
+        self.hypr_calls = self.root / "hyprcalls"
         self.visible = self.root / "visible"
 
         self._write_executable(
@@ -137,6 +164,7 @@ exit "${ELEPHANT_MENU_RC:-0}"
         self._write_executable(
             "hyprctl",
             """#!/bin/sh
+printf 'hyprctl %s\\n' "$*" >>"$HYPR_CALL_LOG"
 if [ "${1:-}" = -j ] && [ "${2:-}" = layers ]; then
     if [ -s "$WALKER_VISIBLE" ]; then
         printf '{"namespace": "walker"}\\n'
@@ -156,6 +184,7 @@ exit 0
                 "XDG_RUNTIME_DIR": str(self.runtime),
                 "PATH": f"{self.fake_bin}:/usr/local/bin:/usr/bin:/bin",
                 "CALL_LOG": str(self.calls),
+                "HYPR_CALL_LOG": str(self.hypr_calls),
                 "WALKER_VISIBLE": str(self.visible),
             }
         )
@@ -170,6 +199,7 @@ exit 0
 
     def _run_opener(self, name: str, *, visible: bool) -> list[str]:
         self.calls.write_text("", encoding="utf-8")
+        self.hypr_calls.write_text("", encoding="utf-8")
         self.visible.write_text("walker\n" if visible else "", encoding="utf-8")
         subprocess.run(
             [str(SYSTEM_CONTROL_BIN / name)],
@@ -210,6 +240,59 @@ exit 0
         self.assertLess(close, submap)
         self.assertLess(submap, watcher)
         self.assertLess(watcher, provider)
+        self.assertIn('"$SCRIPT_DIR/walker-submap-watcher" "$launch_token"', script)
+        self.assertIn("WALKER_LAUNCH_TOKEN_FILE", script)
+
+    def test_launcher_watcher_does_not_disarm_a_superseded_launcher(self) -> None:
+        state_dir = self.runtime / "system-control-walker"
+        state_dir.mkdir()
+        (state_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        token_file = state_dir / "launcher-token"
+        token_file.write_text("new-token\n", encoding="utf-8")
+        self.calls.write_text("", encoding="utf-8")
+        self.hypr_calls.write_text("", encoding="utf-8")
+        self.visible.write_text("walker\n", encoding="utf-8")
+
+        completed = subprocess.run(
+            [str(SYSTEM_CONTROL_BIN / "walker-submap-watcher"), "old-token"],
+            env=self.env,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=5,
+        )
+
+        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(self.hypr_calls.read_text(encoding="utf-8"), "")
+        self.assertEqual(token_file.read_text(encoding="utf-8"), "new-token\n")
+
+    def test_launcher_watcher_resets_submap_when_its_launcher_closes(self) -> None:
+        state_dir = self.runtime / "system-control-walker"
+        state_dir.mkdir()
+        (state_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        (state_dir / "launcher-token").write_text("token-1\n", encoding="utf-8")
+        self.calls.write_text("", encoding="utf-8")
+        self.hypr_calls.write_text("", encoding="utf-8")
+        self.visible.write_text("walker\n", encoding="utf-8")
+
+        watcher = subprocess.Popen(
+            [str(SYSTEM_CONTROL_BIN / "walker-submap-watcher"), "token-1"],
+            env=self.env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            time.sleep(0.15)
+            self.assertIsNone(watcher.poll())
+            self.visible.write_text("", encoding="utf-8")
+            self.assertEqual(watcher.wait(timeout=5), 0)
+        finally:
+            if watcher.poll() is None:
+                watcher.kill()
+                watcher.wait(timeout=5)
+
+        lines = self.hypr_calls.read_text(encoding="utf-8").splitlines()
+        self.assertIn("hyprctl dispatch submap reset", lines)
 
     def test_other_direct_openers_close_before_exec(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "open-power-profiles").read_text(
@@ -250,6 +333,30 @@ exit 0
         self.assertEqual(calls[1], "elephant menu control-center")
         self.assertIn("walker -q", calls)
         self.assertTrue(calls[-1].startswith("walker --provider menus:control-center "))
+
+    def test_launcher_escape_ignores_hidden_stale_launcher_state(self) -> None:
+        mode_dir = self.runtime / "system-control-walker"
+        mode_dir.mkdir()
+        (mode_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        calls = self._run_opener("launcher-escape", visible=False)
+
+        self.assertEqual(calls, [])
+        self.assertIn(
+            "hyprctl dispatch submap reset",
+            self.hypr_calls.read_text(encoding="utf-8").splitlines(),
+        )
+
+    def test_launcher_escape_clears_stale_submap_outside_launcher_mode(self) -> None:
+        mode_dir = self.runtime / "system-control-walker"
+        mode_dir.mkdir()
+        (mode_dir / "mode").write_text("control-center 1\n", encoding="utf-8")
+        calls = self._run_opener("launcher-escape", visible=True)
+
+        self.assertEqual(calls, [])
+        self.assertIn(
+            "hyprctl dispatch submap reset",
+            self.hypr_calls.read_text(encoding="utf-8").splitlines(),
+        )
 
 
 if __name__ == "__main__":

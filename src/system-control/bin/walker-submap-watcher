@@ -1,23 +1,33 @@
 #!/bin/sh
-# Reset the launcher-only Escape submap when the application launcher is no
-# longer on screen. This does not participate in switching Walker providers.
+# Reset the launcher-only Escape submap when its application launcher closes.
+# A launch token keeps a superseded watcher from disarming a newer launcher.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
+
+launch_token=${1:-}
+[ -n "$launch_token" ] || exit 0
 
 reset_submap() {
     hyprctl dispatch submap reset >/dev/null 2>&1 || true
 }
 
+token_is_current() {
+    [ "$(walker_launch_token)" = "$launch_token" ]
+}
+
 # Let Walker appear before deciding the launcher has gone away.
 i=0
-while [ "$i" -lt 20 ] && ! walker_is_visible; do
+while [ "$i" -lt 20 ] && token_is_current \
+    && [ "$(walker_mode)" = launcher ] && ! walker_is_visible; do
     sleep 0.05
     i=$((i + 1))
 done
 
-while [ "$(walker_mode)" = launcher ] && walker_is_visible; do
+while token_is_current \
+    && [ "$(walker_mode)" = launcher ] && walker_is_visible; do
     sleep 0.05
 done
 
+token_is_current || exit 0
 reset_submap

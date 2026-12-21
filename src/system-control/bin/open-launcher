@@ -6,11 +6,17 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 require_walker
 set_walker_mode launcher
+
+# Tag this launcher invocation before closing anything. An older watcher sees a
+# different token and can never reset the submap of this new launcher.
+launch_token="$$-$(date +%s%N)"
+mkdir -p "$WALKER_STATE_DIR"
+printf '%s\n' "$launch_token" >"$WALKER_LAUNCH_TOKEN_FILE"
 close_walker
 
 # Arm Escape only after the previous Walker layer is gone. Starting the watcher
 # before that close could reset the new launcher's submap prematurely.
 hyprctl dispatch submap walker-launcher >/dev/null 2>&1 || true
-"$SCRIPT_DIR/walker-submap-watcher" >/dev/null 2>&1 &
+"$SCRIPT_DIR/walker-submap-watcher" "$launch_token" >/dev/null 2>&1 &
 exec walker --provider desktopapplications --placeholder Applications \
   --nohints --hideqa --width 460 --height 460

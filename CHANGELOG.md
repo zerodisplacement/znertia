@@ -15,7 +15,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Optional live networking from the installer welcome screen (NetworkManager/`nmcli` Wi-Fi connect; installation itself remains fully offline).
 - ZRAM-only swap on every install: zstd-compressed zram sized at twice physical RAM (8 GiB → 16 GiB, 16 GiB → 32 GiB), priority 100, no swap partition.
 - Filesystem-aware updater behaviour: snapshot rollback exists only on Btrfs roots (recorded in `install.json`); other filesystems degrade to file-level recovery with an explicit message.
-- ISO build speedups: parallel verified runtime downloads, runtime fetch overlapped with source staging, zstd squashfs compression.
+- ISO build speedups: parallel verified runtime downloads and runtime fetch overlapped with source staging.
 
 - Public-launch documentation and repository/community metadata files (README overhaul, contributing/support/security/conduct/changelog/templates, CI workflow, launch checklist).
 - Canonical configuration tree at `~/.config/znertia/config`, validated Setup index, and a single Walker `Setup` menu that opens editable override files (or the live path for managed files) in the configured editor.

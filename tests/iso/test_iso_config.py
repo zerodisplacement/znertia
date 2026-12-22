@@ -99,10 +99,12 @@ class IsoManifestAndConfigTests(unittest.TestCase):
             '--bootloaders "grub-pc grub-efi"',
             "--debian-installer none",
             '--image-name "znertia"',
-            "--compression zstd",
             "--bootappend-live \"boot=live components quiet splash loglevel=3\"",
         ):
             self.assertIn(expected, text)
+        # Debian 13 live-build rejects zstd as LB_COMPRESSION; keep its
+        # supported default rather than putting an invalid option in config.
+        self.assertNotIn("--compression zstd", text)
         shell_syntax(self, path)
 
     def test_live_package_list_includes_live_foundation_packages(self) -> None:

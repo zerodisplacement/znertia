@@ -847,6 +847,22 @@ def run_tui(engine: UpdateEngine) -> int:
             curses.mousemask(curses.ALL_MOUSE_EVENTS)
         except curses.error:
             pass
+        auth_pause = threading.Event()
+        auth_ready = threading.Event()
+        privileged = getattr(engine, "privileged", None)
+        if privileged is not None and hasattr(privileged, "interactive_hooks"):
+            def pause_for_terminal_auth() -> None:
+                auth_ready.clear()
+                auth_pause.set()
+                auth_ready.wait(5.0)
+
+            def resume_after_terminal_auth() -> None:
+                auth_pause.clear()
+
+            privileged.interactive_hooks = (
+                pause_for_terminal_auth,
+                resume_after_terminal_auth,
+            )
         global _COLOUR_READY
         color = False
         try:
@@ -877,6 +893,27 @@ def run_tui(engine: UpdateEngine) -> int:
         events: queue.Queue[tuple[str, Any]] = queue.Queue()
         _render_curses(screen, view, color=color)
         while True:
+            if auth_pause.is_set():
+                # Leave curses so a terminal sudo prompt is readable and
+                # receives normal line editing; redraw after credentials are
+                # refreshed.
+                try:
+                    curses.endwin()
+                except curses.error:
+                    pass
+                auth_ready.set()
+                while auth_pause.is_set():
+                    time.sleep(0.05)
+                try:
+                    curses.reset_prog_mode()
+                    screen.keypad(True)
+                    try:
+                        curses.curs_set(0)
+                    except curses.error:
+                        pass
+                    screen.clearok(True)
+                except curses.error:
+                    pass
             _drain_events(view, events)
             if _COLOUR_READY and _THEME is not None and _THEME.refresh_if_changed():
                 try:
@@ -1005,7 +1042,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rollback", action="store_true", help="restore the last recorded update snapshot")
     args = parser.parse_args(argv)
 
-    engine = _make_engine()
+    try:
+        engine = _make_engine()
+    except UpdateError as exc:
+        print(f"ZNERTIA update engine unavailable: {exc.message}", file=sys.stderr)
+        if exc.recovery:
+            print(exc.recovery, file=sys.stderr)
+        return 1
     if args.recover:
         recovered = engine.recover_interrupted()
         payload = {"ok": True, "recovered": recovered}

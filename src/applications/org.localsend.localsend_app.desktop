@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=LocalSend
+GenericName=An open source cross-platform alternative to AirDrop
+Comment=Share files to nearby devices over the local network
+Icon={{HOME}}/.local/share/localsend/current/data/flutter_assets/assets/img/logo-256.png
+Exec={{HOME}}/.local/bin/localsend %U
+Categories=GTK;FileTransfer;Utility;
+Keywords=Sharing;LAN;Files;LocalSend;AirDrop;
+StartupNotify=true
+StartupWMClass=org.localsend.localsend_app
+Terminal=false

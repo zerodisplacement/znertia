@@ -306,7 +306,12 @@ class UpdateHelper:
             "schema_version": HELPER_SCHEMA_VERSION,
             "installed": installed,
             "btrfs": btrfs,
-            "filesystem": str(installed.get("filesystem", "") or ("btrfs" if btrfs else "unknown")),
+            "filesystem": str(
+                installed.get("filesystem", "")
+                or self.snapshots.root_filesystem()
+                or "unknown"
+            ),
+            "rollback_available": btrfs,
             "snapshots": snapshots_list,
             "rollback": self.snapshots.rollback_status(),
             "journal": journal_info,
@@ -884,6 +889,21 @@ class UpdateHelper:
         }
 
     def rollback(self, *, snapshot: str) -> dict[str, Any]:
+        # Bootable rollback is a Btrfs-only feature. On ext2/ext3/ext4/xfs/
+        # f2fs roots there is simply nothing to roll back to; fail with a
+        # clear, actionable message instead of a cryptic tool error. The
+        # file-level recover path (config snapshots) remains available.
+        if not self.snapshots.available():
+            filesystem = self.snapshots.root_filesystem() or "unknown"
+            raise HelperError(
+                f"snapshot rollback is not available on a {filesystem} root filesystem",
+                code="unsupported-filesystem",
+                recovery=(
+                    "Filesystem-level rollback requires a Btrfs root. On this "
+                    "installation use 'recover' to restore configuration files "
+                    "changed by an interrupted update, or reinstall."
+                ),
+            )
         journal = self._load_journal()
         if journal is not None and journal.needs_recovery():
             raise HelperError(

@@ -341,6 +341,7 @@ class PartitionInfo:
     disk_model: str
     disk_size_bytes: int
     size_bytes: int
+    start_bytes: int = 0
     fstype: str = ""
     part_type: str = ""
     removable: bool = False
@@ -433,6 +434,9 @@ def discover_partitions(
             size_bytes = sectors * logical
             if size_bytes <= 0:
                 continue
+            # /sys/block/<disk>/<part>/start is always expressed in 512-byte
+            # sectors, independent of the device's logical block size.
+            start_bytes = _int(part_entry / "start") * 512
             majmin = _text(part_entry / "dev")
             source = str(dev_root / partition_name)
             reasons: list[str] = []
@@ -456,6 +460,7 @@ def discover_partitions(
                     disk_model=disk.display_name,
                     disk_size_bytes=disk.size_bytes,
                     size_bytes=size_bytes,
+                    start_bytes=start_bytes,
                     fstype=str(fstype),
                     part_type=str(part_type),
                     removable=disk.removable,

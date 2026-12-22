@@ -877,6 +877,10 @@ class SnapshotRollbackTests(unittest.TestCase):
         self.root = Path(self.temp.name) / "root"
         self.root.mkdir()
         _write(self.root / "etc/fstab", "UUID=ROOT-UUID / btrfs subvol=@,noatime 0 1\n")
+        _write(
+            self.root / "var/lib/znertia/install.json",
+            '{"filesystem": "btrfs"}\n',
+        )
         _write(self.root / "boot/vmlinuz-6.12.0-test", "kernel\n")
         _write(self.root / "boot/initrd.img-6.12.0-test", "initrd\n")
         _write(
@@ -926,6 +930,23 @@ class SnapshotRollbackTests(unittest.TestCase):
 
     def manager(self) -> SnapshotManager:
         return SnapshotManager(root=self.root, state_dir=self.root / "var/lib/znertia", run=self.fake_run)
+
+    def test_available_branches_on_recorded_filesystem(self) -> None:
+        # ext4 root: btrfs binary exists (fake_run answers --version) but
+        # snapshots must report unavailable so the updater degrades to
+        # file-level recovery instead of aborting updates.
+        _write(
+            self.root / "var/lib/znertia/install.json",
+            '{"filesystem": "ext4"}\n',
+        )
+        manager = self.manager()
+        self.assertEqual(manager.root_filesystem(), "ext4")
+        self.assertFalse(manager.available())
+        _write(
+            self.root / "var/lib/znertia/install.json",
+            '{"filesystem": "btrfs"}\n',
+        )
+        self.assertTrue(manager.available())
 
     def test_create_list_partial_cleanup_and_rollback_schedule(self) -> None:
         manager = self.manager()
@@ -1112,23 +1133,57 @@ class PrivilegedClientTests(unittest.TestCase):
     def test_no_polkit_agent_falls_back_to_noninteractive_then_terminal_sudo(self) -> None:
         calls: list[tuple[list[str], bool]] = []
 
+        authenticated = False
+
         def executor(argv, timeout, *, interactive=False):
+            nonlocal authenticated
             calls.append((list(argv), interactive))
             if argv[0] == "/usr/bin/pkexec":
                 return 127, "", "Error executing command as another user: Not authorized"
-            if argv[:2] == ["/usr/bin/sudo", "-n"]:
+            if argv == ["/usr/bin/sudo", "-v"]:
+                authenticated = True
+                return 0, "", ""
+            if argv[:2] == ["/usr/bin/sudo", "-n"] and not authenticated:
                 return 1, "", "sudo: a password is required"
             return 0, json.dumps({"ok": True, "recovered": False}), ""
 
+        hooks: list[str] = []
         client = HelperClient(
             helper_path=Path(self.helper), executor=executor, pkexec="/usr/bin/pkexec", sudo="/usr/bin/sudo"
+        )
+        client.interactive_hooks = (
+            lambda: hooks.append("enter"),
+            lambda: hooks.append("exit"),
         )
         payload = client.recover()
         self.assertTrue(payload["ok"])
         self.assertEqual(calls[0][0][0], "/usr/bin/pkexec")
         self.assertEqual(calls[1][0][:3], ["/usr/bin/sudo", "-n", self.helper])
-        self.assertEqual(calls[2][0][:2], ["/usr/bin/sudo", self.helper])
+        self.assertEqual(calls[2][0], ["/usr/bin/sudo", "-v"])
         self.assertTrue(calls[2][1])
+        self.assertEqual(calls[3][0][:3], ["/usr/bin/sudo", "-n", self.helper])
+        self.assertFalse(calls[3][1])
+        self.assertEqual(hooks, ["enter", "exit"])
+
+    def test_terminal_sudo_cancel_stops_without_running_helper(self) -> None:
+        calls: list[list[str]] = []
+
+        def executor(argv, timeout, *, interactive=False):
+            calls.append(list(argv))
+            if argv[0] == "/usr/bin/pkexec":
+                return 127, "", "Not authorized"
+            if argv[:2] == ["/usr/bin/sudo", "-n"]:
+                return 1, "", "sudo: a password is required"
+            if argv == ["/usr/bin/sudo", "-v"]:
+                return 1, "", ""
+            raise AssertionError("helper should not run after cancelled sudo auth")
+
+        client = HelperClient(
+            helper_path=Path(self.helper), executor=executor, pkexec="/usr/bin/pkexec", sudo="/usr/bin/sudo"
+        )
+        with self.assertRaises(PrivilegedError):
+            client.recover()
+        self.assertEqual(calls[-1], ["/usr/bin/sudo", "-v"])
 
     def test_invalid_json_from_helper_is_rejected(self) -> None:
         client = HelperClient(

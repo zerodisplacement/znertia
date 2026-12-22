@@ -27,6 +27,7 @@ from .lib.log import Logger
 from .lib.graphical_login import apply_graphical_login
 from .lib.plymouth import apply_znertia_plymouth
 from .lib.splash import apply_znertia_splash
+from .lib.zram import apply_zram_config
 from .lib.privileges import Privileges
 from .lib.runner import Runner
 from .stages import STAGES, StageSpec
@@ -209,6 +210,30 @@ def run_install(
                 "planned" if dry_run else "complete",
                 system,
             )
+
+            # ZNERTIA ZRAM-only swap (Stage B; 2x physical RAM, zstd).
+            # Safe, never fatal: the package is in the apt runtime manifest and
+            # this writes only the system-owned zram-generator drop-in.
+            try:
+                zram = apply_zram_config(
+                    runner=ctx.runner,
+                    privileges=ctx.privileges,
+                    logger=ctx.logger,
+                    dry_run=dry_run,
+                )
+                for warning in zram.warnings:
+                    journal.add_warning(warning)
+                    report.warnings.append(f"zram: {warning}")
+                journal.stage_finished(
+                    "system-zram",
+                    "planned" if dry_run else (
+                        "applied" if zram.applied else "skipped"
+                    ),
+                    json.dumps(zram.to_dict(), sort_keys=True)[:4000],
+                )
+            except Exception as exc:  # noqa: BLE001 - never break installation
+                ctx.logger.warn(f"zram: skipped due to error: {exc}")
+                journal.add_warning(f"zram skipped: {exc}")
 
             # ZNERTIA Plymouth boot splash (Stage B; safe, never fatal).
             # Installs Plymouth if required, deploys + selects the "znertia"

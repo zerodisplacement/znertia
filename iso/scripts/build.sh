@@ -287,11 +287,16 @@ fi
 rm -rf -- "$LB_TREE"
 mkdir -p -- "$LB_TREE/auto" "$LB_TREE/config" "$LB_TREE/config/package-lists"
 
-echo "$PROGRAM: verifying runtime archives"
+# Fetch verified runtime archives in the background while the local tree is
+# staged below — network downloads and file copies overlap instead of
+# serialising. The fetch is joined (and its failure honoured) before lb build.
+mkdir -p -- "$LB_TREE/config/includes.chroot/opt/znertia/payload/runtime"
+echo "$PROGRAM: verifying runtime archives (background)"
 python3 "$REPO_ROOT/iso/scripts/fetch-runtime-payload.py" \
     --repo-root "$REPO_ROOT" \
     --output-dir "$LB_TREE/config/includes.chroot/opt/znertia/payload/runtime" \
-    --cache-dir "$CACHE_DIR"
+    --cache-dir "$CACHE_DIR" &
+FETCH_PID=$!
 
 echo "$PROGRAM: staging live-build configuration"
 cp -a "$REPO_ROOT/iso/live/config/." "$LB_TREE/config/"
@@ -320,6 +325,12 @@ if ! tar -C "$REPO_ROOT" \
     | tar -C "$STAGED_SOURCE" -xf -; then
     die "failed to stage ZNERTIA source into the build tree" 1
 fi
+
+# Join the background runtime fetch before building.
+if ! wait "$FETCH_PID"; then
+    die "runtime payload fetch failed (see output above)" 1
+fi
+echo "$PROGRAM: runtime archives ready"
 
 if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     BUILT_REVISION=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)

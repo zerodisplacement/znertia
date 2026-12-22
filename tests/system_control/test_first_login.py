@@ -168,7 +168,11 @@ class InstallerBaselineTests(unittest.TestCase):
             "evince",
             "file-roller",
             "firefox-esr",
+            "libayatana-appindicator3-1",
+            "libayatana-ido3-0.4-0",
+            "libegl1",
             "libgdk-pixbuf2.0-bin",
+            "libgles2",
             "librsvg2-common",
             "imv",
             "shared-mime-info",
@@ -187,6 +191,7 @@ class InstallerBaselineTests(unittest.TestCase):
             "gnome-calculator",
             "imv",
             "iotas",
+            "localsend",
             "nmrs-tui",
             "nmtui",
             "xdg-mime",
@@ -201,6 +206,13 @@ class InstallerBaselineTests(unittest.TestCase):
         desktopapps = (REPO_ROOT / "src" / "elephant" / "desktopapplications.toml").read_text()
         self.assertIn("'^btop$'", desktopapps)
         self.assertIn("'^vim$'", desktopapps)
+        blacklist = tomllib.loads(desktopapps)["blacklist"]
+        for pattern in (
+            r"^org\.gnome\.FileRoller$",
+            r"^org\.pulseaudio\.pavucontrol$",
+        ):
+            with self.subTest(pattern=pattern):
+                self.assertIn(pattern, blacklist)
 
     def test_first_login_service_is_deployed_and_enabled(self) -> None:
         text = SERVICE.read_text(encoding="utf-8")

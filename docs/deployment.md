@@ -138,8 +138,9 @@ deleting anything to force convergence.
   `bootstrap/upstream.toml`.
 - Build/test-only packages are not runtime dependencies.
 - Waybar, foot, mako, swaybg, and Neovim come from Debian packages on a clean
-  system; Walker, Elephant, Elephant providers, and the CaskaydiaCove and
-  JetBrainsMono Nerd Fonts are user-local.
+  system; Walker, Elephant, Elephant providers, LocalSend runtime, Satty,
+  bluetui, nmrs-tui, and the CaskaydiaCove and JetBrainsMono Nerd Fonts are
+  user-local.
 - User-local runtimes are versioned in place:
   `~/.local/share/walker-runtime/<version>`,
   `~/.local/share/elephant/<version>`, and
@@ -237,13 +238,16 @@ the pinned key in `deploy/keys/release-signing-key.asc` (see
 
 ## Privileged helper trust boundary
 
-The update helper is `/usr/libexec/znertia-update-helper` (installed from
-`src/system-control/bin/znertia-update-helper` via the system manifest) and
-exposes fixed verbs only: `status`, `snapshot`, `packages`, `system`,
-`begin-phase`, `complete-phase`, `migrate`, `validate`, `services`, `finalize`,
-`rollback`, `recover`, and `verify-boot`. It requires root (exit `77` otherwise)
-and is invoked through Polkit or `sudo`; it returns JSON on stdout and
-`PROGRESS|...` lines on stderr.
+The update helper is `/usr/libexec/znertia-update-helper` (installed as a
+regular root-owned executable from `src/system-control/bin/znertia-update-helper`
+via the system manifest) and exposes fixed verbs only: `status`, `snapshot`,
+`packages`, `system`, `begin-phase`, `complete-phase`, `migrate`, `validate`,
+`services`, `finalize`, `rollback`, `recover`, and `verify-boot`. It requires
+root (exit `77` otherwise) and is invoked through Polkit or terminal `sudo`
+(with an explicit visible credential refresh before captured JSON calls); it
+returns JSON on stdout and `PROGRESS|...` lines on stderr. The helper is a
+regular file rather than a symlink so pkexec's canonical path matches the
+Polkit `org.freedesktop.policykit.exec.path` annotation exactly.
 
 - The helper never executes commands or migration scripts from the target
   checkout. Migrations are declarative TOML with a fixed action set.
@@ -335,12 +339,17 @@ and an already-applied migration whose definition/checksum changed is rejected
 
 ## Boot-integrated Btrfs rollback
 
-New ISO installs use a Btrfs root with `@`, `@home`, and `@snapshots`
-subvolumes; `/etc/fstab` mounts each explicitly. Each update takes a read-only
+New ISO installs default to a Btrfs root with `@`, `@home`, and `@snapshots`
+subvolumes; `/etc/fstab` mounts each explicitly. Other selectable root
+filesystems (ext4/ext3/ext2/XFS/f2fs) use a plain root without snapshot
+subvolumes. The installer records the root filesystem, encryption mode, and
+RAID level in `/var/lib/znertia/install.json`; the updater requires a Btrfs
+root for snapshot/boot rollback and reports a clear unsupported-filesystem
+error on other roots while retaining config-level snapshots, user-file
+restore, and transaction recovery. Each Btrfs update takes a read-only
 snapshot of the root subvolume under `/.snapshots/` before package/system
-changes. Existing ext4 or other non-Btrfs installs keep working with config-level
-snapshots, user-file restore, and transaction recovery, but cannot offer
-whole-root/package boot rollback.
+changes. Swap is ZRAM-only (twice physical RAM, zstd, priority 100); no swap
+partition is created.
 
 Scheduling a rollback (`znertia-update --rollback` or helper `rollback`) is not
 a completed rollback:

@@ -23,6 +23,7 @@ exec lb config noauto \
     --memtest none \
     --apt-source-archives false \
     --apt-recommends false \
+    --compression zstd \
     --checksums sha256 \
     --iso-application "ZNERTIA" \
     --iso-preparer "ZERO DISPLACEMENT" \

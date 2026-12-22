@@ -90,13 +90,18 @@ python3 -m installer --offline --payload-path /opt/znertia/payload --install --d
 ```
 
 **Targets:** the installer can erase a selected whole disk with a fixed GPT
-layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + Btrfs root with `@`,
-`@home`, and `@snapshots` subvolumes), or format one existing Linux partition
-on a UEFI system using that disk's existing EFI System Partition while
-preserving all other partitions. Every target requires an exact
-`ERASE <device>` confirmation. Custom manual partitioning, encryption,
-LVM/RAID, and Secure Boot key signing are not implemented. Physical hardware
-acceptance remains pending.
+layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + root; Btrfs is the
+default with `@`, `@home`, and `@snapshots` subvolumes, and ext4/ext3/ext2/XFS/
+f2fs are selectable), format one existing Linux partition on a UEFI system
+using that disk's existing EFI System Partition while preserving all other
+partitions, or non-destructively shrink an unmounted Btrfs/ext2/ext3/ext4
+partition and install into the freed half. Every target requires an exact
+`ERASE <device>` confirmation. Optional features include LUKS2 root encryption,
+RAID1 across whole disks, additional login accounts, and live Wi-Fi setup.
+Swap is automatic ZRAM (twice physical RAM, zstd, priority 100); no swap
+partition is created. LVM roots, RAID levels other than 1, manual partition
+sizing beyond the resize split, and Secure Boot key signing are not
+implemented. Physical hardware acceptance remains pending.
 
 ### 5. Signed stable release bootstrap (planned, not ready)
 
@@ -108,7 +113,7 @@ The public development bootstrap above is separate from the planned stable relea
 |---|---|---|
 | A. Preflight | Validate host and target | Checks OS/arch/user/sudo/disk/network/conflicts; read-only. |
 | B. System preparation | Install system packages | Uses narrow `sudo apt-get` commands; configures backports when required; deploys Plymouth theme assets when applicable. |
-| C. Runtime installation | Install user-local runtimes | Verifies and installs declared runtime artifacts (Walker, Elephant, providers, fonts) from the network or ISO offline payload into user-local versioned directories. |
+| C. Runtime installation | Install user-local runtimes | Verifies and installs declared runtime artifacts (Walker, Elephant, providers, LocalSend, Satty, bluetui, nmrs-tui, fonts) from the network or ISO offline payload into user-local versioned directories. |
 | D. Deployment | Apply ZNERTIA desktop config | Renders/copies/links managed files from `src/` using `deploy/manifest.toml`; backups and rollback on failure. |
 | E. First-login/session preparation | Enable user services / login integration | Enables user units; configures graphical-login path (greetd + cage + gtkgreet) in code. |
 | F. Validation | Verify result | Checks commands, deployment state/drift, and theme validation. |
@@ -160,11 +165,22 @@ Declared in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml), including:
 ### ZNERTIA-managed desktop files
 Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [`src/`](../src/).
 
+### System-level installer configuration
+The ISO installer writes target `/etc` configuration directly: filesystem-aware
+`/etc/fstab`, `/etc/crypttab` when LUKS is enabled, `/etc/default/grub`
+(including GRUB cryptodisk support for LUKS), `/etc/resolv.conf`, and the
+ZRAM drop-in at `/etc/systemd/zram-generator.conf.d/10-znertia.conf`. ZRAM swap
+is sized at twice physical RAM with zstd and priority 100; no swap partition is
+created. User deployment never touches `/etc`.
+
 ## System updates and rollback
 
 Installed ISO systems seed the privileged update helper, Polkit policy, system
-manifest baseline, and Btrfs root subvolumes (`@`, `@home`, `@snapshots`).
-**Walker → Updates** / `znertia-update` can check and apply verified updates:
+manifest baseline, and Btrfs root subvolumes (`@`, `@home`, `@snapshots`) when
+Btrfs is the chosen root filesystem. Other root filesystems record their
+filesystem in `/var/lib/znertia/install.json`, skip Btrfs snapshots, and use
+file-level update recovery. **Walker → Updates** / `znertia-update` can check
+and apply verified updates:
 - `main` (default) requires a signed annotated `v*` release tag verified with
   the pinned key in `/usr/share/znertia/deploy/keys/release-signing-key.asc`;
 - `develop` verifies the allowlisted HTTPS origin and exact commit.
@@ -182,10 +198,10 @@ after the restored clone boots and passes verification. See
 ## Known limitations (current)
 
 - Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
-- Whole-disk installation uses a fixed automatic GPT layout; installing to an existing partition requires UEFI boot and an existing EFI System Partition (other partitions are preserved). Custom manual partitioning, encryption, LVM/RAID, and Secure Boot key signing are not implemented.
+- Whole-disk installation uses a fixed automatic GPT layout; installing to an existing partition requires UEFI boot and an existing EFI System Partition (other partitions are preserved); resize installs require an unmounted shrinkable Btrfs/ext2/ext3/ext4 source partition. Root filesystem selection, LUKS2 root encryption, RAID1, additional users, optional live networking, and ZRAM-only swap are implemented and unit-tested; LVM roots, RAID levels other than 1, manual partition sizing beyond the resize split, and Secure Boot key signing are not implemented.
 - Public stable release/bootstrap channel is **not published** (signed `main` release-tag verification and promotion workflow exist, but no signed stable release has been approved or published, and the QEMU update/rollback acceptance run is pending on a new ISO).
 - Waybar, Walker, and the shipped desktop launch `nmrs-tui` and `bluetui` for Wi-Fi/Bluetooth configuration (falling back to `nmtui`/`bluetoothctl`), and include the bundled ZNERTIA Software package manager, fastfetch, and btop customizations.
-- Desktop components not provided by Debian 13 (Walker, Elephant, Satty, bluetui, nmrs-tui, Nerd Fonts) are pinned user-local runtimes; other desktop packages use the declared Debian runtime/backports set.
+- Desktop components not provided by Debian 13 (Walker, Elephant, LocalSend, Satty, bluetui, nmrs-tui, Nerd Fonts) are pinned user-local runtimes; other desktop packages use the declared Debian runtime/backports set.
 - `--resume` / `--repair` CLI commands are not implemented. Re-running the installer is the intended convergence path.
 
 ## Security and safety notes

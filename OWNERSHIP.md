@@ -64,7 +64,7 @@ Existing overrides stay at `<config-home>/znertia/overrides`. See
 | Debian applications | APT-managed paths | `runtime` | Installed by Stage B, not owned by deploy |
 | User overrides | `<config-home>/znertia/local.toml`, `<config-home>/znertia/overrides/`, `~/.local/share/znertia/overlays/` | `local` | Never committed; overrides are never deployed or deleted |
 | Browser, keyring, Flatpak, Trash, caches, logs | User data directories | `ignore` | Never touched |
-| ZRAM system config | `/etc/systemd/zram-generator.conf.d/10-znertia.conf` | `ignore` for now | Out of scope |
+| ZRAM system config | `/etc/systemd/zram-generator.conf.d/10-znertia.conf` | `ignore` in user deploy | Installer-owned system drop-in: 2x RAM zstd swap; user deployment never touches `/etc` |
 
 ## Rules
 

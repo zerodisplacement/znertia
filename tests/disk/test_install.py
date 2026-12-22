@@ -19,12 +19,14 @@ def add_partition(
     *,
     majmin: str,
     read_only: bool = False,
+    start_bytes: int = 0,
 ) -> None:
     base = root / "sys" / "block" / disk_name
     part = base / f"{disk_name}p{number}" if disk_name[-1:].isdigit() else base / f"{disk_name}{number}"
     part.mkdir(parents=True, exist_ok=True)
     (part / "partition").write_text(f"{number}\n", encoding="utf-8")
     (part / "size").write_text(f"{size_bytes // 512}\n", encoding="utf-8")
+    (part / "start").write_text(f"{start_bytes // 512}\n", encoding="utf-8")
     (part / "dev").write_text(majmin + "\n", encoding="utf-8")
     (part / "ro").write_text("1\n" if read_only else "0\n", encoding="utf-8")
 
@@ -220,14 +222,27 @@ class DiskInstallTests(unittest.TestCase):
         self.assertIn("UUID=ROOT-UUID / btrfs subvol=@,", (self.target / "etc/fstab").read_text())
         self.assertIn("UUID=ESP-UUID /boot/efi vfat", (self.target / "etc/fstab").read_text())
         self.assertIn("nameserver 1.1.1.1", (self.target / "etc/resolv.conf").read_text())
+        zram = (self.target / "etc/systemd/zram-generator.conf.d/10-znertia.conf").read_text()
+        self.assertIn("zram-size = ram * 2", zram)
+        self.assertIn("compression-algorithm = zstd", zram)
+        self.assertNotIn("swap", (self.target / "etc/fstab").read_text())
+        self.assertFalse(any(command[0] == "mkswap" for command in commands))
         self.assertTrue((self.target / "etc/systemd/system/default.target").is_symlink())
         # Privileged update support installed into the target with seeded baseline.
-        helper_link = self.target / "usr/libexec/znertia-update-helper"
-        self.assertTrue(helper_link.is_symlink())
+        helper_file = self.target / "usr/libexec/znertia-update-helper"
+        self.assertTrue(helper_file.is_file())
+        self.assertFalse(helper_file.is_symlink())
         self.assertEqual(
-            helper_link.readlink().as_posix(),
-            "/usr/share/znertia/src/system-control/bin/znertia-update-helper",
+            helper_file.read_bytes(),
+            (
+                REPO_ROOT
+                / "src"
+                / "system-control"
+                / "bin"
+                / "znertia-update-helper"
+            ).read_bytes(),
         )
+        self.assertEqual(helper_file.stat().st_mode & 0o777, 0o755)
         self.assertTrue(
             (self.target / "usr/share/polkit-1/actions/org.znertia.update.policy").is_file()
         )
@@ -449,7 +464,9 @@ class DiskInstallTests(unittest.TestCase):
         self.assertIn("UUID=ROOT-UUID / btrfs subvol=@,", (self.target / "etc/fstab").read_text())
         self.assertIn("UUID=ESP-UUID /boot/efi vfat", (self.target / "etc/fstab").read_text())
         self.assertIn("partition", [step for step in progress.steps])
-        self.assertTrue((self.target / "usr/libexec/znertia-update-helper").is_symlink())
+        helper_installed = self.target / "usr/libexec/znertia-update-helper"
+        self.assertTrue(helper_installed.is_file())
+        self.assertFalse(helper_installed.is_symlink())
         self.assertTrue((self.target / "usr/local/bin/gtkgreet-znertia").is_file())
         self.assertEqual(
             oct((self.target / "usr/local/bin/gtkgreet-znertia").stat().st_mode & 0o777),
@@ -502,6 +519,168 @@ class DiskInstallTests(unittest.TestCase):
         commands = [" ".join(command) for command, _ in runner.commands]
         self.assertTrue(any("--no-nvram" in command and "grub-install" in command for command in commands))
         self.assertTrue(any(line.startswith("WARN|") for line in emitted))
+
+    def test_ext4_install_has_no_btrfs_and_records_filesystem(self) -> None:
+        import dataclasses
+        import json as _json
+
+        runner = RecordingRunner()
+        plan = dataclasses.replace(self.plan, root_filesystem="ext4")
+        self.call(runner, plan=plan)
+        commands = [command for command, _ in runner.commands]
+        self.assertIn(("mkfs.ext4", "-L", "ZNERTIA_ROOT", "-F", "/dev/sda3"), commands)
+        self.assertFalse(any(command[0] == "mkfs.btrfs" for command in commands))
+        self.assertFalse(any("subvolume" in command for command in commands))
+        self.assertIn(("mount", "-t", "ext4", "/dev/sda3", str(self.target)), commands)
+        fstab = (self.target / "etc/fstab").read_text()
+        self.assertIn("/ ext4", fstab)
+        self.assertNotIn("subvol=", fstab)
+        metadata = _json.loads(
+            (self.target / "var/lib/znertia/install.json").read_text()
+        )
+        self.assertEqual(metadata["filesystem"], "ext4")
+        self.assertEqual(metadata["root_subvolume"], "")
+
+    def test_luks_install_keeps_passphrase_off_argv(self) -> None:
+        import dataclasses
+
+        runner = RecordingRunner()
+        plan = dataclasses.replace(
+            self.plan,
+            encryption="luks",
+            luks_passphrase="disk-secret-9",
+        )
+        self.call(runner, plan=plan)
+        commands = [command for command, _ in runner.commands]
+        self.assertTrue(
+            any(command[:2] == ("cryptsetup", "luksFormat") for command in commands)
+        )
+        self.assertTrue(
+            any(command[:2] == ("cryptsetup", "open") for command in commands)
+        )
+        for command, _stdin in runner.commands:
+            self.assertNotIn("disk-secret-9", command)
+        luks_inputs = [
+            stdin
+            for command, stdin in runner.commands
+            if command[:2] in {("cryptsetup", "luksFormat"), ("cryptsetup", "open")}
+        ]
+        self.assertTrue(all(stdin and "disk-secret-9" in stdin for stdin in luks_inputs))
+        crypttab = (self.target / "etc/crypttab").read_text()
+        self.assertIn("znertia_root UUID=", crypttab)
+        grub = (self.target / "etc/default/grub").read_text()
+        self.assertIn("GRUB_ENABLE_CRYPTODISK=y", grub)
+        self.assertTrue(
+            any("GRUB_ENABLE_CRYPTODISK=y" in command for command in commands)
+        )
+        self.assertIn(("mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", "/dev/mapper/znertia_root"), commands)
+        self.assertIn(("cryptsetup", "close", "znertia_root"), commands)
+
+    def test_extra_user_created_and_deployed(self) -> None:
+        import dataclasses
+
+        from installer.disk.plan import ExtraUser
+
+        runner = RecordingRunner()
+        plan = dataclasses.replace(
+            self.plan,
+            extra_users=(ExtraUser("bob", "Bob Example", "bob-secret-1"),),
+        )
+        self.call(runner, plan=plan)
+        flat = [" ".join(command) for command, _ in runner.commands]
+        self.assertTrue(any("useradd" in c and c.endswith("bob") for c in flat))
+        self.assertTrue(
+            any(stdin and stdin.startswith("bob:") for _c, stdin in runner.commands)
+        )
+        self.assertTrue(any("/home/bob" in c for c in flat))
+        setups = [
+            command
+            for command, _ in runner.commands
+            if "target_setup.py" in " ".join(command)
+        ]
+        self.assertEqual(len(setups), 2)
+        for command in setups:
+            self.assertIn("--channel", command)
+            self.assertEqual(command[command.index("--channel") + 1], "main")
+
+    def test_resize_install_shrinks_source_and_uses_new_partition(self) -> None:
+        make_disk_tree(self.root, gib=64)
+        self._prepare_partition_sysfs_resize()
+        runner = RecordingRunner()
+        plan = self._resize_plan()
+        result = self.call(
+            runner,
+            plan=plan,
+            uefi=True,
+            partition_probe=self._partition_probe,
+        )
+        self.assertEqual(result.name, "sda")
+        commands = [command for command, _ in runner.commands]
+        self.assertIn(("e2fsck", "-f", "-y", "/dev/sda3"), commands)
+        self.assertIn(("resize2fs", "/dev/sda3", "24575M"), commands)
+        keep_end = 2048 * 1024**2 + 24 * 1024**3
+        self.assertTrue(
+            any(
+                command[:3] == ("parted", "-s", "/dev/sda")
+                and "resizepart" in command
+                and command[-1] == f"{keep_end}B"
+                for command in commands
+            )
+        )
+        self.assertTrue(
+            any(
+                command[0] == "sgdisk"
+                and f"--new=4:{keep_end // 512}:+50331648s" in command
+                for command in commands
+            )
+        )
+        self.assertIn(("mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", "/dev/sda4"), commands)
+        self.assertFalse(any(command[0] == "wipefs" for command in commands))
+        self.assertFalse(any(command[0] == "mkswap" for command in commands))
+
+    def _prepare_partition_sysfs_resize(self) -> None:
+        add_partition(
+            self.root,
+            "sda",
+            1,
+            512 * 1024**2,
+            majmin="8:1",
+            start_bytes=1024**2,
+        )
+        add_partition(
+            self.root,
+            "sda",
+            3,
+            48 * 1024**3,
+            majmin="8:3",
+            start_bytes=2048 * 1024**2,
+        )
+
+    def _resize_plan(self):
+        return InstallPlan(
+            disk_name="sda",
+            disk_path="/dev/sda",
+            disk_model="Example SSD",
+            disk_size_bytes=64 * 1024**3,
+            confirmation="ERASE /dev/sda4",
+            username=self.plan.username,
+            full_name=self.plan.full_name,
+            hostname=self.plan.hostname,
+            password=self.plan.password,
+            root_password=self.plan.root_password,
+            target_kind="resize",
+            partition_name="sda3",
+            partition_path="/dev/sda3",
+            partition_size_bytes=48 * 1024**3,
+            partition_start_bytes=2048 * 1024**2,
+            partition_fstype="ext4",
+            esp_name="sda1",
+            esp_path="/dev/sda1",
+            esp_size_bytes=512 * 1024**2,
+            resize_new_partition_name="sda4",
+            resize_new_partition_path="/dev/sda4",
+            resize_new_partition_size_bytes=24 * 1024**3,
+        )
 
 
 if __name__ == "__main__":

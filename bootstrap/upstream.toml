@@ -60,10 +60,14 @@ runtime = [
     "imv",
     "iotas",
     "iw",
+    "libayatana-appindicator3-1",
+    "libayatana-ido3-0.4-0",
+    "libegl1",
+    "libgdk-pixbuf2.0-bin",
     "libglib2.0-bin",
+    "libgles2",
     "libgtk4-layer-shell0",
     "libnotify-bin",
-    "libgdk-pixbuf2.0-bin",
     "librsvg2-bin",
     "librsvg2-common",
     "lsb-release",
@@ -87,6 +91,7 @@ runtime = [
     "slurp",
     "swaybg",
     "swayosd",
+    "systemd-zram-generator",
     "unzip",
     "waybar",
     "wireplumber",
@@ -244,6 +249,22 @@ archive = "nmrs-tui-x86_64-linux"
 committed = false
 notes = "NetworkManager Wi-Fi TUI launched from Walker and the Waybar network module."
 
+[[runtime]]
+name = "localsend"
+kind = "single-binary"
+version = "1.19.1"
+install_root = "~/.local/share/localsend"
+current_link = "~/.local/share/localsend/current"
+command = "localsend_app"
+source = "upstream-release"
+license = "Apache-2.0"
+url = "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-x86-64.tar.gz"
+sha256 = "da61fe11af4ce680082206cd8b59dcad214a960dd2336956fea04a7145b8a28e"
+checksum = "da61fe11af4ce680082206cd8b59dcad214a960dd2336956fea04a7145b8a28e"
+archive = "LocalSend-1.19.1-linux-x86-64.tar.gz"
+committed = false
+notes = "LocalSend nearby file-sharing app; Flutter bundle with localsend_app plus data/ and lib/, user-local because Debian 13 does not package it."
+
 [[font]]
 name = "CaskaydiaCove Nerd Font"
 kind = "font-bundle"
@@ -304,6 +325,7 @@ required = [
     "gnome-calculator",
     "imv",
     "iotas",
+    "localsend",
     "nmrs-tui",
     "nmtui",
     "xdg-mime",

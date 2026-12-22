@@ -1,6 +1,7 @@
 #!/bin/sh
-# Non-consuming Hyprland Escape handler. Only switches the application launcher
-# straight back to the System Control Center; every other Escape is untouched.
+# Non-consuming Hyprland Escape handler. Escape in the application launcher
+# opens System Control Center through the same clean close/wait/reopen path as
+# Super + Alt + Space; every other Escape is untouched.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
@@ -15,19 +16,15 @@ if ! walker_is_visible; then
     # The launcher may already have closed just before its watcher reset the
     # submap. Disarm the submap instead of opening Walker over another app.
     hyprctl dispatch submap reset >/dev/null 2>&1 || true
+    rm -f "$WALKER_LAUNCH_TOKEN_FILE"
     exit 0
 fi
 
-# Leave the launcher-only submap before switching. Apply the root presentation
-# first, then use Elephant's native provider update to reset provider-global
-# actions and query state without a close/wait/reopen cycle.
+# Invalidate the launcher watcher before closing, then wait for Walker's layer
+# to disappear. Reusing the running Walker process for a different provider
+# leaves old query/render state around and can scramble the menu; a fresh
+# process started by open-control-center is the only state-safe switch.
+rm -f "$WALKER_LAUNCH_TOKEN_FILE"
+close_walker
 hyprctl dispatch submap reset >/dev/null 2>&1 || true
-if walker --provider menus:control-center --placeholder "System Control" \
-    --width 460 --height 460 --nohints --hideqa >/dev/null 2>&1 \
-    && elephant menu control-center >/dev/null 2>&1; then
-    set_walker_mode control-center
-    exit 0
-fi
-
-# Preserve the safe clean-switch behavior if the native fast path is unavailable.
 exec "$SCRIPT_DIR/open-control-center"

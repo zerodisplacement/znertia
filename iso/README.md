@@ -59,11 +59,13 @@ build does and does not do.
 - **Privileged disk backend** (`installer/disk/`): read-only whole-disk
   discovery refuses mounted, read-only, swap/held, changed, or undersized
   (< 12 GiB) disks before any command. After confirmation it creates a GPT
-  disk with 1 MiB BIOS boot, 512 MiB FAT32 EFI System partition, and Btrfs
-  root subvolumes (`@`, `@home`, `@snapshots`), copies the complete live
+  disk with 1 MiB BIOS boot, 512 MiB FAT32 EFI System partition, and the chosen
+  root filesystem (Btrfs gets `@`, `@home`, `@snapshots` subvolumes; other
+  filesystems get a plain root; optional LUKS2/RAID1 wraps are layered
+  outside-in: partitions → md → LUKS → filesystem), copies the complete live
   Debian/ZNERTIA filesystem, writes fstab,
-  hostname, hosts, locale, keymap, timezone, and accounts (both the user and
-  root passwords are sent via stdin only), cleans live-only units, deploys ZNERTIA
+  hostname, hosts, locale, keymap, timezone, and accounts (all passwords —
+  user, root, extra-user, LUKS — are sent via stdin only), cleans live-only units, deploys ZNERTIA
   runtime/assets and graphical login using the existing installer stages in
   a chroot, applies the update-support system manifest (privileged helper,
   Polkit policy, rollback verification service/timer, APT sources/preferences,
@@ -77,13 +79,50 @@ build does and does not do.
 - `/usr/local/bin/znertia-install-live` remains available for direct offline
   installer CLI use from the live desktop.
 
+## Additional features (optional, all off by default)
+
+Reached as step 05 after passwords. Nothing here changes the default install:
+
+- **Root filesystem**: Btrfs (default), ext4, ext3, ext2, XFS, or f2fs
+  (picker on the Account screen). vfat is ESP-only and cannot be a root.
+  Snapshot rollback exists only on Btrfs; the updater reads the recorded
+  filesystem in `/var/lib/znertia/install.json` and degrades to file-level
+  recovery elsewhere.
+- **ZRAM swap** is automatic on every install: `systemd-zram-generator`
+  creates a zstd-compressed zram swap device sized at twice physical RAM
+  (8 GiB RAM → 16 GiB zram, 16 GiB RAM → 32 GiB zram, priority 100). No swap
+  partition is created.
+- **LUKS2 encryption** of the root (passphrase prompt; unlocked at boot via
+  initramfs + `crypttab`; GRUB cryptodisk support is enabled). Composes with
+  RAID1 (encrypts the array).
+- **RAID1 mirror** across all eligible disks (whole-disk installs only,
+  near-equal disks; ESP stays on the primary disk).
+- **Additional users**: add/delete extra login accounts, created offline
+  with the same desktop deployment as the primary user.
+- **Network (optional)** on the welcome screen: connect the live
+  environment via NetworkManager (`nmcli`) Wi-Fi/Ethernet. Installation
+  itself never needs the network.
+
+## Partitioning schemes
+
+- **Destructive (fast)**: whole-disk fixed GPT layout
+  (1 MiB BIOS boot + 512 MiB ESP + root), or format one existing
+  partition on UEFI keeping the rest of the disk. Swap is always ZRAM, not a
+  disk partition.
+- **Non-destructive resize**: shrink an existing btrfs/ext2/ext3/ext4
+  partition (filesystem shrinks first, data moves out of the tail —
+  GParted-style), create ZNERTIA's partition in the freed half, keep the
+  source data and all other partitions. XFS/f2fs sources are refused
+  (no safe shrink).
+
 ## Limitations
 
 - The installer can erase a selected whole disk with a fixed automatic GPT
   layout, or format one existing Linux partition on a UEFI system using that
   disk's existing EFI System Partition while preserving every other partition.
-  Every target requires an explicit `ERASE <device>` confirmation. Custom
-  manual partitioning, disk encryption, LVM, and RAID are not implemented.
+  Every target requires an explicit `ERASE <device>` confirmation. Manual
+  partition sizing beyond the resize split, LVM roots, and RAID levels other
+  than RAID1 are not implemented.
 - UEFI boot is the supported installed boot path; a BIOS `grub-install` is
   attempted when i386-pc modules are available but not treated as verified.
 - Secure Boot uses Debian-signed GRUB/shim packages on the target where

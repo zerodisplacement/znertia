@@ -266,26 +266,40 @@ Shadow wordmark and drives a separate privileged backend over stdin/stdout:
   removable/read-only state, ESP detection, mount/swap/holder detection and
   ineligibility reasons.
 - `installer/disk/plan.py` — explicit disk/partition identity, fixed GPT
-  whole-disk layout or UEFI partition target with existing ESP, account
-  validation, exact `ERASE <device>` confirmation, and plan serialization
-  (password omitted from public dict/repr).
+  whole-disk layout or UEFI partition target with existing ESP, selectable root
+  filesystems (Btrfs/ext4/ext3/ext2/XFS/f2fs), non-destructive resize
+  validation, optional LUKS2 root encryption, RAID1 membership validation,
+  extra-user validation, account validation, exact `ERASE <device>`
+  confirmation, and plan serialization (secrets omitted from public
+  dict/repr).
 - `installer/disk/cli.py` — root backend (`znertia-disk-install`), with the
   plan/password read from stdin and progress emitted as structured lines.
+- Installer presentation: a borderless monochrome editorial canvas. The header
+  carries the current step and a thin filled progress rail; selection uses
+  compact inverted pills where a menu needs a strong state and underlined
+  active fields/inputs for editing; the welcome and completion screens center
+  the wordmark with restrained rules and generous spacing. No decorative box
+  borders or full-width white bars are drawn. All screens remain responsive
+  down to the 54×20 kiosk minimum and keep keyboard, mouse, and screen-reader
+  free plain-text output.
 - `installer/disk/install.py` — destructive whole-disk stages (`wipefs`,
-  `sgdisk`, `partprobe`, FAT32 ESP + Btrfs root with `@`, `@home`,
-  `@snapshots`) or partition-mode stages (format only the selected Btrfs
-  partition, reuse the existing ESP, keep other partitions), mount each
-  subvolume explicitly, copy the live filesystem with `rsync`, write
-  fstab/identity/locale/keymap and account,
+  `sgdisk`, `partprobe`, FAT32 ESP + chosen root filesystem; Btrfs gets
+  `@`/`@home`/`@snapshots`), partition-mode stages, non-destructive resize
+  stages (`e2fsck`/`resize2fs` or Btrfs resize then `parted`/`sgdisk`),
+  optional MD RAID1 and LUKS2 layers, mount each filesystem explicitly, copy
+  the live filesystem with `rsync`, write fstab/identity/locale/keymap/
+  crypttab/zram config and accounts, run extra-user desktop deployments,
   bind-mount `/dev`, `/proc`, `/sys` and the offline payload, run the existing
   target-user runtime+deploy stages and Stage E graphical-login helper in a
   chroot, install update support files, regenerate initramfs, install GRUB UEFI
   (normal, no-NVRAM fallback, removable fallback, optional BIOS), run
   grub-mkconfig, sync and unmount. Mounts are cleaned up on failure.
-- `installer/disk/system_config.py` and `target_setup.py`/`target_system.py`
-  — target root configuration and chroot deployment helpers.
+- `installer/disk/system_config.py`, `installer/lib/zram.py`, and
+  `target_setup.py`/`target_system.py` — target root configuration (including
+  ZRAM-only swap at 2x physical RAM, zstd, priority 100), target identity
+  metadata, and chroot deployment helpers.
 - `installer/disk/update_support.py` — applies `deploy/system-manifest.toml` to
-  the mounted target root (helper symlink, Polkit policy, rollback
+  the mounted target root (regular helper executable, Polkit policy, rollback
   service/timer, APT sources/policy, `/usr/share/znertia` tree) and seeds
   `/var/lib/znertia/system-state.json` so later updates can distinguish user
   edits from upstream changes. Only paths below the mounted target root are
@@ -302,8 +316,8 @@ The target-disk backend requires the update-support assets in the live source
 tree (`/usr/share/znertia`) and calls `install_update_support()` after the
 chrooted user deployment. This installs:
 
-- `/usr/libexec/znertia-update-helper` (symlink to the verified revision's
-  helper script);
+- `/usr/libexec/znertia-update-helper` (regular executable copied from the
+  verified revision's helper script so Polkit matches its exact exec path);
 - `/usr/share/polkit-1/actions/org.znertia.update.policy`;
 - `/etc/systemd/system/znertia-rollback-verify.service` and
   `znertia-rollback-verify.timer`;
@@ -313,10 +327,13 @@ chrooted user deployment. This installs:
 - `/var/lib/znertia/system-state.json` baseline hashes and the initial
   declarative migration state directories.
 
-The installed root uses Btrfs subvolumes `@`, `@home`, and `@snapshots`.
-Scheduled rollbacks clone a read-only snapshot into
-`@snapshots/znertia-rollback-<id>`, update the clone's fstab, add a GRUB entry,
-and enable `znertia-rollback-verify.timer`. On the next boot the timer runs the
+The default installed root uses Btrfs subvolumes `@`, `@home`, and
+`@snapshots`; other selectable root filesystems use a plain root and are
+recorded in `/var/lib/znertia/install.json`, where the updater disables
+snapshot/rollback and degrades to file-level recovery. Scheduled rollbacks on
+Btrfs clone a read-only snapshot into `@snapshots/znertia-rollback-<id>`,
+update the clone's fstab, add a GRUB entry, and enable
+`znertia-rollback-verify.timer`. On the next boot the timer runs the
 verification service after boot completion. Rollback success is only recorded
 after `verify-boot` confirms the running subvolume and healthy system state.
 See [`deployment.md`](deployment.md) and [`recovery.md`](recovery.md).

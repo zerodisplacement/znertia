@@ -1,5 +1,10 @@
 action_min_score = 20
-blacklist = ['^vim$', '^btop$']
+blacklist = [
+  '^vim$',
+  '^btop$',
+  '^org\.gnome\.FileRoller$',
+  '^org\.pulseaudio\.pavucontrol$',
+]
 history = true
 history_when_empty = false
 icon_placeholder = 'applications-other'

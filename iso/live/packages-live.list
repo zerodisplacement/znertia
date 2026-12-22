@@ -84,7 +84,8 @@ dosfstools
 btrfs-progs
 pkexec
 e2fsprogs
-rsync
+xfsprogs
+f2fs-tools
 util-linux
 mtools
 grub-common
@@ -97,6 +98,8 @@ efibootmgr
 grub-pc-bin
 lvm2
 cryptsetup
+cryptsetup-initramfs
+mdadm
 
 # --- ZNERTIA boot splash ---------------------------------------------------
 plymouth

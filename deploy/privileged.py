@@ -44,11 +44,28 @@ def _default_executor(
     argv: list[str], timeout: float, *, interactive: bool = False
 ) -> tuple[int, str, str]:
     try:
+        # Interactive authorization (sudo -v) must talk to the user's
+        # controlling terminal directly: capturing its output hides the
+        # password prompt and leaves the updater looking frozen. Normal helper
+        # invocations stay captured so stdout remains a clean JSON document.
+        if interactive:
+            completed = subprocess.run(
+                argv,
+                timeout=timeout,
+                check=False,
+                env={
+                    **os.environ,
+                    "LC_ALL": "C",
+                    "LANG": "C",
+                    "DEBIAN_FRONTEND": "noninteractive",
+                },
+            )
+            return completed.returncode, "", ""
         completed = subprocess.run(
             argv,
             text=True,
             capture_output=True,
-            stdin=None if interactive else subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
             timeout=timeout,
             check=False,
             env={
@@ -87,6 +104,11 @@ class HelperClient:
         self.pkexec = pkexec if pkexec is not None else shutil.which("pkexec")
         self.sudo = sudo if sudo is not None else shutil.which("sudo")
         self.timeout = timeout
+        # Optional (before, after) callbacks let a full-screen terminal UI
+        # temporarily leave curses mode around an interactive terminal prompt.
+        self.interactive_hooks: tuple[
+            Callable[[], None], Callable[[], None]
+        ] | None = None
 
     def _parse_progress(self, stderr: str, on_progress: Callable[[str], None] | None) -> None:
         if on_progress is None:
@@ -179,12 +201,28 @@ class HelperClient:
                     marker in combined
                     for marker in ("password is required", "a terminal is required")
                 ):
-                    # Terminal sudo fallback: keep the prompt on the controlling
-                    # terminal while capturing only the helper's stdout JSON.
+                    # Terminal sudo fallback: refresh the credential from the
+                    # controlling terminal (prompt visible, password hidden),
+                    # then capture only the helper's stdout JSON. A full-screen
+                    # UI can provide hooks to suspend its curses display while
+                    # the prompt is active.
+                    hooks = self.interactive_hooks
+                    if hooks is not None:
+                        hooks[0]()
+                    try:
+                        auth = self._invoke(
+                            [self.sudo, "-v"],
+                            interactive=True,
+                            timeout=300.0,
+                        )
+                    finally:
+                        if hooks is not None:
+                            hooks[1]()
+                    if auth[0] != 0:
+                        return auth
                     return self._invoke(
-                        [self.sudo, helper, *args],
+                        [self.sudo, "-n", helper, *args],
                         on_progress=on_progress,
-                        interactive=True,
                         timeout=timeout,
                     )
                 return last

@@ -4,6 +4,7 @@ import unittest
 
 from installer.disk.devices import DiskError, DiskInfo, PartitionInfo
 from installer.disk.plan import (
+    ExtraUser,
     InstallPlan,
     confirmation_phrase,
     layout_for,
@@ -247,6 +248,121 @@ class PlanValidationTests(unittest.TestCase):
             validate_plan(plan, disks=[parent], partitions=[esp, mounted_target])
         with self.assertRaises(DiskError):
             validate_plan(plan, disks=[parent], partitions=[target])  # no ESP
+
+    def test_optional_filesystem_and_features_validation(self) -> None:
+        target = disk()
+        # ext4 whole-disk plan validates and records no rollback.
+        plan = plan_for(target, root_filesystem="ext4")
+        self.assertEqual(validate_plan(plan, disks=[target]), target)
+        self.assertFalse(plan.rollback_available)
+        self.assertTrue(plan_for(target).rollback_available)
+        # Unknown filesystem rejected.
+        with self.assertRaises(DiskError):
+            validate_plan(
+                plan_for(target, root_filesystem="ntfs"), disks=[target]
+            )
+        # LUKS requires a real passphrase; passphrase never in public dict.
+        with self.assertRaises(DiskError):
+            validate_plan(
+                plan_for(target, encryption="luks", luks_passphrase="short"),
+                disks=[target],
+            )
+        luks_plan = plan_for(
+            target, encryption="luks", luks_passphrase="disk-secret-1"
+        )
+        self.assertEqual(validate_plan(luks_plan, disks=[target]), target)
+        self.assertNotIn("luks_passphrase", luks_plan.to_dict())
+        self.assertNotIn("disk-secret-1", repr(luks_plan.to_dict()))
+        self.assertEqual(
+            luks_plan.backend_payload()["luks_passphrase"], "disk-secret-1"
+        )
+        # RAID1 needs two distinct near-equal eligible disks.
+        second = disk("sdb", "/dev/sdb")
+        raid_plan = plan_for(
+            target, raid_level="raid1", raid_disks=("sda", "sdb")
+        )
+        self.assertEqual(
+            validate_plan(raid_plan, disks=[target, second]), target
+        )
+        with self.assertRaises(DiskError):
+            validate_plan(raid_plan, disks=[target])  # member missing
+        with self.assertRaises(DiskError):
+            validate_plan(
+                plan_for(
+                    target,
+                    raid_level="raid1",
+                    raid_disks=("sda", "sda"),
+                ),
+                disks=[target],
+            )
+        # Extra users: valid one passes, duplicates/collisions rejected.
+        ok = plan_for(
+            target,
+            extra_users=(ExtraUser("bob", "Bob Example", "bob-secret-1"),),
+        )
+        self.assertEqual(validate_plan(ok, disks=[target]), target)
+        self.assertNotIn("bob-secret-1", repr(ok.to_dict()))
+        with self.assertRaises(DiskError):
+            validate_plan(
+                plan_for(
+                    target,
+                    extra_users=(ExtraUser("alice", "A", "alice-secret-1"),),
+                ),
+                disks=[target],
+            )
+
+    def test_resize_plan_requires_shrinkable_source(self) -> None:
+        parent = disk(size_bytes=64 * 1024**3)
+        esp = PartitionInfo(
+            name="sda1", path="/dev/sda1", disk_name="sda", disk_path="/dev/sda",
+            disk_model="Example SSD", disk_size_bytes=64 * 1024**3,
+            size_bytes=512 * 1024**2, fstype="vfat",
+            part_type="c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+        )
+        source = PartitionInfo(
+            name="sda3", path="/dev/sda3", disk_name="sda", disk_path="/dev/sda",
+            disk_model="Example SSD", disk_size_bytes=64 * 1024**3,
+            size_bytes=48 * 1024**3, start_bytes=1024**2, fstype="ext4",
+            part_type="0fc63daf-8483-4772-8e79-3d69d8477de4",
+        )
+        common = {
+            "disk_name": "sda", "disk_path": "/dev/sda",
+            "disk_model": "Example SSD", "disk_size_bytes": 64 * 1024**3,
+            "username": "alice", "full_name": "Alice Example",
+            "hostname": "znertia", "password": "correct-horse",
+            "root_password": "root-horse", "target_kind": "resize",
+            "partition_name": "sda3", "partition_path": "/dev/sda3",
+            "partition_size_bytes": 48 * 1024**3,
+            "partition_start_bytes": 1024**2,
+            "partition_fstype": "ext4",
+            "esp_name": "sda1", "esp_path": "/dev/sda1",
+            "esp_size_bytes": 512 * 1024**2,
+            "resize_new_partition_name": "sda4",
+            "resize_new_partition_path": "/dev/sda4",
+            "resize_new_partition_size_bytes": 24 * 1024**3,
+            "confirmation": "ERASE /dev/sda4",
+        }
+        plan = InstallPlan(**common)  # type: ignore[arg-type]
+        self.assertEqual(
+            validate_plan(plan, disks=[parent], partitions=[esp, source]),
+            parent,
+        )
+        shifted = InstallPlan(
+            **{**common, "partition_start_bytes": 0}  # type: ignore[arg-type]
+        )
+        with self.assertRaises(DiskError):
+            validate_plan(shifted, disks=[parent], partitions=[esp, source])
+        xfs_source = PartitionInfo(
+            name="sda3", path="/dev/sda3", disk_name="sda", disk_path="/dev/sda",
+            disk_model="Example SSD", disk_size_bytes=64 * 1024**3,
+            size_bytes=48 * 1024**3, start_bytes=1024**2, fstype="xfs",
+            part_type="0fc63daf-8483-4772-8e79-3d69d8477de4",
+        )
+        xfs_plan = InstallPlan(
+            **{**common, "partition_fstype": "xfs"}  # type: ignore[arg-type]
+        )
+        with self.assertRaises(DiskError):
+            validate_plan(xfs_plan, disks=[parent], partitions=[esp, xfs_source])
 
 
 if __name__ == "__main__":

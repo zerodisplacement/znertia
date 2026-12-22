@@ -590,13 +590,22 @@ class UpdateEngine:
         )
 
     def _current_theme(self) -> str:
-        try:
-            value = (self.home / ".config" / "theme-system" / "state" / "current-theme").read_text(
-                encoding="utf-8"
-            ).strip()
-        except OSError:
-            value = ""
-        return value if value in {"nord", "everforest"} else "nord"
+        # Current layout: ~/.local/state/znertia/theme/state/current-theme.
+        # Keep the legacy ~/.config path as a read-only fallback for older
+        # installations so updates do not silently regenerate Nord output.
+        candidates = (
+            self.state_dir / "theme" / "state" / "current-theme",
+            self.home / ".local" / "state" / "znertia" / "theme" / "state" / "current-theme",
+            self.home / ".config" / "theme-system" / "state" / "current-theme",
+        )
+        for path in candidates:
+            try:
+                value = path.read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            if value in {"nord", "everforest"}:
+                return value
+        return "nord"
 
     def _load_state(self) -> dict[str, Any]:
         state = _read_json(self.state_path)
@@ -1573,6 +1582,30 @@ class UpdateEngine:
             and item.get("channel", self.remote_ref) == self.remote_ref
         ]
         if not candidates:
+            # Branch explicitly on the installed filesystem: non-Btrfs roots
+            # (ext4/ext2/ext3/xfs/f2fs) never record a boot snapshot, and the
+            # user should hear *why* rollback does not exist here rather than
+            # a generic "nothing recorded" message.
+            installed_fs = ""
+            try:
+                marker = json.loads(
+                    Path("/var/lib/znertia/install.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                if isinstance(marker, dict):
+                    installed_fs = str(marker.get("filesystem", "") or "")
+            except (OSError, ValueError):
+                pass
+            if installed_fs and installed_fs != "btrfs":
+                raise UpdateError(
+                    f"boot rollback is not available on a {installed_fs} root filesystem",
+                    recovery=(
+                        "Snapshot rollback requires a Btrfs root. Configuration "
+                        "files from an interrupted update can still be restored "
+                        "with 'recover'."
+                    ),
+                )
             raise UpdateError(
                 "no boot-rollback snapshot is recorded for a successful update on this channel",
                 recovery="A boot-verified rollback requires a Btrfs snapshot from a successful update.",

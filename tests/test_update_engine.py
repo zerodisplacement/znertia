@@ -207,6 +207,17 @@ class UpdateEngineTests(unittest.TestCase):
         self.assertEqual(self.engine(remote_ref="main").channel, "main")
         self.assertEqual(self.engine(remote_ref="develop").channel, "develop")
 
+    def test_current_theme_reads_new_state_path_with_legacy_fallback(self) -> None:
+        state_theme = self.state_dir / "theme" / "state" / "current-theme"
+        _write(state_theme, "everforest\n")
+        self.assertEqual(self.engine().theme, "everforest")
+        state_theme.unlink()
+        legacy = self.home / ".config" / "theme-system" / "state" / "current-theme"
+        _write(legacy, "everforest\n")
+        self.assertEqual(self.engine().theme, "everforest")
+        _write(legacy, "unknown\n")
+        self.assertEqual(self.engine().theme, "nord")
+
     def test_main_is_the_default_channel_for_fresh_state(self) -> None:
         engine = self.engine(remote_ref=None)
         self.assertEqual(engine.channel, "main")

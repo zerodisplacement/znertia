@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **608 tests** (verified on 2026-12-22 with
+The current suite contains **628 tests** (verified on 2026-12-22 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
 library (tests that inspect a throwaway ISO, verify PGP tags, or exercise the
 real APT solver skip when the optional tool is unavailable). It does not
@@ -84,9 +84,9 @@ Covered:
 - hybrid USB boot verification: BIOS GRUB and UEFI El Torito entries plus
   MBR/GPT EFI System Partition boot layout in `verify-iso.py`;
 - target-disk Btrfs layout (`@`, `@home`, `@snapshots`), installed update
-  support assets (helper symlink, Polkit policy, rollback verification
-  service/timer, pinned release key, system manifest, migration, seeded
-  `system-state.json`), and target `fstab`/install metadata;
+  support assets (regular helper executable, Polkit policy, rollback
+  verification service/timer, pinned release key, system manifest, migration,
+  seeded `system-state.json`), and target `fstab`/install metadata;
 - whole-distro update foundation: phase-aware transaction journal and
   recovery plans, package policy (declared-only installs, no remove/downgrade,
   conffile preservation, dpkg reconciliation), declarative idempotent
@@ -99,7 +99,13 @@ Covered:
   backend, runtime/user phases, local user/runtime snapshot restore on failure,
   conflict reporting before changes, interrupted-transaction recovery,
   rollback scheduling, pending-boot verification gating, up-to-date repeats,
-  and rollback-pending TUI/CLI state handling.
+  and rollback-pending TUI/CLI state handling;
+- active theme-state resolution for update regeneration (canonical new path
+  plus legacy fallback), regular helper installation and Polkit path matching,
+  and visible terminal-sudo authentication fallback;
+- LazyVim default Neovim starter and theme-system sync timer, plus installer
+  progress-rail/welcome/compact-selection rendering checks and clean Walker
+  launcher-escape close/wait/reopen sequencing.
 
 ## Static gates
 
@@ -167,7 +173,7 @@ acceptance remains pending on ANTON.
 | New Btrfs ISO install | Target disk uses `@`, `@home`, `@snapshots`; update helper/policy/timer/state seeded; installed system boots standalone | Implementation/unit-tested; not yet rebuilt into ISO or verified in QEMU (pending final implementation batch) |
 | Whole-distro update lifecycle | Fresh ISO install → signed/dev verified update → package/runtime changes → preserved user edit/override → interrupted update recovery → rollback → reboot verification → second check up-to-date | Implemented and unit-tested with fakes/local repos; QEMU acceptance pending on the new ISO. Rollback success must not be reported until boot verification passes |
 | Complete offline target-disk install | Explicit disk selection + confirmation installs base/desktop/user/root password/timezone/locale/bootloader and boots independently | Verified in QEMU/OVMF 2026-12-20 on 20 GiB `/dev/vda` from a USB-storage ISO: timezone/keyboard/locale pickers, hostname, full name, user and root password setup, `ERASE /dev/vda` confirmation, install completion, and automatic installed-disk UEFI boot to greetd login and Hyprland desktop; physical hardware pending on ANTON |
-| Manual partitioning/encryption/LVM/RAID | Not implemented; whole-disk automatic GPT layout or UEFI install to an existing Linux partition using the disk's existing ESP | Explicitly unsupported beyond those two guided modes |
+| Root filesystem/LUKS/RAID/resize/ZRAM | Implemented and unit-tested: root filesystem choice (Btrfs/ext4/ext3/ext2/XFS/f2fs), LUKS2 root encryption, RAID1, resize installs, extra users, optional live networking, automatic 2x-RAM zstd ZRAM swap | Manual partition sizing beyond resize split, LVM roots, RAID levels other than 1, and physical-hardware/QEMU boot acceptance for the new features pending |
 
 ## Acceptance test
 
@@ -207,7 +213,9 @@ matrix.
 2. Boot the ISO in QEMU under OVMF (and BIOS smoke where available), perform a
    fresh offline target-disk install, and boot the installed disk standalone.
 3. Confirm `/etc/fstab` mounts the `@`, `@home`, and `@snapshots` Btrfs
-   subvolumes, `/var/lib/znertia/install.json` records `btrfs`, and the update
+   subvolumes, `/var/lib/znertia/install.json` records `btrfs`, the ZRAM
+   drop-in `/etc/systemd/zram-generator.conf.d/10-znertia.conf` sets
+   `zram-size = ram * 2` with zstd/priority 100, and the update
    helper, Polkit policy, rollback verification service/timer, pinned release
    key, seeded `system-state.json`, and migration state are present.
 4. From the installed system, run `znertia-update --check` and apply a verified

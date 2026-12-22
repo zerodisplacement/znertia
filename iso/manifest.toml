@@ -32,6 +32,15 @@ apt_source = "live-chroot-apt-cache"
 runtime_source = "bootstrap/upstream.toml"
 require_checksums = true
 
+[filesystems]
+# Root filesystem choices offered by the installer. `rollback` is the
+# capability the updater branches on: snapshot/rollback exist only where
+# rollback = true. vfat is ESP-only (cannot hold a Linux rootfs).
+# Swap is provided by ZRAM at twice physical RAM, not by a swap partition.
+choices = ["btrfs", "ext4", "ext3", "ext2", "xfs", "f2fs"]
+rollback_filesystems = ["btrfs"]
+shrinkable_filesystems = ["btrfs", "ext4", "ext3", "ext2"]
+
 [capabilities]
 live_boot_uefi = true
 live_boot_bios = true
@@ -58,10 +67,18 @@ system_update_manager = true
 btrfs_snapshots = true
 boot_integrated_rollback = true
 signed_stable_releases = true
+# Optional Additional-features, all off by default and chosen per install:
+multiple_root_filesystems = true
+resize_install = true
+luks_root_encryption = true
+raid1_root = true
+zram_swap = true
+additional_users = true
+optional_live_networking = true
 
 [limitations]
 items = [
-    "The installer supports two explicit targets after the exact ERASE <device> confirmation: a whole disk using a fixed GPT layout (1 MiB BIOS boot, 512 MiB EFI System FAT32, remaining Btrfs root with @, @home, and @snapshots subvolumes), or one existing Linux partition on a UEFI system using that disk's existing EFI System Partition while preserving all other partitions. Custom manual partitioning, disk encryption, LVM, and RAID are not implemented.",
+    "The installer supports three explicit targets after the exact ERASE <device> confirmation: a whole disk using a fixed GPT layout (1 MiB BIOS boot, 512 MiB EFI System FAT32, remaining root partition), one existing Linux partition on a UEFI system using that disk's existing EFI System Partition while preserving all other partitions, or a non-destructive resize install that shrinks an existing btrfs/ext2/ext3/ext4 partition (data preserved) and installs into the freed half. The root filesystem is chosen from btrfs/ext4/ext3/ext2/xfs/f2fs; snapshot rollback exists only on btrfs roots and the updater branches on the recorded filesystem. Optional LUKS2 root encryption and RAID1 (whole-disk, 2+ near-equal disks) are available in Additional features; swap is ZRAM at twice physical RAM (zstd); LVM root and RAID levels other than 1 are not implemented. Manual partition sizing beyond the resize split is not implemented.",
     "UEFI boot is the supported installed boot path; a BIOS grub-install attempt is made when i386-pc GRUB modules are present but UEFI is the verified target.",
     "Secure Boot uses live-build best-effort shim/GRUB packages and Debian-signed GRUB/shim packages on the installed target; no ZNERTIA key signing is implemented.",
     "The build requires Debian 13 (trixie) amd64 with trixie-backports enabled and root (or sudo) for live-build.",

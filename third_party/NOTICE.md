@@ -19,6 +19,7 @@ patch in `src/login/gtkgreet-onestep.patch` and shipped under GPL-3.0-only.
 | Walker | Launcher frontend | User-local release | Record required |
 | Elephant | Data provider / menu host | User-local release | Record required |
 | Satty | Screenshot annotation editor | User-local release | MPL-2.0, see `third_party/licenses/satty-MPL-2.0.txt` |
+| LocalSend | Nearby file-sharing app | User-local release | Apache-2.0, see `third_party/licenses/localsend-Apache-2.0.txt` |
 | Neovim | Editor | User-local archive | Record required |
 | CaskaydiaCove Nerd Font | Terminal/UI font | User-local font bundle | SIL Open Font License 1.1 |
 | JetBrainsMono Nerd Font | Terminal/UI font | User-local font bundle | SIL Open Font License 1.1 |

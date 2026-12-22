@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from ..lib.zram import ZRAM_CONFIG_RELATIVE, render_zram_config
 from .plan import InstallPlan
 
 DEFAULT_USER_GROUPS = (
@@ -79,33 +80,59 @@ Pin-Priority: 100
 """
 
 
+ZRAM_CONFIG_PATH = ZRAM_CONFIG_RELATIVE
+
+
 def render_fstab(
     root_uuid: str,
     esp_uuid: str,
     *,
+    filesystem: str = "btrfs",
     root_subvolume: str = BTRFS_ROOT_SUBVOLUME,
     home_subvolume: str = BTRFS_HOME_SUBVOLUME,
     snapshots_subvolume: str = BTRFS_SNAPSHOTS_SUBVOLUME,
 ) -> str:
-    """Render the installed system fstab for the named Btrfs layout.
+    """Render the installed system fstab for the chosen root filesystem.
 
-    The default subvolume is never changed: ``@`` is the active root, ``@home``
-    is a separate subvolume so root rollback cannot discard user data, and
+    Btrfs keeps the named-subvolume layout: ``@`` is the active root,
+    ``@home`` is separate so root rollback cannot discard user data, and
     ``@snapshots`` stores read-only root snapshots outside the rollback unit.
+    Other filesystems get a single root line (``/home`` is a directory on
+    the same filesystem) and no snapshots line — they have no rollback.
+    Swap is ZRAM (configured by systemd-zram-generator), not an fstab entry.
     """
-
-    def options(subvolume: str, *, extra: tuple[str, ...] = ()) -> str:
-        values = (f"subvol={subvolume}", "noatime", "compress=zstd:3", *extra)
-        return ",".join(values)
-
-    return (
+    header = (
         "# /etc/fstab - ZNERTIA installed system\n"
         "# <file system> <mount point> <type> <options> <dump> <pass>\n"
-        f"UUID={root_uuid} / btrfs {options(root_subvolume, extra=('errors=remount-ro',))} 0 1\n"
-        f"UUID={root_uuid} /home btrfs {options(home_subvolume)} 0 2\n"
-        f"UUID={root_uuid} /.snapshots btrfs {options(snapshots_subvolume)} 0 2\n"
-        f"UUID={esp_uuid} /boot/efi vfat umask=0077 0 1\n"
     )
+    esp_line = f"UUID={esp_uuid} /boot/efi vfat umask=0077 0 1\n"
+    if filesystem == "btrfs":
+
+        def options(subvolume: str, *, extra: tuple[str, ...] = ()) -> str:
+            values = (f"subvol={subvolume}", "noatime", "compress=zstd:3", *extra)
+            return ",".join(values)
+
+        return (
+            header
+            + f"UUID={root_uuid} / btrfs {options(root_subvolume, extra=('errors=remount-ro',))} 0 1\n"
+            + f"UUID={root_uuid} /home btrfs {options(home_subvolume)} 0 2\n"
+            + f"UUID={root_uuid} /.snapshots btrfs {options(snapshots_subvolume)} 0 2\n"
+            + esp_line
+        )
+    options = "defaults,noatime"
+    return (
+        header
+        + f"UUID={root_uuid} / {filesystem} {options} 0 1\n"
+        + esp_line
+    )
+
+
+LUKS_MAPPER_NAME = "znertia_root"
+
+
+def render_crypttab(luks_uuid: str) -> str:
+    """crypttab entry unlocking the LUKS root at boot (initramfs prompt)."""
+    return f"{LUKS_MAPPER_NAME} UUID={luks_uuid} none luks,discard\n"
 
 
 def render_hosts(hostname: str) -> str:
@@ -147,7 +174,8 @@ def read_build_channel(repo_root: Path, *, default: str = "main") -> str:
     return default
 
 
-def render_grub_defaults() -> str:
+def render_grub_defaults(*, enable_cryptodisk: bool = False) -> str:
+    cryptodisk = "GRUB_ENABLE_CRYPTODISK=y\n" if enable_cryptodisk else ""
     return (
         "# ZNERTIA GRUB defaults\n"
         "GRUB_DEFAULT=0\n"
@@ -156,6 +184,7 @@ def render_grub_defaults() -> str:
         'GRUB_DEFAULT_DISPLAY="quiet splash"\n'
         'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"\n'
         'GRUB_CMDLINE_LINUX=""\n'
+        f"{cryptodisk}"
         "GRUB_DISABLE_OS_PROBER=true\n"
     )
 
@@ -319,6 +348,7 @@ def configure_target_system(
     *,
     root_uuid: str,
     esp_uuid: str,
+    luks_uuid: str = "",
 ) -> tuple[str, ...]:
     """Write target identity/config files and clean live-only units.
 
@@ -327,7 +357,20 @@ def configure_target_system(
 
     root = Path(root)
     sanitize_live_user(root)
-    write_target_file(root, "etc/fstab", render_fstab(root_uuid, esp_uuid))
+    write_target_file(
+        root,
+        "etc/fstab",
+        render_fstab(
+            root_uuid,
+            esp_uuid,
+            filesystem=plan.root_filesystem,
+        ),
+    )
+    if plan.encryption == "luks" and luks_uuid:
+        write_target_file(root, "etc/crypttab", render_crypttab(luks_uuid))
+    write_target_file(
+        root, ZRAM_CONFIG_PATH, render_zram_config()
+    )
     write_target_file(root, "etc/apt/sources.list", APT_SOURCES)
     write_target_file(
         root, "etc/apt/preferences.d/znertia-backports", APT_PREFERENCES
@@ -340,7 +383,11 @@ def configure_target_system(
     write_target_file(root, "etc/hostname", plan.hostname + "\n")
     write_target_file(root, "etc/hosts", render_hosts(plan.hostname))
     write_target_file(root, "etc/resolv.conf", render_resolv_conf())
-    write_target_file(root, "etc/default/grub", render_grub_defaults())
+    write_target_file(
+        root,
+        "etc/default/grub",
+        render_grub_defaults(enable_cryptodisk=plan.encryption == "luks"),
+    )
     write_target_file(root, "etc/default/keyboard", render_keyboard(plan.keyboard_layout))
     write_target_file(root, "etc/timezone", plan.timezone + "\n")
     localtime = root / "etc/localtime"
@@ -428,27 +475,35 @@ def write_install_metadata(
     root_subvolume: str = BTRFS_ROOT_SUBVOLUME,
     home_subvolume: str = BTRFS_HOME_SUBVOLUME,
     snapshots_subvolume: str = BTRFS_SNAPSHOTS_SUBVOLUME,
+    filesystem: str = "btrfs",
+    encryption: str = "none",
+    raid_level: str = "none",
 ) -> Path:
     """Record installed-system identity for the update helper.
 
     This is installer-owned system state, not user configuration. The update
     manager reads it to choose system phases; user update history is seeded
-    separately under the target user's XDG state directory.
+    separately under the target user's XDG state directory. ``filesystem``
+    is what makes the updater branch: snapshot rollback exists only when
+    it records ``btrfs``.
     """
 
     import json
 
+    is_btrfs = filesystem == "btrfs"
     payload = {
         "schema_version": 1,
         "distribution": "trixie",
         "channel": channel,
         "installed_revision": revision.strip().lower(),
         "source": source,
-        "filesystem": "btrfs",
-        "root_subvolume": root_subvolume,
-        "home_subvolume": home_subvolume,
-        "snapshots_subvolume": snapshots_subvolume,
-        "snapshots_path": "/.snapshots",
+        "filesystem": filesystem,
+        "encryption": encryption,
+        "raid_level": raid_level,
+        "root_subvolume": root_subvolume if is_btrfs else "",
+        "home_subvolume": home_subvolume if is_btrfs else "",
+        "snapshots_subvolume": snapshots_subvolume if is_btrfs else "",
+        "snapshots_path": "/.snapshots" if is_btrfs else "",
     }
     return write_target_file(
         root,
@@ -465,18 +520,22 @@ __all__ = [
     "BTRFS_SNAPSHOTS_SUBVOLUME",
     "BTRFS_SUBVOLUMES",
     "DEFAULT_USER_GROUPS",
+    "LUKS_MAPPER_NAME",
     "LIVE_ONLY_PATHS",
+    "ZRAM_CONFIG_PATH",
     "configure_target_system",
     "ensure_symlink",
     "existing_groups",
     "read_build_channel",
     "remove_target_path",
+    "render_crypttab",
     "render_fstab",
     "render_grub_defaults",
     "render_hosts",
     "render_keyboard",
     "render_locale_gen",
     "render_resolv_conf",
+    "render_zram_config",
     "select_user_groups",
     "sanitize_live_user",
     "unit_file",

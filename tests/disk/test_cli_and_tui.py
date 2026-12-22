@@ -297,6 +297,8 @@ class TuiPickerAndFormTests(unittest.TestCase):
         self.assertIn("do not match", ui.form_error)
         ui.password_confirm = "secret1"
         ui._submit_passwords()
+        self.assertEqual(ui.screen, "features")
+        ui._submit_features()
         self.assertEqual(ui.screen, "confirm")
         ui.confirm_text = confirmation_phrase(target)
         plan = ui._build_plan()

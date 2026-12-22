@@ -149,6 +149,66 @@ class UserSessionUnitTests(unittest.TestCase):
             self.assertRegex(entry["sha256"], SHA256_RE)
             self.assertFalse(entry["committed"])
 
+    def test_localsend_runtime_and_launcher_are_pinned(self) -> None:
+        data = load(UPSTREAM_MANIFEST)
+        runtimes = {entry["name"]: entry for entry in data.get("runtime", [])}
+        self.assertIn("localsend", runtimes)
+        entry = runtimes["localsend"]
+        self.assertEqual(entry["kind"], "single-binary")
+        self.assertEqual(entry["version"], "1.19.1")
+        self.assertEqual(entry["command"], "localsend_app")
+        self.assertEqual(entry["install_root"], "~/.local/share/localsend")
+        self.assertEqual(entry["current_link"], "~/.local/share/localsend/current")
+        self.assertEqual(entry["license"], "Apache-2.0")
+        self.assertEqual(
+            entry["url"],
+            "https://github.com/localsend/localsend/releases/download/v1.19.1/LocalSend-1.19.1-linux-x86-64.tar.gz",
+        )
+        self.assertEqual(
+            entry["archive"], "LocalSend-1.19.1-linux-x86-64.tar.gz"
+        )
+        self.assertEqual(
+            entry["sha256"],
+            "da61fe11af4ce680082206cd8b59dcad214a960dd2336956fea04a7145b8a28e",
+        )
+        self.assertEqual(entry["checksum"], entry["sha256"])
+        self.assertFalse(entry["committed"])
+        self.assertIn("localsend", data["commands"]["required"])
+        runtime_packages = set(data["apt"]["runtime"])
+        for package in (
+            "libayatana-appindicator3-1",
+            "libayatana-ido3-0.4-0",
+            "libegl1",
+            "libgles2",
+        ):
+            self.assertIn(package, runtime_packages)
+
+        deploy = load(DEPLOY_MANIFEST)
+        by_live = {entry["live"]: entry for entry in deploy["paths"]}
+        for live in (
+            "~/.local/share/localsend/",
+            "~/.local/share/znertia/bin/localsend",
+            "~/.local/bin/localsend",
+            "~/.local/share/znertia/applications/org.localsend.localsend_app.desktop",
+            "~/.local/share/applications/org.localsend.localsend_app.desktop",
+        ):
+            with self.subTest(live=live):
+                self.assertIn(live, by_live)
+        self.assertEqual(
+            by_live["~/.local/share/localsend/"]["class"], "runtime"
+        )
+        self.assertEqual(
+            by_live["~/.local/bin/localsend"]["class"], "link"
+        )
+        self.assertEqual(
+            by_live["~/.local/bin/localsend"]["target"],
+            "~/.local/share/znertia/bin/localsend",
+        )
+        self.assertEqual(
+            by_live["~/.local/share/applications/org.localsend.localsend_app.desktop"]["target"],
+            "~/.local/share/znertia/applications/org.localsend.localsend_app.desktop",
+        )
+
 
 class UpstreamManifestTests(unittest.TestCase):
     @classmethod

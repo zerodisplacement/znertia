@@ -10,12 +10,14 @@ from installer.disk.devices import DiskInfo
 from installer.disk.system_config import (
     configure_target_system,
     read_build_channel,
+    render_crypttab,
     render_fstab,
     render_grub_defaults,
     render_hosts,
     render_keyboard,
     render_locale_gen,
     render_resolv_conf,
+    render_zram_config,
 )
 
 
@@ -49,6 +51,15 @@ class SystemConfigTests(unittest.TestCase):
         self.assertIn("UUID=root-uuid /home btrfs subvol=@home,", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("UUID=root-uuid /.snapshots btrfs subvol=@snapshots,", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("UUID=esp-uuid /boot/efi vfat", render_fstab("root-uuid", "esp-uuid"))
+        ext4_fstab = render_fstab("root-uuid", "esp-uuid", filesystem="ext4")
+        self.assertIn("UUID=root-uuid / ext4 defaults,noatime", ext4_fstab)
+        self.assertNotIn("subvol=", ext4_fstab)
+        self.assertNotIn("swap", ext4_fstab)
+        zram = render_zram_config()
+        self.assertIn("zram-size = ram * 2", zram)
+        self.assertIn("compression-algorithm = zstd", zram)
+        self.assertIn("swap-priority = 100", zram)
+        self.assertIn("znertia_root UUID=luks-uuid", render_crypttab("luks-uuid"))
         self.assertIn("127.0.1.1\tznertia-test", render_hosts("znertia-test"))
         resolv = render_resolv_conf()
         self.assertIn("nameserver 1.1.1.1", resolv)
@@ -62,6 +73,11 @@ class SystemConfigTests(unittest.TestCase):
             self.assertEqual(read_build_channel(repo, default="develop"), "develop")
         self.assertIn('GRUB_DISTRIBUTOR="ZNERTIA"', render_grub_defaults())
         self.assertIn("quiet splash", render_grub_defaults())
+        self.assertNotIn("GRUB_ENABLE_CRYPTODISK", render_grub_defaults())
+        self.assertIn(
+            "GRUB_ENABLE_CRYPTODISK=y",
+            render_grub_defaults(enable_cryptodisk=True),
+        )
         self.assertIn('XKBLAYOUT="de"', render_keyboard("de"))
         rendered = render_locale_gen("# en_US.UTF-8 UTF-8\n# de_DE.UTF-8 UTF-8\n", "en_US.UTF-8")
         self.assertIn("en_US.UTF-8 UTF-8\n", rendered)
@@ -105,6 +121,11 @@ class SystemConfigTests(unittest.TestCase):
             self.assertEqual((root / "etc/hostname").read_text().strip(), "znertia-test")
             self.assertIn("127.0.1.1\tznertia-test", (root / "etc/hosts").read_text())
             self.assertIn("nameserver 1.1.1.1", (root / "etc/resolv.conf").read_text())
+            zram = (root / "etc/systemd/zram-generator.conf.d/10-znertia.conf").read_text()
+            self.assertIn("zram-size = ram * 2", zram)
+            self.assertIn("compression-algorithm = zstd", zram)
+            self.assertIn("swap-priority = 100", zram)
+            self.assertFalse((root / "etc/crypttab").exists())
             self.assertEqual((root / "etc/default/keyboard").read_text().splitlines()[1], 'XKBLAYOUT="us"')
             self.assertIn("LANG=en_US.UTF-8", (root / "etc/default/locale").read_text())
             self.assertEqual(os.readlink(root / "etc/localtime"), "/usr/share/zoneinfo/Etc/UTC")
@@ -212,6 +233,39 @@ class SystemConfigTests(unittest.TestCase):
             self.assertIn("hi_IN.UTF-8 UTF-8", (root / "etc/locale.gen").read_text())
             self.assertIn('XKBLAYOUT="in"', (root / "etc/default/keyboard").read_text())
             self.assertEqual((root / "etc/hostname").read_text().strip(), "anton-box")
+
+    def test_configure_writes_crypttab_and_grub_cryptodisk_for_luks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plan = InstallPlan(
+                disk_name="sda",
+                disk_path="/dev/sda",
+                disk_model="Example SSD",
+                disk_size_bytes=20 * 1024**3,
+                confirmation="ERASE /dev/sda",
+                username="alice",
+                full_name="Alice Example",
+                hostname="znertia-test",
+                password="secret1",
+                root_password="rootsecret1",
+                encryption="luks",
+                luks_passphrase="luks-secret-1",
+            )
+            configure_target_system(
+                root,
+                plan,
+                root_uuid="root-uuid",
+                esp_uuid="esp-uuid",
+                luks_uuid="luks-uuid",
+            )
+            self.assertIn(
+                "znertia_root UUID=luks-uuid none luks,discard",
+                (root / "etc/crypttab").read_text(),
+            )
+            self.assertIn(
+                "GRUB_ENABLE_CRYPTODISK=y",
+                (root / "etc/default/grub").read_text(),
+            )
 
     def test_missing_group_file_defaults_to_requested_groups(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -239,7 +239,32 @@ class SnapshotManager:
             raise SnapshotError(f"{action} failed: {message[:400]}")
         return result
 
+    def root_filesystem(self) -> str:
+        """Filesystem of the installed root, or "" if it cannot be determined.
+
+        The installer records it in ``install.json``; fall back to the live
+        mount table for systems installed before that field existed. This is
+        what lets the updater branch: snapshot/rollback exist only on Btrfs.
+        """
+        install_json = _read_json(self.state_dir / "install.json")
+        recorded = str(install_json.get("filesystem", "")).strip().lower()
+        if recorded:
+            return recorded
+        try:
+            for line in Path("/proc/mounts").read_text(encoding="utf-8").splitlines():
+                fields = line.split()
+                if len(fields) >= 3 and fields[1] == "/":
+                    return fields[2].strip().lower()
+        except OSError:
+            pass
+        return ""
+
     def available(self) -> bool:
+        # A present btrfs binary does not mean the root filesystem *is* Btrfs
+        # (ext4 installs also ship btrfs-progs). Require a Btrfs root first,
+        # then verify the tooling actually works.
+        if self.root_filesystem() != "btrfs":
+            return False
         try:
             result = self.run(["btrfs", "--version"], None, 10.0)
         except Exception:  # noqa: BLE001 - probe must not crash

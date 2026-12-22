@@ -41,6 +41,10 @@ from installer.disk.devices import (  # noqa: E402
     format_size,
 )
 from installer.disk.plan import (  # noqa: E402
+    FSTYPE_ALIASES,
+    ROOT_FILESYSTEMS,
+    USERNAME_RE,
+    ExtraUser,
     InstallPlan,
     confirmation_phrase,
     layout_for,
@@ -64,7 +68,9 @@ SYSTEM_FIELDS = (
     ("timezone", "Timezone", "picker"),
     ("keyboard_layout", "Keyboard layout", "picker"),
     ("locale", "Locale", "picker"),
+    ("root_filesystem", "Root filesystem", "picker"),
 )
+
 PASSWORD_FIELDS = (
     ("password", "User password", "password"),
     ("password_confirm", "Confirm user password", "password_confirm"),
@@ -242,13 +248,23 @@ class TargetOption:
     partition: PartitionInfo | None = None
     esp: PartitionInfo | None = None
     reason: str = ""
+    # kind == "resize": the non-destructive scheme. `partition` is the
+    # source whose data is kept; these describe the partition created in
+    # the freed tail space.
+    resize_new_name: str = ""
+    resize_new_path: str = ""
+    resize_new_size: int = 0
 
     @property
     def path(self) -> str:
+        if self.kind == "resize" and self.resize_new_path:
+            return self.resize_new_path
         return self.partition.path if self.partition is not None else self.disk.path
 
     @property
     def name(self) -> str:
+        if self.kind == "resize" and self.resize_new_name:
+            return self.resize_new_name
         return self.partition.name if self.partition is not None else self.disk.name
 
     @property
@@ -259,6 +275,8 @@ class TargetOption:
 
     @property
     def size_bytes(self) -> int:
+        if self.kind == "resize" and self.resize_new_size:
+            return self.resize_new_size
         if self.partition is not None:
             return self.partition.size_bytes
         return self.disk.size_bytes
@@ -484,7 +502,36 @@ class InstallerUI:
             "keyboard_layout": "us",
             "timezone": "Etc/UTC",
             "locale": "en_US.UTF-8",
+            "root_filesystem": "btrfs",
         }
+        # Additional features (all optional, all off by default).
+        self.luks_enabled = False
+        self.luks_passphrase = ""
+        self.luks_confirm = ""
+        self.raid_enabled = False
+        self.feature_index = 0
+        self.features_error = ""
+        self.picker_return = "account"
+        # Optional additional user accounts.
+        self.extra_users: list[dict[str, str]] = []
+        self.users_cursor = 0
+        self.users_mode = "list"  # "list" | "add"
+        self.extra_form = {
+            "username": "",
+            "full_name": "",
+            "password": "",
+            "password_confirm": "",
+        }
+        self.extra_field_index = 0
+        self.users_error = ""
+        # Optional live networking (nmcli via passwordless sudo).
+        self.network_devices: list[tuple[str, str, str]] = []
+        self.network_wifi: list[tuple[str, str, str]] = []  # ssid, signal, security
+        self.network_cursor = 0
+        self.network_mode = "list"  # "list" | "password"
+        self.network_password = ""
+        self.network_ssid = ""
+        self.network_message = ""
         self.password = ""
         self.password_confirm = ""
         self.root_password = ""
@@ -575,20 +622,29 @@ class InstallerUI:
         left, _right, width = self._content()
         self._put(y, left, "─" * width, curses.A_DIM)
 
-    def _step_header(self, step: str, index: int, total: int = 6) -> int:
+    def _progress_rule(self, y: int, index: int, total: int) -> None:
+        left, _right, width = self._content()
+        ratio = max(0.0, min(1.0, index / max(1, total)))
+        filled = int(round(width * ratio))
+        if filled:
+            self._put(y, left, "━" * filled, curses.A_BOLD)
+        if filled < width:
+            self._put(y, left + filled, "─" * (width - filled), curses.A_DIM)
+
+    def _step_header(self, step: str, index: int, total: int = 7) -> int:
         height, width = self._size()
         if height < 2:
             return 2
         left, right, content_width = self._content()
         self._put(1, left, "ZNERTIA", curses.A_BOLD)
-        self._put(1, left + 8, "INSTALLER", curses.A_DIM)
-        step_text = f"{index:02d}/{total:02d}  {step}"
-        if len(step_text) + 2 <= content_width - 20:
-            self._put(1, right - len(step_text) + 1, step_text, curses.A_DIM)
+        self._put(1, left + 8, "·  INSTALLER", curses.A_DIM)
+        step_text = f"{index:02d} / {total:02d}   {step}"
+        if len(step_text) + 2 <= content_width - 18:
+            self._put(1, right - len(step_text) + 1, step_text, curses.A_BOLD)
         else:
-            short = f"{index:02d}/{total:02d}"
+            short = f"{index:02d} / {total:02d}"
             self._put(1, right - len(short) + 1, short, curses.A_DIM)
-        self._rule(2)
+        self._progress_rule(2, index, total)
         return 4
 
     def _footer(self, hints: str, right_text: str = "") -> None:
@@ -612,11 +668,12 @@ class InstallerUI:
     def _draw_too_small(self) -> None:
         height, width = self._size()
         self.stdscr.erase()
-        title = "ZNERTIA installer"
         hint = f"Resize terminal · minimum 54x20 · now {width}x{height}"
         if width < len(hint):
             hint = "Resize terminal · minimum 54x20"
-        self._center(max(0, height // 2 - 1), title[: max(1, width - 1)], curses.A_BOLD)
+        self._center(max(0, height // 2 - 2), "ZNERTIA"[: max(1, width - 1)], curses.A_BOLD)
+        if height > 4:
+            self._center(max(0, height // 2 - 1), "·"[: max(1, width - 1)], curses.A_DIM)
         self._center(max(0, height // 2), hint[: max(1, width - 1)], curses.A_DIM)
 
     def _draw_menu(
@@ -634,6 +691,8 @@ class InstallerUI:
         left, _right, content_width = self._content()
         menu_width = max(1, min(width or content_width, content_width))
         x = left + (content_width - menu_width) // 2 if center else left
+        text_width = max((len(option) + 2 for option in options), default=1)
+        pill_width = max(1, min(menu_width, text_width))
         for index, option in enumerate(options):
             row = y + index
             if row >= height - 2:
@@ -643,7 +702,8 @@ class InstallerUI:
             marker = "▸ " if active else "  "
             text = f"{marker}{option}"[:menu_width]
             if active:
-                self._put(row, x, text.ljust(menu_width), curses.A_REVERSE | curses.A_BOLD)
+                # Compact inverted pill rather than a full-width white bar.
+                self._put(row, x, text.ljust(pill_width), curses.A_REVERSE | curses.A_BOLD)
             else:
                 self._put(row, x, text, curses.A_DIM if is_disabled else 0)
             if not is_disabled:
@@ -672,6 +732,12 @@ class InstallerUI:
             self._draw_passwords()
         elif self.screen == "picker":
             self._draw_picker()
+        elif self.screen == "features":
+            self._draw_features()
+        elif self.screen == "users":
+            self._draw_users()
+        elif self.screen == "network":
+            self._draw_network()
         elif self.screen == "confirm":
             self._draw_confirm()
         elif self.screen == "progress":
@@ -697,19 +763,24 @@ class InstallerUI:
             "Install ZNERTIA",
             "Run compatibility checks",
             "Try the live desktop",
+            "Network (optional)",
             "Reboot",
         ]
-        block_height = len(wordmark) + 2 + len(options) + 1
+        block_height = len(wordmark) + 4 + len(options) + 1
         row = max(1, (height - block_height) // 2 - 1)
         for line in wordmark:
-            if row >= height - 4:
+            if row >= height - 5:
                 break
             self._center(row, line[: max(1, width - 1)], curses.A_BOLD)
             row += 1
-        if row < height - 4:
+        if row < height - 5:
+            row += 1
             self._center(row, "DEBIAN 13  ·  HYPRLAND  ·  OFFLINE INSTALLER", curses.A_DIM)
-            row += 2
-        menu_width = min(content_width, 56)
+            row += 1
+            rule_width = max(12, min(34, content_width // 2))
+            self._center(row, "─" * rule_width, curses.A_DIM)
+            row += 1
+        menu_width = min(content_width, 48)
         max_menu_rows = max(1, height - 5 - row)
         self._draw_menu(
             row,
@@ -798,10 +869,27 @@ class InstallerUI:
                 rows.append(("option", option))
         else:
             rows.append(("note", "No non-ESP partitions found."))
+        rows.append(("blank", ""))
+        rows.append(
+            ("header", "RESIZE  ·  shrink a partition, keep its data, install beside it")
+        )
+        resizes = [o for o in self.target_options if o.kind == "resize"]
+        if resizes:
+            for option in resizes:
+                rows.append(("option", option))
+        else:
+            rows.append(("note", "No shrinkable partition found."))
         return rows
 
     def _option_line(self, option: TargetOption) -> str:
-        if option.kind == "partition":
+        if option.kind == "resize" and option.partition is not None:
+            keep = option.partition.size_bytes - option.resize_new_size
+            line = (
+                f"{option.partition.path:<15} {format_size(option.partition.size_bytes):>9}"
+                f"  shrink to {format_size(keep)} → new {option.resize_new_path} "
+                f"{option.size_human}"
+            )
+        elif option.kind == "partition":
             fstype = option.partition.fstype if option.partition and option.partition.fstype else "unformatted"
             line = f"{option.path:<15} {option.size_human:>9}  {fstype:<10}"
             if option.esp is not None:
@@ -859,8 +947,8 @@ class InstallerUI:
                     self._put(
                         y,
                         left,
-                        ("▸ " + text)[:content_width].ljust(content_width),
-                        curses.A_REVERSE | curses.A_BOLD,
+                        ("▸ " + text)[:content_width],
+                        curses.A_BOLD | curses.A_UNDERLINE,
                     )
                 else:
                     attr = curses.A_DIM if option.reason else 0
@@ -880,7 +968,12 @@ class InstallerUI:
                         )
             y += 1
         if selected is not None:
-            if selected.kind == "partition":
+            if selected.kind == "resize" and selected.partition is not None:
+                hint = (
+                    f"{selected.partition.path} shrinks and keeps its data · "
+                    f"new partition {selected.path} is formatted."
+                )
+            elif selected.kind == "partition":
                 hint = f"Only {selected.path} is formatted · other partitions stay intact."
             else:
                 hint = f"{selected.path} will be erased and repartitioned automatically."
@@ -910,7 +1003,7 @@ class InstallerUI:
             suffix = "  ›" if kind == "picker" else ""
             text = f"{marker}{label.ljust(label_width)} {value}{suffix}"
             if active:
-                self._put(row, left, text[:content_width].ljust(content_width), curses.A_REVERSE | curses.A_BOLD)
+                self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
             else:
                 self._put(row, left, text[:content_width])
             self._click_regions.append((row, left, left + content_width, "field", index))
@@ -920,7 +1013,7 @@ class InstallerUI:
             marker = "▸ " if active else "  "
             text = f"{marker}Continue to passwords  →"
             if active:
-                self._put(row, left, text[:content_width].ljust(content_width), curses.A_REVERSE | curses.A_BOLD)
+                self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
             else:
                 self._put(row, left, text[:content_width], curses.A_BOLD)
             self._click_regions.append((row, left, left + content_width, "continue", 0))
@@ -969,7 +1062,7 @@ class InstallerUI:
             marker = "▸ " if active else "  "
             text = f"{marker}{label.ljust(label_width)} {self._masked(key)}"
             if active:
-                self._put(row, left, text[:content_width].ljust(content_width), curses.A_REVERSE | curses.A_BOLD)
+                self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
             else:
                 self._put(row, left, text[:content_width])
             self._click_regions.append((row, left, left + content_width, "field", index))
@@ -979,7 +1072,7 @@ class InstallerUI:
             marker = "▸ " if active else "  "
             text = f"{marker}Continue to confirmation  →"
             if active:
-                self._put(row, left, text[:content_width].ljust(content_width), curses.A_REVERSE | curses.A_BOLD)
+                self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
             else:
                 self._put(row, left, text[:content_width], curses.A_BOLD)
             self._click_regions.append((row, left, left + content_width, "continue", 0))
@@ -1011,6 +1104,7 @@ class InstallerUI:
             "timezone": "Choose timezone",
             "keyboard_layout": "Choose keyboard layout",
             "locale": "Choose locale",
+            "root_filesystem": "Choose root filesystem",
         }
         title = titles.get(self.picker_kind, "Choose option")
         self._put(top, left, title, curses.A_BOLD)
@@ -1021,7 +1115,7 @@ class InstallerUI:
         search = self.picker_filter if self.picker_filter else "type to filter"
         field_width = max(10, min(content_width - len(label) - 1, 42))
         field = f" {search}"
-        attr = curses.A_REVERSE if self.picker_filter else curses.A_DIM
+        attr = curses.A_UNDERLINE | curses.A_BOLD if self.picker_filter else curses.A_DIM
         self._put(row, left + len(label), field[:field_width].ljust(field_width), attr)
         row += 2
         options = self.picker_filtered
@@ -1045,8 +1139,8 @@ class InstallerUI:
                 self._put(
                     line_y,
                     left,
-                    text[:content_width].ljust(content_width),
-                    curses.A_REVERSE | curses.A_BOLD,
+                    text[:content_width],
+                    curses.A_BOLD | curses.A_UNDERLINE,
                 )
             else:
                 self._put(
@@ -1068,25 +1162,39 @@ class InstallerUI:
         if disk is None:
             return [("No target disk selected.", curses.A_BOLD)]
         is_partition = partition is not None
+        is_resize = option is not None and option.kind == "resize"
+        chosen_fs = str(self.form.get("root_filesystem", "btrfs"))
         target_path = self._selected_target_path()
-        target_size = partition.size_human if partition is not None else disk.size_human
+        target_size = (
+            format_size(option.resize_new_size)
+            if is_resize and option is not None
+            else partition.size_human if partition is not None else disk.size_human
+        )
         display = disk.display_name
-        warning = f"! All data on {target_path} will be erased."
+        if is_resize and partition is not None:
+            warning = (
+                f"! {partition.path} will shrink (data preserved); "
+                f"new partition {target_path} will be formatted."
+            )
+        else:
+            warning = f"! All data on {target_path} will be erased."
         if ultra:
             lines: list[tuple[str, int]] = [
                 ("TARGET", curses.A_BOLD),
                 (f"  {target_path}  ·  {target_size}  ·  {display}", 0),
                 (
-                    "  Partition · other partitions preserved"
+                    "  Resize · source data preserved"
+                    if is_resize
+                    else "  Partition · other partitions preserved"
                     if is_partition
                     else "  Whole disk · GPT automatic layout",
                     curses.A_DIM,
                 ),
                 ("LAYOUT", curses.A_BOLD),
                 (
-                    f"  Btrfs @/@home/@snapshots · ESP {esp.path if esp else '?'}"
+                    f"  {chosen_fs} on {target_path} · ESP {esp.path if esp else '?'}"
                     if is_partition
-                    else f"  1M BIOS boot · 512M ESP · {target_size} Btrfs root",
+                    else f"  1M BIOS boot · 512M ESP · {target_size} {chosen_fs} root",
                     0,
                 ),
                 (
@@ -1101,7 +1209,9 @@ class InstallerUI:
             ("TARGET", curses.A_BOLD),
             (f"  {target_path}   {target_size}   {display}", 0),
             (
-                "  Partition mode · other partitions preserved"
+                "  Resize mode · shrink source, keep its data"
+                if is_resize
+                else "  Partition mode · other partitions preserved"
                 if is_partition
                 else "  Whole disk · automatic GPT layout",
                 curses.A_DIM,
@@ -1111,7 +1221,16 @@ class InstallerUI:
             lines.append(("", 0))
         lines.append(("LAYOUT" if not is_partition else "LAYOUT & BOOT", curses.A_BOLD))
         if is_partition:
-            lines.append((f"  Btrfs on {partition.path} · subvolumes @, @home, @snapshots", 0))
+            if is_resize:
+                lines.append((
+                    f"  Shrink {partition.path} ({partition.fstype}) · "
+                    f"new {chosen_fs} partition {target_path}",
+                    0,
+                ))
+            elif chosen_fs == "btrfs":
+                lines.append((f"  Btrfs on {partition.path} · subvolumes @, @home, @snapshots", 0))
+            else:
+                lines.append((f"  {chosen_fs} on {partition.path} (no snapshot rollback)", 0))
             lines.append((
                 f"  ESP {esp.path if esp else '?'} · "
                 f"{esp.size_human if esp else '?'} · mounted at /boot/efi",
@@ -1119,7 +1238,10 @@ class InstallerUI:
             ))
             lines.append(("  GRUB UEFI install to the existing ESP; other boot entries preserved.", curses.A_DIM))
         else:
-            for spec in layout_for(disk):
+            for spec in layout_for(
+                disk,
+                root_filesystem=chosen_fs,
+            ):
                 mount = spec.mountpoint or ""
                 if mount:
                     text = (
@@ -1152,22 +1274,39 @@ class InstallerUI:
                 0,
             ))
             lines.append(("  Passwords  configured (hidden)", curses.A_DIM))
+            options_text = f"  Root FS    {chosen_fs}"
+            if chosen_fs != "btrfs":
+                options_text += " (no snapshot rollback)"
+            lines.append((options_text, 0))
+            if self.luks_enabled:
+                lines.append(("  Encryption LUKS on root (unlock at boot)", 0))
+            if self.raid_enabled:
+                members = ", ".join(self._raid_member_names())
+                lines.append((f"  RAID1      members: {members}", 0))
+            lines.append(("  Swap       ZRAM · 2x RAM · zstd", 0))
+            if self.extra_users:
+                names = ", ".join(u["username"] for u in self.extra_users)
+                lines.append((f"  Extra users {names}", 0))
         if not compact:
             lines.append(("", 0))
         lines.append((warning, curses.A_BOLD))
         if not compact:
-            if is_partition:
+            if is_resize:
+                lines.append(
+                    ("  The source partition keeps its files; only its tail is freed.", curses.A_DIM)
+                )
+            elif is_partition:
                 lines.append(
                     ("  Other partitions and existing boot entries are preserved.", curses.A_DIM)
                 )
             else:
-                lines.append(("  The disk is repartitioned into BIOS boot, ESP, and Btrfs root.", curses.A_DIM))
+                lines.append((f"  The disk is repartitioned into BIOS boot, ESP, and {chosen_fs} root.", curses.A_DIM))
         return lines
 
     def _draw_confirm(self) -> None:
         self.stdscr.erase()
         height, _width = self._size()
-        top = self._step_header("CONFIRM", 5)
+        top = self._step_header("CONFIRM", 6)
         left, _right, content_width = self._content()
         self._put(top, left, "Review & confirm", curses.A_BOLD)
         content_top = top + 2
@@ -1191,8 +1330,13 @@ class InstallerUI:
             self._put(phrase_y, left, "Select a target to continue.", curses.A_BOLD)
         field_width = max(18, min(content_width - 2, max(len(phrase) + 8, 28)))
         input_text = f"› {self.confirm_text}"
-        self._put(input_y, left, input_text[:field_width].ljust(field_width), curses.A_REVERSE)
         matches = bool(phrase) and self.confirm_text == phrase
+        self._put(
+            input_y,
+            left,
+            input_text[:field_width].ljust(field_width),
+            curses.A_UNDERLINE | (curses.A_BOLD if matches else 0),
+        )
         if self.confirm_error:
             self._put(status_y, left, self.confirm_error[:content_width], curses.A_BOLD)
         elif matches:
@@ -1224,7 +1368,7 @@ class InstallerUI:
     def _draw_progress(self) -> None:
         self.stdscr.erase()
         height, _width = self._size()
-        top = self._step_header("INSTALL", 6)
+        top = self._step_header("INSTALL", 7)
         left, _right, content_width = self._content()
         self._put(top, left, "Installing ZNERTIA", curses.A_BOLD)
         steps = self.progress_steps
@@ -1232,9 +1376,9 @@ class InstallerUI:
         done_count = sum(1 for sid, _label in steps if sid in self.progress_done)
         bar_width = max(12, min(40, content_width // 2 - 8))
         filled = int(round(bar_width * (done_count / total))) if steps else 0
-        bar = "█" * filled + "░" * (bar_width - filled)
-        self._put(top + 2, left, f"[{bar}]", curses.A_BOLD)
-        self._put(top + 2, left + bar_width + 4, f"{done_count} / {total} steps", curses.A_DIM)
+        self._put(top + 2, left, "━" * filled, curses.A_BOLD)
+        self._put(top + 2, left + filled, "─" * (bar_width - filled), curses.A_DIM)
+        self._put(top + 2, left + bar_width + 2, f"{done_count} / {total} steps", curses.A_DIM)
         row = top + 4
         latest_height = min(5, max(2, height // 6))
         latest_title_y = max(row + 2, height - 4 - latest_height)
@@ -1258,8 +1402,8 @@ class InstallerUI:
                 self._put(
                     row,
                     left,
-                    text[:content_width].ljust(content_width),
-                    curses.A_REVERSE | curses.A_BOLD,
+                    text[:content_width],
+                    curses.A_BOLD | curses.A_UNDERLINE,
                 )
             else:
                 self._put(row, left, text[:content_width], attr)
@@ -1278,9 +1422,9 @@ class InstallerUI:
     def _draw_failed(self) -> None:
         self.stdscr.erase()
         height, _width = self._size()
-        top = self._step_header("STOPPED", 6)
+        top = self._step_header("STOPPED", 7)
         left, _right, content_width = self._content()
-        self._put(top, left, "Installation stopped", curses.A_BOLD)
+        self._put(top, left, "✕  Installation stopped", curses.A_BOLD)
         row = top + 2
         for line in self._wrap(
             self.failure_message or "The installation did not complete.", content_width
@@ -1309,7 +1453,7 @@ class InstallerUI:
     def _draw_complete(self) -> None:
         self.stdscr.erase()
         height, width = self._size()
-        top = self._step_header("DONE", 6)
+        top = self._step_header("DONE", 7)
         left, _right, content_width = self._content()
         if height < 24:
             wordmark = ["ZNERTIA"]
@@ -1330,7 +1474,7 @@ class InstallerUI:
             wrapped = self._wrap(self.complete_message, content_width)[:2]
         else:
             wrapped = []
-        block_height = len(wordmark) + 2 + 2 + len(info_lines) + len(wrapped) + 4
+        block_height = len(wordmark) + 5 + len(info_lines) + len(wrapped) + 4
         row = max(top + 1, (height - block_height) // 2)
         for line in wordmark:
             if row >= height - 10:
@@ -1339,10 +1483,13 @@ class InstallerUI:
             row += 1
         if row < height - 9:
             row += 1
-            self._center(row, "INSTALLATION COMPLETE", curses.A_BOLD)
+            self._center(row, "✓  INSTALLATION COMPLETE", curses.A_BOLD)
             row += 1
             self._center(row, "ZNERTIA is installed and ready to boot.", curses.A_BOLD)
-            row += 2
+            row += 1
+            rule_width = max(12, min(34, content_width // 2))
+            self._center(row, "─" * rule_width, curses.A_DIM)
+            row += 1
         for line in info_lines:
             if row >= height - 8:
                 break
@@ -1403,6 +1550,52 @@ class InstallerUI:
                     reason="; ".join(reasons),
                 )
             )
+            # Non-destructive resize scheme: shrink this partition (data
+            # kept), install into the freed half. Only shrinkable
+            # filesystems, only when both halves stay install-sized.
+            resize_reasons = list(reasons)
+            spec_name = FSTYPE_ALIASES.get((partition.fstype or "").lower(), "")
+            spec = ROOT_FILESYSTEMS.get(spec_name)
+            if spec is None or not spec.shrink:
+                resize_reasons.append(
+                    f"{partition.fstype or 'unknown'} cannot be shrunk"
+                )
+            if partition.mounted:
+                resize_reasons.append("unmount to resize")
+            if partition.start_bytes <= 0:
+                resize_reasons.append("partition start offset unknown")
+            half = (partition.size_bytes // 2 // (1024 * 1024)) * (1024 * 1024)
+            if half < MIN_INSTALL_DISK_BYTES:
+                resize_reasons.append(
+                    f"needs >= {format_size(2 * MIN_INSTALL_DISK_BYTES)} to split"
+                )
+            siblings = [
+                p for p in self.partitions if p.disk_name == parent.name
+            ]
+            def _num(pname: str) -> int:
+                tail = ""
+                for ch in reversed(pname):
+                    if ch.isdigit():
+                        tail = ch + tail
+                    else:
+                        break
+                return int(tail) if tail else 0
+
+            new_number = max((_num(p.name) for p in siblings), default=0) + 1
+            prefix = parent.name + ("p" if parent.name[-1:].isdigit() else "")
+            new_name = f"{prefix}{new_number}"
+            self.target_options.append(
+                TargetOption(
+                    kind="resize",
+                    disk=parent,
+                    partition=partition,
+                    esp=esp,
+                    reason="; ".join(resize_reasons),
+                    resize_new_name=new_name,
+                    resize_new_path=f"/dev/{new_name}",
+                    resize_new_size=half,
+                )
+            )
         self.selectable = [option for option in self.target_options if option.eligible]
         self.disk_cursor = max(0, min(self.disk_cursor, max(0, len(self.selectable) - 1)))
 
@@ -1427,6 +1620,551 @@ class InstallerUI:
         self.field_index = 0
         self.form_error = ""
         self.screen = "passwords"
+
+    # -- additional features (optional) ------------------------------------
+    def _enter_features(self) -> None:
+        self.feature_index = 0
+        self.features_error = ""
+        self.screen = "features"
+
+    def _eligible_disks(self) -> list[DiskInfo]:
+        return [d for d in self.disks if d.eligible]
+
+    def _raid_eligible(self) -> tuple[bool, str]:
+        option = self.selected_option
+        if option is not None and option.kind != "disk":
+            return False, "RAID1 needs whole-disk installation"
+        if len(self._eligible_disks()) < 2:
+            return False, "RAID1 needs at least 2 eligible disks"
+        return True, ""
+
+    def _raid_member_names(self) -> tuple[str, ...]:
+        primary = None
+        if self.selected_option is not None:
+            primary = self.selected_option.disk.name
+        elif self.selected_disk is not None:
+            primary = self.selected_disk.name
+        names = [d.name for d in self._eligible_disks()]
+        if primary and primary in names:
+            names.remove(primary)
+            return tuple([primary, *names])
+        return tuple(names)
+
+    def _feature_rows(self) -> list[tuple[str, str, str, str]]:
+        """(key, label, value, kind) rows; kind: picker|toggle|password|link"""
+        raid_ok, raid_reason = self._raid_eligible()
+        raid_value = "on · RAID1 mirror" if self.raid_enabled else "off"
+        if not raid_ok and not self.raid_enabled:
+            raid_value = f"off ({raid_reason})"
+        rows = [
+            (
+                "luks",
+                "Disk encryption (LUKS)",
+                "on" if self.luks_enabled else "off",
+                "toggle",
+            ),
+            (
+                "luks_passphrase",
+                "LUKS passphrase",
+                "*" * len(self.luks_passphrase) if self.luks_enabled else "—",
+                "password",
+            ),
+            (
+                "luks_confirm",
+                "Confirm LUKS passphrase",
+                "*" * len(self.luks_confirm) if self.luks_enabled else "—",
+                "password_confirm",
+            ),
+            ("raid", "RAID1 mirror (2+ disks)", raid_value, "toggle"),
+            (
+                "extra_users",
+                "Additional users",
+                f"{len(self.extra_users)} configured" if self.extra_users else "none",
+                "link",
+            ),
+        ]
+        return rows
+
+    def _draw_features(self) -> None:
+        self.stdscr.erase()
+        height, _width = self._size()
+        top = self._step_header("FEATURES", 5)
+        left, _right, content_width = self._content()
+        self._put(top, left, "Additional features (optional)", curses.A_BOLD)
+        self._put(
+            top + 1,
+            left,
+            "Everything here is optional and off by default · installation stays offline.",
+            curses.A_DIM,
+        )
+        rows = self._feature_rows()
+        label_width = max(len(label) for _, label, _, _ in rows) + 2
+        row = top + 3
+        raid_ok, _ = self._raid_eligible()
+        for index, (key, label, value, kind) in enumerate(rows):
+            if row >= height - 4:
+                break
+            disabled = (key == "raid" and not raid_ok) or (
+                kind.startswith("password") and not self.luks_enabled
+            )
+            active = index == self.feature_index
+            marker = "▸ " if active else "  "
+            suffix = "  ›" if kind == "picker" else ""
+            if kind == "toggle":
+                suffix = "  [Enter] toggle"
+            text = f"{marker}{label.ljust(label_width)} {value}{suffix}"
+            if active and not disabled:
+                self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
+            elif disabled:
+                self._put(row, left, text[:content_width], curses.A_DIM)
+            else:
+                self._put(row, left, text[:content_width])
+            self._click_regions.append((row, left, left + content_width, "feature", index))
+            row += 1
+        if row < height - 4:
+            active = self.feature_index == len(rows)
+            marker = "▸ " if active else "  "
+            text = f"{marker}Continue to confirmation  →"
+            if active:
+                self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
+            else:
+                self._put(row, left, text[:content_width], curses.A_BOLD)
+            self._click_regions.append((row, left, left + content_width, "feature_continue", 0))
+            row += 1
+        row += 1
+        notes = [
+            "ZRAM swap is automatic: twice physical RAM, zstd compressed.",
+            "LUKS encrypts the root partition; you unlock it at boot.",
+            "RAID1 mirrors the root across all eligible disks (whole-disk only).",
+            "Non-Btrfs roots have no snapshot rollback in the updater.",
+        ]
+        if self.features_error:
+            notes = [self.features_error]
+        for line in notes[:3]:
+            if row < height - 3:
+                self._put(row, left, line[:content_width], curses.A_DIM if not self.features_error else curses.A_BOLD)
+                row += 1
+        self._footer("[Tab/↑/↓] field   [Enter] choose/toggle   [Esc] passwords")
+
+    def _submit_features(self) -> None:
+        if self.luks_enabled:
+            if len(self.luks_passphrase) < 6:
+                self.features_error = "LUKS passphrase must be at least 6 characters."
+                return
+            if self.luks_passphrase != self.luks_confirm:
+                self.features_error = "LUKS passphrases do not match."
+                return
+        if self.raid_enabled:
+            ok, reason = self._raid_eligible()
+            if not ok:
+                self.features_error = f"RAID1 unavailable: {reason}."
+                return
+        self.features_error = ""
+        self.confirm_text = ""
+        self.confirm_error = ""
+        self.screen = "confirm"
+        self._log("additional features accepted; awaiting explicit confirmation")
+
+    def _handle_features_key(self, ch: object) -> None:
+        rows = self._feature_rows()
+        total = len(rows) + 1
+        if ch == curses.KEY_UP:
+            self.feature_index = (self.feature_index - 1) % total
+            self.features_error = ""
+        elif ch in (curses.KEY_DOWN, "\t"):
+            self.feature_index = (self.feature_index + 1) % total
+            self.features_error = ""
+        elif ch in ("\n", "\r", curses.KEY_ENTER):
+            if self.feature_index == len(rows):
+                self._submit_features()
+                return
+            key, _label, _value, kind = rows[self.feature_index]
+            if key == "luks":
+                self.luks_enabled = not self.luks_enabled
+                self.features_error = ""
+            elif key == "raid":
+                ok, reason = self._raid_eligible()
+                if not ok:
+                    self.features_error = f"RAID1 unavailable: {reason}."
+                else:
+                    self.raid_enabled = not self.raid_enabled
+                    self.features_error = ""
+            elif key == "extra_users":
+                self.users_mode = "list"
+                self.users_cursor = 0
+                self.users_error = ""
+                self.screen = "users"
+            else:  # passphrase rows: Enter advances
+                self.feature_index = min(self.feature_index + 1, len(rows))
+                self.features_error = ""
+        elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+            if self.feature_index < len(rows):
+                key = rows[self.feature_index][0]
+                if key == "luks_passphrase":
+                    self.luks_passphrase = self.luks_passphrase[:-1]
+                elif key == "luks_confirm":
+                    self.luks_confirm = self.luks_confirm[:-1]
+                self.features_error = ""
+        elif ch == "\x15":
+            if self.feature_index < len(rows):
+                key = rows[self.feature_index][0]
+                if key == "luks_passphrase":
+                    self.luks_passphrase = ""
+                elif key == "luks_confirm":
+                    self.luks_confirm = ""
+        elif ch == "\x1b":
+            self._enter_passwords()
+            self.field_index = len(self._password_fields())
+        elif isinstance(ch, str) and len(ch) == 1 and ch.isprintable():
+            if self.feature_index < len(rows) and self.luks_enabled:
+                key = rows[self.feature_index][0]
+                if key == "luks_passphrase" and len(self.luks_passphrase) < 256:
+                    self.luks_passphrase += ch
+                elif key == "luks_confirm" and len(self.luks_confirm) < 256:
+                    self.luks_confirm += ch
+
+    # -- extra users ---------------------------------------------------------
+    def _draw_users(self) -> None:
+        self.stdscr.erase()
+        height, _width = self._size()
+        top = self._step_header("FEATURES", 5)
+        left, _right, content_width = self._content()
+        self._put(top, left, "Additional users", curses.A_BOLD)
+        self._put(
+            top + 1, left,
+            "Extra login accounts created offline during installation.",
+            curses.A_DIM,
+        )
+        row = top + 3
+        if self.users_mode == "add":
+            fields = (
+                ("username", "Username"),
+                ("full_name", "Full name"),
+                ("password", "Password"),
+                ("password_confirm", "Confirm password"),
+            )
+            label_width = max(len(label) for _, label in fields) + 2
+            for index, (key, label) in enumerate(fields):
+                if row >= height - 4:
+                    break
+                value = self.extra_form[key]
+                shown = "*" * len(value) if key.startswith("password") else value
+                active = index == self.extra_field_index
+                marker = "▸ " if active else "  "
+                text = f"{marker}{label.ljust(label_width)} {shown}"
+                if active:
+                    self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
+                else:
+                    self._put(row, left, text[:content_width])
+                row += 1
+            if row < height - 4:
+                active = self.extra_field_index == len(fields)
+                text = f"{'▸ ' if active else '  '}Save user  →"
+                attr = curses.A_BOLD | curses.A_UNDERLINE if active else curses.A_BOLD
+                self._put(row, left, text[:content_width], attr)
+                row += 1
+        else:
+            if self.extra_users:
+                for index, user in enumerate(self.extra_users):
+                    if row >= height - 4:
+                        break
+                    active = index == self.users_cursor
+                    text = f"{user['username']}  ·  {user['full_name']}"
+                    if active:
+                        self._put(row, left, ("▸ " + text)[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
+                    else:
+                        self._put(row, left, ("  " + text)[:content_width])
+                    row += 1
+            else:
+                if row < height - 4:
+                    self._put(row, left, "No additional users yet.", curses.A_DIM)
+                    row += 1
+            menu = ["Add user", "Delete selected user", "Back to features"]
+            for index, label in enumerate(menu):
+                if row >= height - 4:
+                    break
+                user_index = len(self.extra_users) + index
+                active = self.users_cursor == user_index
+                disabled = label.startswith("Delete") and not self.extra_users
+                text = f"{'▸ ' if active else '  '}{label}"
+                if active and not disabled:
+                    self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
+                elif disabled:
+                    self._put(row, left, text[:content_width], curses.A_DIM)
+                else:
+                    self._put(row, left, text[:content_width])
+                row += 1
+        row += 1
+        if self.users_error and row < height - 3:
+            self._put(row, left, self.users_error[:content_width], curses.A_BOLD)
+        if self.users_mode == "add":
+            self._footer("[Tab/↑/↓] field   [Enter] next/save   [Esc] cancel")
+        else:
+            self._footer("[↑/↓] move   [Enter] select   [D] delete   [Esc] back")
+
+    def _save_extra_user(self) -> None:
+        username = self.extra_form["username"].strip()
+        full_name = self.extra_form["full_name"].strip()
+        password = self.extra_form["password"]
+        if not USERNAME_RE.fullmatch(username) or username == "root":
+            self.users_error = "Username must start with a lowercase letter (a-z, 0-9, _, -)."
+            return
+        if username == str(self.form.get("username", "")):
+            self.users_error = "That is the primary user; choose a different name."
+            return
+        if any(u["username"] == username for u in self.extra_users):
+            self.users_error = "That username already exists in the list."
+            return
+        if not full_name or len(full_name) > 128:
+            self.users_error = "Full name must be 1-128 characters."
+            return
+        if len(password) < 6:
+            self.users_error = "Password must be at least 6 characters."
+            return
+        if password != self.extra_form["password_confirm"]:
+            self.users_error = "Passwords do not match."
+            return
+        self.extra_users.append(
+            {"username": username, "full_name": full_name, "password": password}
+        )
+        self.extra_form = {
+            "username": "", "full_name": "", "password": "", "password_confirm": "",
+        }
+        self.extra_field_index = 0
+        self.users_cursor = len(self.extra_users) - 1
+        self.users_mode = "list"
+        self.users_error = ""
+        self._log(f"additional user staged: {username}")
+
+    def _handle_users_key(self, ch: object) -> None:
+        fields = ("username", "full_name", "password", "password_confirm")
+        if self.users_mode == "add":
+            total = len(fields) + 1
+            if ch == curses.KEY_UP:
+                self.extra_field_index = (self.extra_field_index - 1) % total
+                self.users_error = ""
+            elif ch in (curses.KEY_DOWN, "\t"):
+                self.extra_field_index = (self.extra_field_index + 1) % total
+                self.users_error = ""
+            elif ch in ("\n", "\r", curses.KEY_ENTER):
+                if self.extra_field_index < len(fields):
+                    self.extra_field_index += 1
+                else:
+                    self._save_extra_user()
+            elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                if self.extra_field_index < len(fields):
+                    key = fields[self.extra_field_index]
+                    self.extra_form[key] = self.extra_form[key][:-1]
+                    self.users_error = ""
+            elif ch == "\x15":
+                if self.extra_field_index < len(fields):
+                    self.extra_form[fields[self.extra_field_index]] = ""
+            elif ch == "\x1b":
+                self.users_mode = "list"
+                self.users_error = ""
+                self.extra_form = {
+                    "username": "", "full_name": "",
+                    "password": "", "password_confirm": "",
+                }
+                self.extra_field_index = 0
+            elif isinstance(ch, str) and len(ch) == 1 and ch.isprintable():
+                if self.extra_field_index < len(fields):
+                    key = fields[self.extra_field_index]
+                    if len(self.extra_form[key]) < 128:
+                        self.extra_form[key] += ch
+                        self.users_error = ""
+            return
+        total = len(self.extra_users) + 3
+        if ch == curses.KEY_UP:
+            self.users_cursor = (self.users_cursor - 1) % total
+            self.users_error = ""
+        elif ch in (curses.KEY_DOWN, "\t"):
+            self.users_cursor = (self.users_cursor + 1) % total
+            self.users_error = ""
+        elif ch in ("d", "D", curses.KEY_DC):
+            if self.extra_users and self.users_cursor < len(self.extra_users):
+                removed = self.extra_users.pop(self.users_cursor)
+                self.users_cursor = min(
+                    self.users_cursor, max(0, len(self.extra_users) + 2)
+                )
+                self._log(f"additional user removed: {removed['username']}")
+            self.users_error = ""
+        elif ch in ("\n", "\r", curses.KEY_ENTER):
+            count = len(self.extra_users)
+            if self.users_cursor < count:
+                return
+            choice = self.users_cursor - count
+            if choice == 0:  # Add user
+                self.users_mode = "add"
+                self.extra_field_index = 0
+                self.users_error = ""
+            elif choice == 1:  # Delete selected
+                if self.extra_users:
+                    idx = min(self.users_cursor, len(self.extra_users) - 1)
+                    removed = self.extra_users.pop(max(0, idx))
+                    self._log(f"additional user removed: {removed['username']}")
+                self.users_cursor = 0
+                self.users_error = ""
+            else:  # Back
+                self._enter_features()
+        elif ch == "\x1b":
+            self._enter_features()
+
+    # -- optional networking (live environment only) -------------------------
+    def _enter_network(self) -> None:
+        self.network_mode = "list"
+        self.network_password = ""
+        self.network_ssid = ""
+        self.network_message = "Scanning…"
+        self.screen = "network"
+        self._refresh_network()
+
+    def _nmcli(self, *args: str, timeout: float = 30.0):
+        return Runner().run(["sudo", "-n", "nmcli", *args], timeout=timeout)
+
+    def _refresh_network(self) -> None:
+        self.network_devices = []
+        self.network_wifi = []
+        try:
+            devices = self._nmcli("-t", "-f", "DEVICE,TYPE,STATE", "dev", "status")
+            if devices.ok:
+                for line in devices.stdout.splitlines():
+                    parts = line.split(":")
+                    if len(parts) >= 3:
+                        self.network_devices.append(
+                            (parts[0], parts[1], ":".join(parts[2:]))
+                        )
+            wifi = self._nmcli(
+                "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi",
+                "list", "--rescan", "yes", timeout=60.0,
+            )
+            if wifi.ok:
+                for line in wifi.stdout.splitlines():
+                    parts = line.replace("\\:", "\x00").split(":")
+                    if len(parts) >= 3:
+                        ssid = parts[0].replace("\x00", ":")
+                        self.network_wifi.append(
+                            (ssid, parts[1], ":".join(parts[2:]))
+                        )
+            elif not self.network_devices:
+                self.network_message = "NetworkManager (nmcli) is not available."
+                return
+        except Exception as exc:  # noqa: BLE001 - live-env best effort
+            self.network_message = f"Network scan failed: {exc}"
+            return
+        connected = [d for d in self.network_devices if d[2] == "connected"]
+        self.network_message = (
+            f"Connected: {connected[0][0]}" if connected
+            else "Not connected — pick a Wi-Fi network below (or plug in Ethernet)."
+        )
+        self.network_cursor = 0
+
+    def _draw_network(self) -> None:
+        self.stdscr.erase()
+        height, _width = self._size()
+        top = self._step_header("NETWORK", 0, total=7)
+        left, _right, content_width = self._content()
+        self._put(top, left, "Network (optional)", curses.A_BOLD)
+        self._put(
+            top + 1, left,
+            "ZNERTIA installs fully offline; connect only if you want to.",
+            curses.A_DIM,
+        )
+        row = top + 3
+        if row < height - 4:
+            self._put(row, left, (self.network_message or "")[:content_width], curses.A_DIM)
+            row += 2
+        if self.network_mode == "password":
+            self._put(row, left, f"Wi-Fi  {self.network_ssid}", curses.A_BOLD)
+            row += 1
+            self._put(row, left, f"› {'*' * len(self.network_password)}", curses.A_UNDERLINE)
+            row += 1
+            self._put(row, left, "[Enter] connect   [Esc] back", curses.A_DIM)
+            self._footer("Type the Wi-Fi password")
+            return
+        for device, dtype, state in self.network_devices:
+            if row >= height - 4:
+                break
+            self._put(row, left, f"{device:<16} {dtype:<10} {state}"[:content_width], curses.A_DIM)
+            row += 1
+        if row < height - 4:
+            self._put(row, left, "WI-FI NETWORKS", curses.A_BOLD)
+            row += 1
+        for index, (ssid, signal, security) in enumerate(self.network_wifi):
+            if row >= height - 4:
+                break
+            active = index == self.network_cursor
+            lock = "" if security in ("", "--", "-") else "  [locked]"
+            text = f"{'▸ ' if active else '  '}{ssid}  ·  {signal}%{lock}"
+            if active:
+                self._put(row, left, text[:content_width], curses.A_BOLD | curses.A_UNDERLINE)
+            else:
+                self._put(row, left, text[:content_width])
+            self._click_regions.append((row, left, left + content_width, "wifi", index))
+            row += 1
+        if not self.network_wifi and row < height - 4:
+            self._put(row, left, "No Wi-Fi networks found.", curses.A_DIM)
+        self._footer("[↑/↓] select   [Enter] connect   [R] rescan   [Esc] back")
+
+    def _connect_wifi(self, ssid: str, password: str) -> None:
+        argv = ["sudo", "-n", "nmcli", "--ask", "dev", "wifi", "con", ssid]
+        try:
+            result = Runner().run(
+                argv,
+                timeout=90.0,
+                input_text=(password + "\n") if password else None,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self.network_message = f"Connection failed: {exc}"
+            return
+        self.network_password = ""
+        self.network_mode = "list"
+        if result.ok:
+            self.network_message = f"Connected to {ssid}."
+            self._log(f"live Wi-Fi connected: {ssid}")
+            self._refresh_network()
+            self.network_message = f"Connected to {ssid}."
+        else:
+            detail = (result.stderr or result.stdout or "unknown error").strip()
+            self.network_message = f"Could not connect to {ssid}: {detail[:120]}"
+
+    def _handle_network_key(self, ch: object) -> None:
+        if self.network_mode == "password":
+            if ch in ("\n", "\r", curses.KEY_ENTER):
+                self._connect_wifi(self.network_ssid, self.network_password)
+            elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                self.network_password = self.network_password[:-1]
+            elif ch == "\x15":
+                self.network_password = ""
+            elif ch == "\x1b":
+                self.network_mode = "list"
+                self.network_password = ""
+            elif isinstance(ch, str) and len(ch) == 1 and ch.isprintable():
+                if len(self.network_password) < 256:
+                    self.network_password += ch
+            return
+        count = max(1, len(self.network_wifi))
+        if ch == curses.KEY_UP:
+            self.network_cursor = (self.network_cursor - 1) % count
+        elif ch in (curses.KEY_DOWN, "\t"):
+            self.network_cursor = (self.network_cursor + 1) % count
+        elif ch in ("r", "R"):
+            self.network_message = "Scanning…"
+            self._refresh_network()
+        elif ch in ("\n", "\r", curses.KEY_ENTER):
+            if self.network_wifi:
+                ssid, _signal, security = self.network_wifi[
+                    min(self.network_cursor, len(self.network_wifi) - 1)
+                ]
+                self.network_ssid = ssid
+                if security in ("", "--", "-"):
+                    self._connect_wifi(ssid, "")
+                else:
+                    self.network_password = ""
+                    self.network_mode = "password"
+        elif ch == "\x1b":
+            self.screen = "welcome"
+            self.menu_index = 0
 
     def _system_fields(self) -> tuple[tuple[str, str, str], ...]:
         return SYSTEM_FIELDS
@@ -1558,7 +2296,7 @@ class InstallerUI:
         self.form_error = ""
         self.confirm_text = ""
         self.confirm_error = ""
-        self.screen = "confirm"
+        self._enter_features()
         self._log("account and passwords accepted; awaiting explicit disk erase confirmation")
 
     def _picker_options_for(self, kind: str) -> list[tuple[str, str]]:
@@ -1571,6 +2309,10 @@ class InstallerUI:
             options = load_keyboard_options()
         elif kind == "locale":
             options = load_locale_options()
+        elif kind == "root_filesystem":
+            options = [
+                (spec.name, spec.label) for spec in ROOT_FILESYSTEMS.values()
+            ]
         else:
             options = []
         self._picker_cache[kind] = options
@@ -1585,14 +2327,17 @@ class InstallerUI:
         else:
             self.picker_cursor = 0
 
-    def _open_picker(self, kind: str, *, initial_filter: str = "") -> None:
+    def _open_picker(
+        self, kind: str, *, initial_filter: str = "", return_to: str = "account"
+    ) -> None:
         self.picker_kind = kind
+        self.picker_return = return_to
         self.picker_options = list(self._picker_options_for(kind))
         self.picker_filter = initial_filter
         self.picker_cursor = 0
         self._refresh_picker()
         if not initial_filter:
-            current = str(self.form.get(kind, ""))
+            current = self._picker_current_value(kind)
             for index, (value, _) in enumerate(self.picker_filtered):
                 if value == current:
                     self.picker_cursor = index
@@ -1600,10 +2345,19 @@ class InstallerUI:
         self.form_error = ""
         self.screen = "picker"
 
+    def _picker_current_value(self, kind: str) -> str:
+        return str(self.form.get(kind, ""))
+
     def _accept_picker(self) -> None:
         if not self.picker_filtered or not self.picker_kind:
             return
         chosen = self.picker_filtered[self.picker_cursor][0]
+        return_to = self.picker_return or "account"
+        if return_to == "features":
+            self.form[self.picker_kind] = chosen
+            self.form_error = ""
+            self.screen = "features"
+            return
         self.form[self.picker_kind] = chosen
         fields = self._system_fields()
         keys = [key for key, _, _ in fields]
@@ -1632,7 +2386,7 @@ class InstallerUI:
         elif ch in ("\n", "\r", curses.KEY_ENTER):
             self._accept_picker()
         elif ch == "\x1b":
-            self.screen = "account"
+            self.screen = self.picker_return or "account"
             self.form_error = ""
         elif ch in (curses.KEY_BACKSPACE, "\x7f", "\b"):
             self.picker_filter = self.picker_filter[:-1]
@@ -1664,9 +2418,14 @@ class InstallerUI:
             raise RuntimeError("no target disk selected")
         partition = option.partition if option is not None else self.selected_partition
         esp = option.esp if option is not None else self.selected_esp
-        target_kind = "partition" if (option is not None and option.kind == "partition") or (
+        if option is not None and option.kind == "resize":
+            target_kind = "resize"
+        elif (option is not None and option.kind == "partition") or (
             option is None and partition is not None
-        ) else "disk"
+        ):
+            target_kind = "partition"
+        else:
+            target_kind = "disk"
         return InstallPlan(
             disk_name=disk.name,
             disk_path=disk.path,
@@ -1687,10 +2446,33 @@ class InstallerUI:
             partition_name=partition.name if partition is not None else "",
             partition_path=partition.path if partition is not None else "",
             partition_size_bytes=partition.size_bytes if partition is not None else 0,
+            partition_start_bytes=partition.start_bytes if partition is not None else 0,
             partition_fstype=partition.fstype if partition is not None else "",
             esp_name=esp.name if esp is not None else "",
             esp_path=esp.path if esp is not None else "",
             esp_size_bytes=esp.size_bytes if esp is not None else 0,
+            root_filesystem=str(self.form.get("root_filesystem", "btrfs")),
+            encryption="luks" if self.luks_enabled else "none",
+            luks_passphrase=self.luks_passphrase if self.luks_enabled else "",
+            raid_level="raid1" if self.raid_enabled else "none",
+            raid_disks=self._raid_member_names() if self.raid_enabled else (),
+            extra_users=tuple(
+                ExtraUser(
+                    username=user["username"],
+                    full_name=user["full_name"],
+                    password=user["password"],
+                )
+                for user in self.extra_users
+            ),
+            resize_new_partition_name=(
+                option.resize_new_name if option is not None else ""
+            ),
+            resize_new_partition_path=(
+                option.resize_new_path if option is not None else ""
+            ),
+            resize_new_partition_size_bytes=(
+                option.resize_new_size if option is not None else 0
+            ),
         )
 
     def _start_install(self) -> None:
@@ -1856,6 +2638,15 @@ class InstallerUI:
         elif kind == "menu":
             self.menu_index = index
             self.handle_key("\n")
+        elif kind == "feature":
+            self.feature_index = index
+            self.features_error = ""
+            self.handle_key("\n")
+        elif kind == "feature_continue":
+            self._submit_features()
+        elif kind == "wifi":
+            self.network_cursor = index
+            self.handle_key("\n")
 
     def _handle_mouse(self) -> None:
         try:
@@ -1901,7 +2692,7 @@ class InstallerUI:
 
     def handle_key(self, ch: object) -> None:
         if self.screen == "welcome":
-            if self._handle_common_nav(ch, 4):
+            if self._handle_common_nav(ch, 5):
                 return
             if ch in ("\n", "\r", curses.KEY_ENTER):
                 if self.menu_index in (0, 1):
@@ -1909,6 +2700,8 @@ class InstallerUI:
                 elif self.menu_index == 2:
                     self.exit_code = LIVE_SESSION_EXIT_CODE
                     self.running = False
+                elif self.menu_index == 3:
+                    self._enter_network()
                 else:
                     if self._system_action("reboot"):
                         self.running = False
@@ -2022,12 +2815,21 @@ class InstallerUI:
                 self.confirm_text = self.confirm_text[:-1]
                 self.confirm_error = ""
             elif ch == "\x1b":
-                self._enter_passwords()
-                self.field_index = len(self._password_fields())
+                self._enter_features()
+                self.feature_index = len(self._feature_rows())
             elif isinstance(ch, str) and len(ch) == 1 and ch.isprintable():
                 if len(self.confirm_text) < 96:
                     self.confirm_text += ch
                 self.confirm_error = ""
+
+        elif self.screen == "features":
+            self._handle_features_key(ch)
+
+        elif self.screen == "users":
+            self._handle_users_key(ch)
+
+        elif self.screen == "network":
+            self._handle_network_key(ch)
 
         elif self.screen == "complete":
             if self._handle_common_nav(ch, 2):

@@ -71,6 +71,20 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertTrue(caps["user_account_creation"])
         self.assertTrue(caps["offline_base_install"])
         self.assertFalse(caps["secure_boot_signing"])
+        for capability in (
+            "multiple_root_filesystems",
+            "resize_install",
+            "luks_root_encryption",
+            "raid1_root",
+            "zram_swap",
+            "additional_users",
+            "optional_live_networking",
+        ):
+            self.assertTrue(caps[capability], capability)
+        self.assertNotIn("swap_partition", caps)
+        filesystems = manifest["filesystems"]["choices"]
+        self.assertEqual(filesystems, ["btrfs", "ext4", "ext3", "ext2", "xfs", "f2fs"])
+        self.assertEqual(manifest["filesystems"]["shrinkable_filesystems"], ["btrfs", "ext4", "ext3", "ext2"])
         self.assertTrue(any("fixed gpt layout" in item.lower() for item in manifest["limitations"]["items"]))
 
     def test_auto_config_is_uefi_debian_trixie_live_hybrid(self) -> None:
@@ -85,6 +99,7 @@ class IsoManifestAndConfigTests(unittest.TestCase):
             '--bootloaders "grub-pc grub-efi"',
             "--debian-installer none",
             '--image-name "znertia"',
+            "--compression zstd",
             "--bootappend-live \"boot=live components quiet splash loglevel=3\"",
         ):
             self.assertIn(expected, text)
@@ -118,6 +133,11 @@ class IsoManifestAndConfigTests(unittest.TestCase):
             "parted",
             "e2fsprogs",
             "dosfstools",
+            "xfsprogs",
+            "f2fs-tools",
+            "cryptsetup",
+            "cryptsetup-initramfs",
+            "mdadm",
         ):
             self.assertIn(package, packages, package)
         # greetd belongs only to the live image list; Stage E owns it on the
@@ -139,6 +159,10 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertIn("/usr/sbin/agreety", greetd)
         self.assertIn('user = "_greetd"', greetd)
         self.assertNotIn('user = "root"', greetd)
+        zram_conf = (
+            INCLUDES / "etc" / "systemd" / "zram-generator.conf.d" / "10-znertia.conf"
+        ).read_text(encoding="utf-8")
+        self.assertIn("zram-size = ram * 2", zram_conf)
         for name in (
             "10-znertia-live-console.conf",
             "20-znertia-live-vt.conf",

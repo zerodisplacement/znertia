@@ -303,36 +303,46 @@ exit 0
             script.index("exec walker --provider menus:control-power-profiles"),
         )
 
-    def test_launcher_escape_uses_native_reset_without_close_wait(self) -> None:
+    def test_launcher_escape_cleanly_closes_before_opening_control_center(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "launcher-escape").read_text(encoding="utf-8")
-        walker = script.index("walker --provider menus:control-center")
-        native = script.index("elephant menu control-center")
-        self.assertLess(walker, native)
-        self.assertNotIn("close_walker", script)
-        self.assertIn('exec "$SCRIPT_DIR/open-control-center"', script)
+        close = script.index("close_walker")
+        reset = script.index("hyprctl dispatch submap reset", close)
+        opener = script.index('exec "$SCRIPT_DIR/open-control-center"')
+        self.assertLess(close, reset)
+        self.assertLess(reset, opener)
+        self.assertNotIn("walker --provider", script)
+        self.assertNotIn("elephant menu control-center", script)
+        self.assertIn('rm -f "$WALKER_LAUNCH_TOKEN_FILE"', script)
 
         mode_dir = self.runtime / "system-control-walker"
         mode_dir.mkdir()
         mode = mode_dir / "mode"
         mode.write_text("launcher 1\n", encoding="utf-8")
+        token = mode_dir / "launcher-token"
+        token.write_text("old-token\n", encoding="utf-8")
         calls = self._run_opener("launcher-escape", visible=True)
 
-        self.assertEqual(len(calls), 2)
-        self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
-        self.assertEqual(calls[1], "elephant menu control-center")
-        self.assertNotIn("walker -q", calls)
+        self.assertEqual(calls[0], "walker -q")
+        self.assertTrue(calls[-1].startswith("walker --provider menus:control-center "))
+        self.assertNotIn("elephant menu control-center", calls)
         self.assertTrue(mode.read_text(encoding="utf-8").startswith("control-center "))
+        self.assertFalse(token.exists())
+        self.assertIn(
+            "hyprctl dispatch submap reset",
+            self.hypr_calls.read_text(encoding="utf-8").splitlines(),
+        )
 
-    def test_launcher_escape_falls_back_to_clean_switch(self) -> None:
+    def test_launcher_escape_uses_existing_clean_opener(self) -> None:
+        script = (SYSTEM_CONTROL_BIN / "launcher-escape").read_text(encoding="utf-8")
+        self.assertIn('exec "$SCRIPT_DIR/open-control-center"', script)
         mode_dir = self.runtime / "system-control-walker"
         mode_dir.mkdir()
         (mode_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
-        self.env["ELEPHANT_MENU_RC"] = "1"
         calls = self._run_opener("launcher-escape", visible=True)
-
-        self.assertEqual(calls[1], "elephant menu control-center")
-        self.assertIn("walker -q", calls)
+        self.assertEqual(calls[0], "walker -q")
         self.assertTrue(calls[-1].startswith("walker --provider menus:control-center "))
+        self.assertRegex(calls[-1], r"--placeholder System Control")
+        self.assertRegex(calls[-1], r"--width 460 --height 460")
 
     def test_launcher_escape_ignores_hidden_stale_launcher_state(self) -> None:
         mode_dir = self.runtime / "system-control-walker"

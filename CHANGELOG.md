@@ -8,6 +8,15 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Added
+- LazyVim is now the default Neovim experience: the manifest seeds a complete LazyVim starter at `~/.config/nvim` with pinned `lazy-lock.json`; a bundled plugin loads the generated `theme-system` colorscheme and re-applies it when the desktop theme switches between Nord and Everforest.
+- Installer visual refresh: borderless monochrome editorial layout with a thin progress rail in every step header, compact inverted selection pills, underlined active fields and input lines, a clean welcome composition, and a calmer completion screen while preserving every existing screen and keyboard/mouse workflow.
+- Installer **Additional features** (all optional, off by default): root filesystem choice (Btrfs/ext4/ext3/ext2/XFS/f2fs — vfat remains ESP-only), LUKS2 root encryption, RAID1 mirror across eligible disks, and additional user accounts (add/delete in the installer).
+- Non-destructive **resize installs**: shrink an existing Btrfs/ext partition (data preserved) and install ZNERTIA into the freed half, alongside the existing fast destructive whole-disk/partition schemes.
+- Optional live networking from the installer welcome screen (NetworkManager/`nmcli` Wi-Fi connect; installation itself remains fully offline).
+- ZRAM-only swap on every install: zstd-compressed zram sized at twice physical RAM (8 GiB → 16 GiB, 16 GiB → 32 GiB), priority 100, no swap partition.
+- Filesystem-aware updater behaviour: snapshot rollback exists only on Btrfs roots (recorded in `install.json`); other filesystems degrade to file-level recovery with an explicit message.
+- ISO build speedups: parallel verified runtime downloads, runtime fetch overlapped with source staging, zstd squashfs compression.
+
 - Public-launch documentation and repository/community metadata files (README overhaul, contributing/support/security/conduct/changelog/templates, CI workflow, launch checklist).
 - Canonical configuration tree at `~/.config/znertia/config`, validated Setup index, and a single Walker `Setup` menu that opens editable override files (or the live path for managed files) in the configured editor.
 - Modular Hyprland configuration with a stable live entrypoint shim and preserved theme-system managed colours.
@@ -15,6 +24,14 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed
 - Installation/testing/release documentation aligned with current repository implementation and pre-release status.
+- Installed update helper is now a regular executable at `/usr/libexec/znertia-update-helper` (not a symlink), so Polkit resolves the exact annotated path; terminal `sudo` fallback authenticates visibly before capturing helper JSON; update regeneration reads active theme state from the canonical `~/.local/state/znertia/theme/state/current-theme` path with a legacy fallback.
+- Launcher Escape now closes Walker and waits for its layer to disappear before opening System Control Center; removed the obsolete pending-switch watcher.
+- Tests expanded for LazyVim defaults, installer visual layout, helper authorization fallback, and active theme state resolution.
+
+### Fixed
+- Fixed scrambled Walker rendering after pressing Escape in the application launcher by eliminating the close-free provider switch and always starting a fresh Walker process.
+- Fixed installed-system update manager failure paths: Polkit policy matching, terminal sudo credential prompting, and stale theme-state lookup.
+- Kept LazyVim's generated theme-system colorscheme synced on theme changes while anchoring its timer handle safely.
 
 ### Notes
 - No public ZNERTIA release has been published yet.

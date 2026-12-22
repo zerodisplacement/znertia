@@ -101,6 +101,12 @@ class RepositoryManifestPlanTests(unittest.TestCase):
         self.assertIn(str(self.home / ".local/bin/satty"), lives)
         self.assertIn(str(self.home / ".local/bin/bluetui"), lives)
         self.assertIn(str(self.home / ".local/bin/nmrs-tui"), lives)
+        self.assertIn(str(self.home / ".local/bin/localsend"), lives)
+        self.assertIn(str(self.home / ".local/share/znertia/bin/localsend"), lives)
+        self.assertIn(
+            str(self.home / ".local/share/applications/org.localsend.localsend_app.desktop"),
+            lives,
+        )
         self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-launcher"), lives)
         self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-bluetui"), lives)
         self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-updates"), lives)
@@ -108,6 +114,29 @@ class RepositoryManifestPlanTests(unittest.TestCase):
         self.assertIn(str(self.home / ".config/fastfetch/config.jsonc"), lives)
         self.assertIn(str(self.home / ".config/btop/btop.conf"), lives)
         self.assertIn(str(self.home / ".config/environment.d/10-editor.conf"), lives)
+
+    def test_localsend_launcher_wrapper_and_desktop_entry_are_rendered(self) -> None:
+        operations = {operation.live: operation for operation in self.plan.operations}
+        wrapper = operations[self.home / ".local/share/znertia/bin/localsend"]
+        self.assertIsNotNone(wrapper.content)
+        wrapper_text = (wrapper.content or b"").decode("utf-8")
+        self.assertIn(
+            f'exec "{self.home}/.local/share/localsend/current/localsend_app" "$@"',
+            wrapper_text,
+        )
+        self.assertEqual(wrapper.mode, 0o755)
+
+        desktop = operations[
+            self.home / ".local/share/znertia/applications/org.localsend.localsend_app.desktop"
+        ]
+        self.assertIsNotNone(desktop.content)
+        desktop_text = (desktop.content or b"").decode("utf-8")
+        self.assertIn("Name=LocalSend", desktop_text)
+        self.assertIn(f"Exec={self.home}/.local/bin/localsend %U", desktop_text)
+        self.assertIn(
+            f"Icon={self.home}/.local/share/localsend/current/data/flutter_assets/assets/img/logo-256.png",
+            desktop_text,
+        )
 
     def test_runtime_entries_are_not_deployed_as_files(self) -> None:
         for operation in self.plan.operations:

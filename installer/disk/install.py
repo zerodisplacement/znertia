@@ -18,15 +18,181 @@ from typing import Iterable
 from .devices import DiskError, DiskInfo, MIN_INSTALL_DISK_BYTES, discover_disks
 from .update_support import UpdateSupportError, install_update_support
 from .executor import DiskInstallError, Executor, Progress
-from .plan import InstallPlan, layout_for, partition_paths, validate_plan
+from .plan import (
+    ROOT_FILESYSTEMS,
+    FSTYPE_ALIASES,
+    InstallPlan,
+    partition_paths,
+    validate_plan,
+)
 from .system_config import (
     BTRFS_HOME_SUBVOLUME,
     BTRFS_ROOT_SUBVOLUME,
     BTRFS_SNAPSHOTS_SUBVOLUME,
+    LUKS_MAPPER_NAME,
     configure_target_system,
     read_build_channel,
     write_install_metadata,
+    write_target_file,
 )
+
+MD_DEVICE = "/dev/md/znertia"
+LUKS_DEVICE = f"/dev/mapper/{LUKS_MAPPER_NAME}"
+_MIB = 1024 * 1024
+
+
+def _member_partition_path(disk_path: str, disk_name: str, number: int) -> str:
+    prefix = disk_path + ("p" if disk_name[-1:].isdigit() else "")
+    return f"{prefix}{number}"
+
+
+def _partition_number(name: str) -> int:
+    digits = ""
+    for ch in reversed(name):
+        if ch.isdigit():
+            digits = ch + digits
+        else:
+            break
+    if not digits:
+        raise DiskInstallError(f"cannot determine partition number from {name!r}")
+    return int(digits)
+
+
+def _mkfs_argv(filesystem: str, device: str) -> list[str]:
+    """mkfs command for a root filesystem (capability matrix in plan.py)."""
+    if filesystem == "btrfs":
+        return ["mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", device]
+    if filesystem in {"ext4", "ext3", "ext2"}:
+        return [f"mkfs.{filesystem}", "-L", "ZNERTIA_ROOT", "-F", device]
+    if filesystem == "xfs":
+        return ["mkfs.xfs", "-f", "-L", "ZNERTIA_ROOT", device]
+    if filesystem == "f2fs":
+        return ["mkfs.f2fs", "-f", "-l", "ZNERTIA_ROOT", device]
+    raise DiskInstallError(f"unsupported root filesystem: {filesystem!r}")
+
+
+def _sgdisk_layout_argv(
+    disk_path: str,
+) -> list[str]:
+    return [
+        "sgdisk",
+        "--clear",
+        "--new=1:0:+1M",
+        "--typecode=1:EF02",
+        "--new=2:0:+512M",
+        "--typecode=2:EF00",
+        "--change-name=2:ZNERTIA_ESP",
+        "--new=3:0:0",
+        "--typecode=3:8300",
+        "--change-name=3:ZNERTIA_ROOT",
+    ]
+
+
+def _resize_source_partition(
+    executor: Executor,
+    plan: InstallPlan,
+    disk: DiskInfo,
+    *,
+    target_root: Path,
+    mounted: list[str],
+) -> None:
+    """Shrink the source partition (data preserved) and create the new one.
+
+    Filesystem first (``resize2fs`` / ``btrfs filesystem resize`` move data
+    out of the tail internally — the GParted-style behaviour), then the
+    partition table (``parted resizepart``), then ``sgdisk`` creates the
+    new ZNERTIA partition in the freed tail space.
+    """
+    source = plan.partition_path
+    source_fstype = FSTYPE_ALIASES.get(
+        (plan.partition_fstype or "").lower(), ""
+    )
+    # Keep 1 MiB of slack between the shrunk filesystem and the partition
+    # boundary so a one-sector edge difference can never overrun the table.
+    keep_bytes = (
+        (plan.partition_size_bytes - plan.resize_new_partition_size_bytes)
+        // _MIB
+        * _MIB
+    )
+    fs_keep_bytes = keep_bytes - _MIB
+    if fs_keep_bytes <= 0:
+        raise DiskInstallError("resize leaves no room for the source filesystem")
+    fs_keep_human = f"{fs_keep_bytes // _MIB}M"
+    new_end_bytes = plan.partition_start_bytes + keep_bytes
+    if plan.partition_start_bytes <= 0:
+        raise DiskInstallError(
+            "resize plan is missing a verified source partition start offset"
+        )
+
+    if source_fstype in {"ext2", "ext3", "ext4"}:
+        executor.run(
+            ["e2fsck", "-f", "-y", source],
+            timeout=1800.0,
+            action="check source filesystem before resize",
+        )
+        executor.run(
+            ["resize2fs", source, fs_keep_human],
+            timeout=1800.0,
+            action="shrink source filesystem",
+        )
+    elif source_fstype == "btrfs":
+        target_root.mkdir(parents=True, exist_ok=True)
+        executor.run(
+            ["mount", "-t", "btrfs", source, str(target_root)],
+            timeout=120.0,
+            action="mount source Btrfs for resize",
+        )
+        mounted.append(str(target_root))
+        try:
+            executor.run(
+                ["btrfs", "filesystem", "resize", fs_keep_human, str(target_root)],
+                timeout=1800.0,
+                action="shrink source Btrfs filesystem",
+            )
+        finally:
+            executor.run(
+                ["umount", str(target_root)],
+                timeout=120.0,
+                action="unmount source Btrfs after resize",
+            )
+            mounted.remove(str(target_root))
+    else:  # pragma: no cover - validate_plan rejects non-shrinkable sources
+        raise DiskInstallError(
+            f"cannot shrink source filesystem {plan.partition_fstype!r}"
+        )
+
+    executor.run(
+        [
+            "parted",
+            "-s",
+            disk.path,
+            "resizepart",
+            str(_partition_number(plan.partition_name)),
+            f"{new_end_bytes}B",
+        ],
+        timeout=300.0,
+        action="shrink source partition",
+    )
+    new_sectors = plan.resize_new_partition_size_bytes // 512
+    new_number = _partition_number(plan.resize_new_partition_name)
+    new_start_sector = new_end_bytes // 512
+    executor.run(
+        [
+            "sgdisk",
+            f"--new={new_number}:{new_start_sector}:+{new_sectors}s",
+            f"--typecode={new_number}:8300",
+            f"--change-name={new_number}:ZNERTIA_ROOT",
+            disk.path,
+        ],
+        timeout=180.0,
+        action="create new partition in freed space",
+    )
+    executor.run(["partprobe", disk.path], timeout=60.0, action="partprobe")
+    executor.run(
+        ["udevadm", "settle", "--timeout=30"],
+        timeout=60.0,
+        action="udevadm settle",
+    )
 
 DEFAULT_TARGET_ROOT = Path("/mnt/znertia-target")
 DEFAULT_PAYLOAD_HOST = Path("/opt/znertia/payload")
@@ -268,7 +434,9 @@ def run_disk_install(
         source_root, payload_host, check_host_assets=check_host_assets
     )
 
-    partition_mode = getattr(plan, "target_kind", "disk") == "partition"
+    target_kind = getattr(plan, "target_kind", "disk")
+    partition_mode = target_kind in {"partition", "resize"}
+    resize_mode = target_kind == "resize"
     if partition_mode:
         if uefi is None:
             uefi = Path("/sys/firmware/efi").is_dir()
@@ -282,16 +450,21 @@ def run_disk_install(
                 "partition installation plan is missing the target partition "
                 "or EFI System Partition"
             )
-        for label, path in (
+        checked = [
             ("target partition", plan.partition_path),
             ("EFI System Partition", plan.esp_path),
-        ):
+        ]
+        if resize_mode:
+            checked.append(
+                ("new partition", plan.resize_new_partition_path)
+            )
+        for label, path in checked:
             if not path.startswith(str(dev_root) + "/"):
                 raise DiskInstallError(
                     f"{label} path is outside the expected device root: {path}"
                 )
         paths = {
-            "root": plan.partition_path,
+            "root": plan.resize_new_partition_path if resize_mode else plan.partition_path,
             "esp": plan.esp_path,
         }
     else:
@@ -304,6 +477,7 @@ def run_disk_install(
             disk,
             paths=paths,
             partition_mode=partition_mode,
+            resize_mode=resize_mode,
             executor=executor,
             progress=progress,
             target_root=target_root,
@@ -321,6 +495,23 @@ def run_disk_install(
     finally:
         if mounted:
             _cleanup_mounts(executor, mounted, progress)
+        # Close the LUKS mapper / stop the md array only after every mount
+        # on them is gone. Best-effort: the target stays valid if closing
+        # fails (a reboot clears both anyway).
+        if getattr(plan, "encryption", "none") == "luks":
+            executor.run(
+                ["cryptsetup", "close", LUKS_MAPPER_NAME],
+                allow_failure=True,
+                timeout=120.0,
+                action="close LUKS root mapper",
+            )
+        if getattr(plan, "raid_level", "none") == "raid1":
+            executor.run(
+                ["mdadm", "--stop", MD_DEVICE],
+                allow_failure=True,
+                timeout=120.0,
+                action="stop RAID array",
+            )
         if not completed:
             progress.result(False, "installation failed; mounts cleaned up")
 
@@ -330,7 +521,8 @@ def _perform_install(
     disk: DiskInfo,
     *,
     paths: dict[str, str],
-    partition_mode: bool,
+    partition_mode: bool = False,
+    resize_mode: bool = False,
     executor: Executor,
     progress: Progress,
     target_root: Path,
@@ -339,8 +531,28 @@ def _perform_install(
     mounted: list[str],
     verify_bootloader_files: bool,
 ) -> None:
+    filesystem = getattr(plan, "root_filesystem", "btrfs")
+    raid = getattr(plan, "raid_level", "none") == "raid1"
+    use_luks = getattr(plan, "encryption", "none") == "luks"
+    underlying_root = paths["root"]
+    root_device = underlying_root
+    luks_uuid = ""
+
     # -- partition ---------------------------------------------------------
-    if partition_mode:
+    # Three schemes: destructive whole-disk (fast, erases the disk),
+    # destructive single-partition (erases one partition), and
+    # non-destructive resize (shrinks a partition, keeps its data).
+    if resize_mode:
+        progress.step(
+            "partition",
+            f"Shrinking {plan.partition_path} and creating {paths['root']} "
+            "(existing data preserved)",
+        )
+        _resize_source_partition(
+            executor, plan, disk, target_root=target_root, mounted=mounted
+        )
+        progress.done("partition")
+    elif partition_mode:
         progress.step(
             "partition",
             f"Preparing existing partition {paths['root']} (other partitions preserved)",
@@ -348,38 +560,39 @@ def _perform_install(
         progress.done("partition")
     else:
         progress.step("partition", f"Partitioning {disk.path} as GPT (BIOS boot + ESP + root)")
-        executor.run(["wipefs", "-a", "-f", disk.path], timeout=120.0, action="wipefs")
-        executor.run(["sgdisk", "--zap-all", disk.path], timeout=120.0, action="sgdisk zap")
-        executor.run(
-            [
-                "sgdisk",
-                "--clear",
-                "--new=1:0:+1M",
-                "--typecode=1:EF02",
-                "--new=2:0:+512M",
-                "--typecode=2:EF00",
-                "--change-name=2:ZNERTIA_ESP",
-                "--new=3:0:0",
-                "--typecode=3:8300",
-                "--change-name=3:ZNERTIA_ROOT",
-                disk.path,
-            ],
-            timeout=180.0,
-            action="sgdisk create",
-        )
-        executor.run(["partprobe", disk.path], timeout=60.0, action="partprobe")
+        member_paths = [disk.path]
+        if raid:
+            # Member disk paths derived from plan names revalidated by
+            # validate_plan(); names map back via the same /dev convention.
+            member_paths += [
+                f"{Path(plan.disk_path).parent}/{name}"
+                for name in plan.raid_disks[1:]
+            ]
+        for member_path in member_paths:
+            executor.run(["wipefs", "-a", "-f", member_path], timeout=120.0, action="wipefs")
+            executor.run(["sgdisk", "--zap-all", member_path], timeout=120.0, action="sgdisk zap")
+            executor.run(
+                [
+                    *_sgdisk_layout_argv(member_path),
+                    member_path,
+                ],
+                timeout=180.0,
+                action="sgdisk create",
+            )
+            executor.run(["partprobe", member_path], timeout=60.0, action="partprobe")
         executor.run(["udevadm", "settle", "--timeout=30"], timeout=60.0, action="udevadm settle")
+        if raid:
+            progress.info(
+                "RAID1 members partitioned: "
+                + ", ".join(member_paths)
+            )
         progress.done("partition")
 
     # -- format ------------------------------------------------------------
+    # Layering (each optional wrap applies outside-in):
+    #   partition(s) -> md RAID1 -> LUKS2 -> root filesystem
     if partition_mode:
-        progress.step("format", f"Formatting {paths['root']} as Btrfs (subvolumes on the selected partition)")
-        executor.run(
-            ["mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", paths["root"]],
-            timeout=900.0,
-            action="mkfs.btrfs",
-        )
-        progress.done("format")
+        progress.step("format", f"Formatting {paths['root']} as {filesystem} on the selected partition")
     else:
         progress.step("format", "Formatting EFI system partition and root filesystem")
         executor.run(
@@ -387,90 +600,158 @@ def _perform_install(
             timeout=300.0,
             action="mkfs.vfat",
         )
+    if raid:
+        member_roots = [paths["root"]] + [
+            _member_partition_path(
+                f"{Path(plan.disk_path).parent}/{name}", name, 3
+            )
+            for name in plan.raid_disks[1:]
+        ]
         executor.run(
-            ["mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", paths["root"]],
+            [
+                "mdadm",
+                "--create",
+                MD_DEVICE,
+                f"--level=1",
+                f"--raid-devices={len(member_roots)}",
+                *member_roots,
+            ],
             timeout=900.0,
-            action="mkfs.btrfs",
+            action="create RAID1 array",
         )
-        progress.done("format")
+        underlying_root = MD_DEVICE
+        root_device = MD_DEVICE
+    if use_luks:
+        executor.run(
+            [
+                "cryptsetup",
+                "luksFormat",
+                "--type",
+                "luks2",
+                "--batch",
+                "--key-file",
+                "-",
+                underlying_root,
+            ],
+            input_text=f"{plan.luks_passphrase}\n",
+            timeout=600.0,
+            action="format LUKS root container",
+        )
+        luks_uuid = _blkid_uuid(executor, underlying_root)
+        executor.run(
+            [
+                "cryptsetup",
+                "open",
+                "--key-file",
+                "-",
+                underlying_root,
+                LUKS_MAPPER_NAME,
+            ],
+            input_text=f"{plan.luks_passphrase}\n",
+            timeout=300.0,
+            action="open LUKS root mapper",
+        )
+        root_device = LUKS_DEVICE
+    executor.run(
+        _mkfs_argv(filesystem, root_device),
+        timeout=900.0,
+        action=f"mkfs.{filesystem}",
+    )
+    progress.done("format")
 
     # -- mount target filesystems -----------------------------------------
-    progress.step(
-        "mount",
-        f"Creating Btrfs subvolumes on {paths['root']} and mounting at {target_root}",
-    )
     target_root.mkdir(parents=True, exist_ok=True)
-    # Create the named subvolumes at the Btrfs top level (subvolid=5). The
-    # default subvolume stays top-level (5): GRUB resolves kernel/initrd and
-    # grub.cfg paths relative to the top level, and explicit rootflags=subvol=@
-    # is what boots the active root. Snapshots live outside @ so a root
-    # rollback never touches user home data.
-    executor.run(
-        ["mount", "-t", "btrfs", "-o", "subvolid=5", paths["root"], str(target_root)],
-        timeout=120.0,
-        action="mount new Btrfs top level",
-    )
-    for subvolume in (
-        BTRFS_ROOT_SUBVOLUME,
-        BTRFS_HOME_SUBVOLUME,
-        BTRFS_SNAPSHOTS_SUBVOLUME,
-    ):
-        executor.run(
-            ["btrfs", "subvolume", "create", str(target_root / subvolume)],
-            timeout=120.0,
-            action=f"create Btrfs subvolume {subvolume}",
+    if filesystem == "btrfs":
+        progress.step(
+            "mount",
+            f"Creating Btrfs subvolumes on {root_device} and mounting at {target_root}",
         )
-    executor.run(
-        ["umount", str(target_root)],
-        timeout=120.0,
-        action="unmount Btrfs top level",
-    )
-    executor.run(
-        [
+        # Create the named subvolumes at the Btrfs top level (subvolid=5). The
+        # default subvolume stays top-level (5): GRUB resolves kernel/initrd and
+        # grub.cfg paths relative to the top level, and explicit rootflags=subvol=@
+        # is what boots the active root. Snapshots live outside @ so a root
+        # rollback never touches user home data.
+        executor.run(
+            ["mount", "-t", "btrfs", "-o", "subvolid=5", root_device, str(target_root)],
+            timeout=120.0,
+            action="mount new Btrfs top level",
+        )
+        for subvolume in (
+            BTRFS_ROOT_SUBVOLUME,
+            BTRFS_HOME_SUBVOLUME,
+            BTRFS_SNAPSHOTS_SUBVOLUME,
+        ):
+            executor.run(
+                ["btrfs", "subvolume", "create", str(target_root / subvolume)],
+                timeout=120.0,
+                action=f"create Btrfs subvolume {subvolume}",
+            )
+        executor.run(
+            ["umount", str(target_root)],
+            timeout=120.0,
+            action="unmount Btrfs top level",
+        )
+        executor.run(
+            [
+                "mount",
+                "-t",
+                "btrfs",
+                "-o",
+                f"subvol={BTRFS_ROOT_SUBVOLUME},compress=zstd:3,noatime",
+                root_device,
+                str(target_root),
+            ],
+            timeout=120.0,
+            action="mount root subvolume",
+        )
+        mounted.append(str(target_root))
+        home_dir = target_root / "home"
+        home_dir.mkdir(parents=True, exist_ok=True)
+        executor.run(
+            [
+                "mount",
+                "-t",
+                "btrfs",
+                "-o",
+                f"subvol={BTRFS_HOME_SUBVOLUME},compress=zstd:3,noatime",
+                root_device,
+                str(home_dir),
+            ],
+            timeout=120.0,
+            action="mount home subvolume",
+        )
+        mounted.append(str(home_dir))
+        snapshots_dir = target_root / ".snapshots"
+        snapshots_dir.mkdir(parents=True, exist_ok=True)
+        executor.run(
+            [
+                "mount",
+                "-t",
+                "btrfs",
+                "-o",
+                f"subvol={BTRFS_SNAPSHOTS_SUBVOLUME},compress=zstd:3,noatime",
+                root_device,
+                str(snapshots_dir),
+            ],
+            timeout=120.0,
+            action="mount snapshots subvolume",
+        )
+        mounted.append(str(snapshots_dir))
+    else:
+        # Plain single-filesystem root: /home is a directory on it, and
+        # there is no snapshot area (the updater branches on this).
+        progress.step(
             "mount",
-            "-t",
-            "btrfs",
-            "-o",
-            f"subvol={BTRFS_ROOT_SUBVOLUME},compress=zstd:3,noatime",
-            paths["root"],
-            str(target_root),
-        ],
-        timeout=120.0,
-        action="mount root subvolume",
-    )
-    mounted.append(str(target_root))
-    home_dir = target_root / "home"
-    home_dir.mkdir(parents=True, exist_ok=True)
-    executor.run(
-        [
-            "mount",
-            "-t",
-            "btrfs",
-            "-o",
-            f"subvol={BTRFS_HOME_SUBVOLUME},compress=zstd:3,noatime",
-            paths["root"],
-            str(home_dir),
-        ],
-        timeout=120.0,
-        action="mount home subvolume",
-    )
-    mounted.append(str(home_dir))
-    snapshots_dir = target_root / ".snapshots"
-    snapshots_dir.mkdir(parents=True, exist_ok=True)
-    executor.run(
-        [
-            "mount",
-            "-t",
-            "btrfs",
-            "-o",
-            f"subvol={BTRFS_SNAPSHOTS_SUBVOLUME},compress=zstd:3,noatime",
-            paths["root"],
-            str(snapshots_dir),
-        ],
-        timeout=120.0,
-        action="mount snapshots subvolume",
-    )
-    mounted.append(str(snapshots_dir))
+            f"Mounting {filesystem} root {root_device} at {target_root}",
+        )
+        executor.run(
+            ["mount", "-t", filesystem, root_device, str(target_root)],
+            timeout=120.0,
+            action=f"mount {filesystem} root",
+        )
+        mounted.append(str(target_root))
+        (target_root / "home").mkdir(parents=True, exist_ok=True)
+        (target_root / ".snapshots").mkdir(parents=True, exist_ok=True)
     efi_dir = target_root / "boot" / "efi"
     efi_dir.mkdir(parents=True, exist_ok=True)
     executor.run(
@@ -514,10 +795,16 @@ def _perform_install(
         "Configuring hostname, timezone, locale, keymap, and user/root accounts",
     )
     executor.run(["udevadm", "settle", "--timeout=30"], allow_failure=True, timeout=60.0, action="udevadm settle")
-    root_uuid = _blkid_uuid(executor, paths["root"])
+    # Root UUID is read from the device that actually carries the root
+    # filesystem (LUKS mapper or md array when those wraps are enabled).
+    root_uuid = _blkid_uuid(executor, root_device)
     esp_uuid = _blkid_uuid(executor, paths["esp"])
     groups = configure_target_system(
-        target_root, plan, root_uuid=root_uuid, esp_uuid=esp_uuid
+        target_root,
+        plan,
+        root_uuid=root_uuid,
+        esp_uuid=esp_uuid,
+        luks_uuid=luks_uuid,
     )
     # Bind mounts are required before any chroot command (useradd/chpasswd
     # need /dev; later setup/initramfs/GRUB need /proc, /sys, /dev/pts) and
@@ -587,6 +874,46 @@ def _perform_install(
         timeout=60.0,
         action="set target root password",
     )
+    # Optional additional users (Additional features screen). Each gets a
+    # private group/uid and the same supplementary groups as the primary
+    # user; their ids are re-read from the just-written passwd/group files.
+    extra_user_accounts: list[tuple[int, int, str]] = []
+    for extra in plan.extra_users:
+        extra_uid = _next_id(_used_ids(target_root, "etc/passwd", 2))
+        extra_gid = _next_id(_used_ids(target_root, "etc/group", 2))
+        executor.run(
+            [*chroot, "groupadd", "-g", str(extra_gid), extra.username],
+            timeout=60.0,
+            action=f"create group for {extra.username}",
+        )
+        extra_useradd = [
+            *chroot,
+            "useradd",
+            "-m",
+            "-u",
+            str(extra_uid),
+            "-g",
+            str(extra_gid),
+            "-s",
+            "/bin/bash",
+        ]
+        if groups:
+            extra_useradd.extend(["-G", ",".join(groups)])
+        extra_useradd.extend(["-c", extra.full_name, extra.username])
+        executor.run(
+            extra_useradd,
+            timeout=120.0,
+            action=f"create additional user {extra.username}",
+        )
+        executor.run(
+            [*chroot, "chpasswd"],
+            input_text=f"{extra.username}:{extra.password}\n",
+            timeout=60.0,
+            action=f"set password for {extra.username}",
+        )
+        extra_user_accounts.append(
+            (extra_uid, extra_gid, f"/home/{extra.username}")
+        )
     progress.done("configure")
 
     # -- deploy ZNERTIA into target user/session --------------------------
@@ -638,6 +965,39 @@ def _perform_install(
         action="deploy target user desktop configuration",
     )
 
+    # Additional users get the same desktop deployment as the primary user.
+    for extra_uid, extra_gid, extra_home in extra_user_accounts:
+        extra_username = Path(extra_home).name
+        extra_setup = [
+            "chroot",
+            f"--userspec={extra_uid}:{extra_gid}",
+            str(target_root),
+            *_chroot_env(extra_home, extra_username, extra_uid),
+            "/usr/bin/python3",
+            "/usr/share/znertia/installer/disk/target_setup.py",
+            "--repo-root",
+            "/usr/share/znertia",
+            "--home",
+            extra_home,
+            "--payload",
+            "/run/znertia-payload",
+            "--session-id",
+            plan.session_id,
+            "--theme",
+            plan.theme,
+            "--locale",
+            plan.locale,
+            "--keyboard-layout",
+            plan.keyboard_layout,
+            "--channel",
+            update_channel,
+        ]
+        executor.run(
+            extra_setup,
+            timeout=1800.0,
+            action=f"deploy desktop configuration for {extra_username}",
+        )
+
     # Install the privileged update support files (helper, Polkit policy,
     # rollback verification unit, APT sources/policy) and the patched
     # one-form greeter from the staged source into the target root and seed
@@ -687,17 +1047,41 @@ def _perform_install(
         target_root,
         channel=update_channel,
         revision=installed_revision,
+        filesystem=filesystem,
+        encryption=getattr(plan, "encryption", "none"),
+        raid_level=getattr(plan, "raid_level", "none"),
     )
 
     # -- bootloader and initramfs -----------------------------------------
     progress.step("bootloader", "Installing GRUB UEFI bootloader and regenerating initramfs")
+    if raid:
+        # initramfs-tools assembles md arrays at boot only when mdadm.conf
+        # names them; write it before regenerating initramfs. LUKS-on-md is
+        # handled the same way via the crypttab written during configure.
+        scan = executor.run(
+            ["mdadm", "--detail", "--scan"],
+            timeout=120.0,
+            action="scan RAID array configuration",
+        )
+        scan_text = (scan.stdout or "").strip()
+        if scan_text:
+            write_target_file(
+                target_root,
+                "etc/mdadm/mdadm.conf",
+                "DEVICE partitions\n" + scan_text + "\n",
+            )
     executor.run(
         [*chroot, "update-initramfs", "-u", "-k", "all"],
         timeout=1800.0,
         action="update target initramfs",
     )
+    grub_prefix = (
+        [*chroot, "env", "GRUB_ENABLE_CRYPTODISK=y"]
+        if use_luks
+        else list(chroot)
+    )
     uefi_grub_base = [
-        *chroot,
+        *grub_prefix,
         "grub-install",
         "--target=x86_64-efi",
         "--efi-directory=/boot/efi",
@@ -732,7 +1116,13 @@ def _perform_install(
             )
         # Optional BIOS support: harmless warning if i386-pc modules are absent.
         bios = executor.run(
-            [*chroot, "grub-install", "--target=i386-pc", "--recheck", disk.path],
+            [
+                *grub_prefix,
+                "grub-install",
+                "--target=i386-pc",
+                "--recheck",
+                disk.path,
+            ],
             timeout=300.0,
             allow_failure=True,
             action="install GRUB BIOS bootloader",
@@ -748,7 +1138,7 @@ def _perform_install(
             "and any other operating systems were preserved."
         )
     executor.run(
-        [*chroot, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"],
+        [*grub_prefix, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"],
         timeout=300.0,
         action="generate GRUB configuration",
     )

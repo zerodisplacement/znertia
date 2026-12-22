@@ -1,0 +1,4 @@
+#!/bin/sh
+# User-local LocalSend launcher. The runtime is replaced by changing the
+# versioned directory behind ~/.local/share/localsend/current.
+exec "{{HOME}}/.local/share/localsend/current/localsend_app" "$@"

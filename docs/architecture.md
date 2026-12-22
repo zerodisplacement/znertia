@@ -123,8 +123,9 @@ extension steps, and generated-file rules.
 - Upstream binaries, fonts, provider `.so` files, and application archives are
   runtime artifacts. They are fetched from pinned sources with checksums.
 - State, caches, logs, and backups are never versioned.
-- System-level infrastructure, including ZRAM and NetworkManager connection
-  files, is outside the initial source migration.
+- System-level infrastructure, including NetworkManager connection files and
+  installer-owned ZRAM/system disk configuration, is outside the user config
+  deployment tree; the installer writes `/etc` directly where required.
 
 ## Installer boundary
 

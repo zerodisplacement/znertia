@@ -45,7 +45,10 @@ destination does not exist:
 - `~/.config/elephant/` — desktop-application rules and menus
 - `~/.config/fastfetch/config.jsonc`, `~/.config/btop/btop.conf`
 - `~/.config/swayosd/config.toml`, `~/.config/environment.d/10-editor.conf`
-- `~/.config/nvim/lua/plugins/theme-system.lua`
+- `~/.config/nvim/` — LazyVim starter defaults (`init.lua`, `lua/config/*`,
+  `lua/plugins/theme-system.lua`, `lazyvim.json`, `lazy-lock.json`). LazyVim
+  loads the generated theme-system colorscheme and follows theme switches.
+  LazyVim initializes its plugin manager on first launch.
 - `~/.config/theme-system/` — user-editable palettes and font registry
 - `~/.config/systemd/user/*.service`
 

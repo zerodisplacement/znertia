@@ -31,7 +31,8 @@ output, state, backups, secrets, or machine-specific system configuration.
 - Caches, logs, `__pycache__`.
 - Browser profiles, keyrings, Flatpak data, Trash.
 - NetworkManager connections, `/etc/fstab`, `/etc/network/interfaces`.
-- ZRAM and other system-level infrastructure.
+- ZRAM and other system-level infrastructure (the installer owns the ZRAM
+  drop-in separately).
 - Display-manager/autologin changes.
 
 ## Import order

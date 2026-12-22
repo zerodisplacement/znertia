@@ -60,6 +60,7 @@ def sample_partitions(disk: DiskInfo) -> list[PartitionInfo]:
             name="nvme0n1p1",
             path="/dev/nvme0n1p1",
             size_bytes=512 * 1024 ** 2,
+            start_bytes=1024 ** 2,
             fstype="vfat",
             part_type="c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
             **common,
@@ -68,6 +69,7 @@ def sample_partitions(disk: DiskInfo) -> list[PartitionInfo]:
             name="nvme0n1p3",
             path="/dev/nvme0n1p3",
             size_bytes=int(120 * 1024 ** 3),
+            start_bytes=513 * 1024 ** 2,
             fstype="ext4",
             part_type="0fc63daf-8483-4772-8e79-3d69d8477de4",
             **common,
@@ -123,11 +125,15 @@ class TuiRenderTests(unittest.TestCase):
         ui.partitions = partitions
         ui.uefi_boot = True
         ui._refresh_targets()
-        self.assertEqual(len(ui.selectable), 2)
-        self.assertEqual([option.kind for option in ui.selectable], ["disk", "partition"])
+        self.assertEqual(len(ui.selectable), 3)
+        self.assertEqual(
+            [option.kind for option in ui.selectable],
+            ["disk", "partition", "resize"],
+        )
         text = render(ui, 110, 32)
         self.assertIn("DISK", text)
         self.assertIn("PARTITION", text)
+        self.assertIn("RESIZE", text)
         self.assertIn("/dev/nvme0n1", text)
         self.assertIn("/dev/nvme0n1p3", text)
         self.assertIn("ESP", text)
@@ -196,6 +202,21 @@ class TuiRenderTests(unittest.TestCase):
         self.assertIn("/dev/nvme0n1p3", text)
         self.assertIn("Type  ERASE /dev/nvme0n1p3  to confirm", text)
         self.assertIn("Other partitions and existing boot entries are preserved.", text)
+
+    def test_welcome_and_step_header_have_editorial_progress_rail(self) -> None:
+        welcome = render(InstallerUI(), 100, 32)
+        self.assertIn("DEBIAN 13  ·  HYPRLAND  ·  OFFLINE INSTALLER", welcome)
+        self.assertIn("─", welcome)
+        self.assertNotIn("┌", welcome)
+        self.assertNotIn("│", welcome)
+
+        ui = InstallerUI()
+        ui.screen = "checks"
+        ui.checks = []
+        text = render(ui, 100, 32)
+        self.assertIn("01 / 07   CHECK", text)
+        self.assertIn("━", text)
+        self.assertNotIn("│", text)
 
     def test_picker_shows_each_option_once_and_progress_hides_raw_tokens(self) -> None:
         ui = InstallerUI()

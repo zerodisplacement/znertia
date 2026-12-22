@@ -125,34 +125,50 @@ def _copy_atomic(source: Path, destination: Path) -> None:
         raise
 
 
+def _fetch_one(spec, name: str, output_dir: Path, cache_dir: Path | None):
+    expected = (spec.sha256 or "").lower()
+    destination = output_dir / name
+    if _verify(destination, expected, f"payload archive {name}"):
+        return (name, "payload", expected)
+    if cache_dir is not None:
+        cached = cache_dir / name
+        if _verify(cached, expected, f"cached archive {name}"):
+            _copy_atomic(cached, destination)
+            return (name, "cache", expected)
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        _download(spec.url or "", cached, expected, spec.name)
+        _copy_atomic(cached, destination)
+        return (name, "download", expected)
+    _download(spec.url or "", destination, expected, spec.name)
+    return (name, "download", expected)
+
+
 def fetch_all(
     *,
     repo_root: Path,
     output_dir: Path,
     cache_dir: Path | None,
+    workers: int = 4,
 ) -> list[tuple[str, str, str]]:
     specs = _load_specs(repo_root)
     output_dir.mkdir(parents=True, exist_ok=True)
-    results: list[tuple[str, str, str]] = []
-    for spec, name in specs:
-        expected = (spec.sha256 or "").lower()
-        destination = output_dir / name
-        if _verify(destination, expected, f"payload archive {name}"):
-            results.append((name, "payload", expected))
-            continue
-        if cache_dir is not None:
-            cached = cache_dir / name
-            if _verify(cached, expected, f"cached archive {name}"):
-                _copy_atomic(cached, destination)
-                results.append((name, "cache", expected))
-                continue
-            cached.parent.mkdir(parents=True, exist_ok=True)
-            _download(spec.url or "", cached, expected, spec.name)
-            _copy_atomic(cached, destination)
-            results.append((name, "download", expected))
-        else:
-            _download(spec.url or "", destination, expected, spec.name)
-            results.append((name, "download", expected))
+    if cache_dir is not None:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    # Downloads dominate build time and are independent per archive, so
+    # fetch them concurrently. Verification stays fail-closed: the first
+    # error (including SystemExit from checksum checks) aborts the build,
+    # and results are reported in manifest order regardless of completion.
+    from concurrent.futures import ThreadPoolExecutor
+
+    def job(item):
+        spec, name = item
+        return _fetch_one(spec, name, output_dir, cache_dir)
+
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(specs) or 1))) as pool:
+        futures = [pool.submit(job, item) for item in specs]
+        results: list[tuple[str, str, str]] = []
+        for future in futures:
+            results.append(future.result())
     return results
 
 

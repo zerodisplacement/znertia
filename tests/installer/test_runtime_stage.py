@@ -347,6 +347,55 @@ class RunRuntimeTests(unittest.TestCase):
             second = run_runtime(repo_root=repo, home=home, logger=quiet())
             self.assertEqual(second.skipped, ["bluetui"])
 
+    def test_single_binary_bundle_preserves_sibling_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "LocalSend.tar.gz"
+            members = {
+                "localsend_app": (b"\x7fELF-localsend", 0o755),
+                "data/flutter_assets/assets/img/logo-256.png": (b"png", 0o644),
+                "lib/libapp.so": (b"\x7fELF-lib", 0o644),
+            }
+            with tarfile.open(archive, "w:gz") as tar:
+                for name, (payload, mode) in members.items():
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    info.mode = mode
+                    tar.addfile(info, io.BytesIO(payload))
+            digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            repo = make_repo(
+                root / "repo",
+                runtime_entry(
+                    name="localsend",
+                    kind="single-binary",
+                    version="1.19.1",
+                    url=archive.as_uri(),
+                    sha256=digest,
+                    archive="LocalSend.tar.gz",
+                    install_root="~/.local/share/localsend",
+                    current_link="~/.local/share/localsend/current",
+                    command="localsend_app",
+                ),
+            )
+            home = root / "home"
+            home.mkdir()
+            report = run_runtime(repo_root=repo, home=home, logger=quiet())
+            self.assertEqual(report.installed, ["localsend"])
+            version = home / ".local/share/localsend/1.19.1"
+            self.assertEqual(
+                (version / "localsend_app").read_bytes(), b"\x7fELF-localsend"
+            )
+            self.assertEqual(
+                (version / "data/flutter_assets/assets/img/logo-256.png").read_bytes(),
+                b"png",
+            )
+            self.assertEqual((version / "lib/libapp.so").read_bytes(), b"\x7fELF-lib")
+            current = home / ".local/share/localsend/current"
+            self.assertTrue(current.is_symlink())
+            self.assertEqual(current.resolve(), version.resolve())
+            second = run_runtime(repo_root=repo, home=home, logger=quiet())
+            self.assertEqual(second.skipped, ["localsend"])
+
     def test_provider_is_installed_to_its_target_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

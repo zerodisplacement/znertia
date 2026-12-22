@@ -84,6 +84,8 @@ def cmd_install(args: argparse.Namespace) -> int:
         target_path = (
             plan_data.get("partition_path")
             if plan_data.get("target_kind") == "partition"
+            else plan_data.get("resize_new_partition_path")
+            if plan_data.get("target_kind") == "resize"
             else plan_data.get("disk_path")
         )
         if args.expected_disk and target_path != args.expected_disk:

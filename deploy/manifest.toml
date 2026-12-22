@@ -194,6 +194,13 @@ strategy = "render-copy"
 
 [[paths]]
 component = "wrappers"
+live = "~/.local/share/znertia/bin/localsend"
+repo = "src/bin/localsend.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
 live = "~/.local/bin/walker"
 class = "link"
 strategy = "symlink"
@@ -226,6 +233,27 @@ live = "~/.local/bin/nmrs-tui"
 class = "link"
 strategy = "symlink"
 target = "~/.local/share/znertia/bin/nmrs-tui"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/localsend"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/localsend"
+
+[[paths]]
+component = "localsend"
+live = "~/.local/share/znertia/applications/org.localsend.localsend_app.desktop"
+repo = "src/applications/org.localsend.localsend_app.desktop"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "localsend"
+live = "~/.local/share/applications/org.localsend.localsend_app.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/org.localsend.localsend_app.desktop"
 
 # --- Core defaults (rendered, under ~/.local/share/znertia/defaults) --------
 
@@ -315,10 +343,10 @@ strategy = "copy"
 
 [[paths]]
 component = "defaults-nvim"
-live = "~/.local/share/znertia/defaults/nvim/lua/plugins/theme-system.lua"
-repo = "src/nvim/lua/plugins/theme-system.lua"
+live = "~/.local/share/znertia/defaults/nvim/"
+repo = "src/nvim/"
 class = "source"
-strategy = "copy"
+strategy = "copy-tree"
 
 [[paths]]
 component = "defaults-systemd"
@@ -415,10 +443,10 @@ strategy = "copy"
 
 [[paths]]
 component = "config-nvim"
-live = "~/.config/nvim/lua/plugins/theme-system.lua"
-repo = "src/nvim/lua/plugins/theme-system.lua"
+live = "~/.config/nvim/"
+repo = "src/nvim/"
 class = "default"
-strategy = "copy"
+strategy = "copy-tree"
 
 [[paths]]
 component = "config-theme"
@@ -630,6 +658,13 @@ notes = "nmrs-tui NetworkManager Wi-Fi TUI runtime; one versioned directory plus
 
 [[paths]]
 component = "runtime"
+live = "~/.local/share/localsend/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "LocalSend user-local application bundle; one versioned directory plus a current link."
+
+[[paths]]
+component = "runtime"
 live = "~/.local/share/fonts/CaskaydiaCove/"
 class = "runtime"
 strategy = "fetch-with-checksum"
@@ -704,7 +739,7 @@ component = "ignore"
 live = "/etc/systemd/zram-generator.conf.d/10-znertia.conf"
 class = "ignore"
 strategy = "never-touch"
-notes = "System-level infrastructure; deferred to a separately approved phase."
+notes = "Installer-owned ZRAM drop-in (2x RAM, zstd); user deployment never touches /etc."
 
 [invariants]
 live_paths_unchanged = true

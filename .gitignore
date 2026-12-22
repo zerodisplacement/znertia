@@ -127,6 +127,9 @@ overlays/
 **/etc/default/keyboard
 **/etc/default/console-setup
 **/etc/systemd/zram-generator.conf.d/
+# The live ISO ships its own installer-owned ZRAM drop-in as versioned source.
+!iso/live/config/includes.chroot/etc/systemd/zram-generator.conf.d/
+!iso/live/config/includes.chroot/etc/systemd/zram-generator.conf.d/**
 **/etc/NetworkManager/
 
 # Editor/OS noise

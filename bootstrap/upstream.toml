@@ -218,6 +218,20 @@ archive = "CascadiaCode.tar.xz"
 committed = false
 notes = "CaskaydiaCove Nerd Font family; Stage C refreshes the user font cache."
 
+[[font]]
+name = "JetBrainsMono Nerd Font"
+kind = "font-bundle"
+version = "3.5.1"
+install_root = "~/.local/share/fonts/JetBrainsMono"
+source = "upstream-release"
+license = "SIL Open Font License 1.1"
+url = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz"
+sha256 = "04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf"
+checksum = "04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf"
+archive = "JetBrainsMono.tar.xz"
+committed = false
+notes = "JetBrainsMono Nerd Font family; Stage C refreshes the user font cache."
+
 # Commands that must exist after bootstrap. A missing command is a deployment
 # blocker unless the manifest marks it optional.
 [commands]
@@ -272,5 +286,5 @@ items = [
     "Debian foot, mako, and swaybg are used instead of the audited user-local builds.",
     "Waybar network and Bluetooth actions use Debian's nmtui and bluetoothctl; nmrs-tui and bluetui are optional user-installed alternatives.",
     "Graphical login is greetd + gtkgreet under cage; Stage E owns /etc/greetd and does not configure autologin.",
-    "The greeter uses a system copy of the CaskaydiaCove mono font for _greetd; theme changes refresh /etc/greetd assets when the login stage is re-run.",
+    "The greeter uses the active theme-system font rendered into /etc/greetd/znertia-greeter.css; rerun the login stage after changing fonts to refresh system-owned greeter assets.",
 ]

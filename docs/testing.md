@@ -113,10 +113,10 @@ assert:
 - failure injection at each stage maps to the documented exit code;
 - no live `$HOME` is written and no secret is printed.
 
-The real runtime assets (Walker, Elephant, providers, CaskaydiaCove) were
-downloaded once during development and their SHA-256 digests confirmed against
-`bootstrap/upstream.toml`. That verification is not part of the offline unit
-suite.
+The real runtime assets (Walker, Elephant, providers, CaskaydiaCove and
+JetBrainsMono Nerd Fonts) were downloaded during development and their SHA-256
+digests confirmed against `bootstrap/upstream.toml`. That verification is not
+part of the offline unit suite.
 
 ## Disposable Debian 13 VM matrix
 

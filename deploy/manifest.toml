@@ -548,6 +548,13 @@ strategy = "fetch-with-checksum"
 notes = "Third-party font binaries; registry metadata only in source."
 
 [[paths]]
+component = "runtime"
+live = "~/.local/share/fonts/JetBrainsMono/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Third-party font binaries; registry metadata only in source."
+
+[[paths]]
 component = "local"
 live = "~/.config/znertia/local.toml"
 class = "local"

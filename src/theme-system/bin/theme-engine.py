@@ -43,6 +43,7 @@ WALKER_SERVICE = "walker.service"
 ELEPHANT_SERVICE = "elephant.service"
 SWAYOSD_SERVICE = "swayosd-server.service"
 MENU_REFRESH_UNIT_PREFIX = "theme-menu-refresh"
+WAYBAR_UNIT_PREFIX = "znertia-waybar"
 
 ALLOWED_THEMES = ("nord", "everforest")
 
@@ -1388,14 +1389,61 @@ def schedule_menu_refresh() -> None:
 
 
 def restart_waybar() -> None:
+    """Restart Waybar with a fresh Pango/fontconfig font map.
+
+    A CSS-only reload keeps the old process font map, so a font bundle
+    installed after Waybar started is missing and GTK silently falls back to
+    another Nerd Font with different glyph proportions. Launch the new bar in
+    its own transient user unit so it is not tied to a menu action's service
+    cgroup (Elephant runs actions from elephant.service), which would kill the
+    bar on a later menu-provider restart.
+    """
     old = pids_for_comm("waybar")
     terminate_pids(old)
     env = graphical_environment()
     if not env.get("WAYLAND_DISPLAY"):
         raise ThemeError("no Wayland display available for waybar")
+
+    waybar = shutil.which("waybar") or "waybar"
+    graphical_env = HOME / ".config/system-control/bin/graphical-env"
+    command = [waybar]
+    if graphical_env.is_file() and os.access(graphical_env, os.X_OK):
+        command = [str(graphical_env), waybar]
+
+    started_via_systemd = False
+    if shutil.which("systemd-run") is not None:
+        unit = f"{WAYBAR_UNIT_PREFIX}-{os.getpid()}-{int(time.time() * 1000)}"
+        result = run(
+            [
+                "systemd-run",
+                "--user",
+                "--collect",
+                f"--unit={unit}",
+                "--description=ZNERTIA Waybar",
+                *command,
+            ],
+            check=False,
+            timeout=15,
+            env=env,
+        )
+        started_via_systemd = result.returncode == 0
+
+    if started_via_systemd:
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            current = pids_for_comm("waybar")
+            if current:
+                time.sleep(0.2)
+                if pids_for_comm("waybar"):
+                    return
+                break
+            time.sleep(0.05)
+        raise ThemeError("waybar failed to start via systemd-run")
+
+    # Fallback for environments without a user systemd manager.
     with tempfile.TemporaryFile("w+", encoding="utf-8") as stderr_file:
         proc = subprocess.Popen(
-            ["waybar"],
+            [waybar],
             stdout=subprocess.DEVNULL,
             stderr=stderr_file,
             env=env,
@@ -1433,7 +1481,7 @@ def refresh_font_applications() -> list[str]:
     errors: list[str] = []
     for label, action in (
         ("mako", reload_mako),
-        ("waybar", reload_waybar_style),
+        ("waybar", restart_waybar),
         ("swayosd", restart_swayosd),
         ("walker", restart_walker),
     ):
@@ -1684,7 +1732,9 @@ def cmd_font_set(font_id: str, *, force: bool = False) -> int:
         install_symlinks()
         apply_font_settings(font_id, registry)
         reload_mako()
-        reload_waybar_style()
+        # Full restart, not CSS-only reload: Pango caches the font map per
+        # process, so a newly installed font needs a fresh Waybar process.
+        restart_waybar()
         restart_swayosd()
         restart_walker()
         atomic_write(STATE_FONT, font_id + "\n")

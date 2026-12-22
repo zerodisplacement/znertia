@@ -138,8 +138,8 @@ deleting anything to force convergence.
   `bootstrap/upstream.toml`.
 - Build/test-only packages are not runtime dependencies.
 - Waybar, foot, mako, swaybg, and Neovim come from Debian packages on a clean
-  system; Walker, Elephant, Elephant providers, and CaskaydiaCove are
-  user-local.
+  system; Walker, Elephant, Elephant providers, and the CaskaydiaCove and
+  JetBrainsMono Nerd Fonts are user-local.
 - User-local runtimes are versioned in place:
   `~/.local/share/walker-runtime/<version>`,
   `~/.local/share/elephant/<version>`, and

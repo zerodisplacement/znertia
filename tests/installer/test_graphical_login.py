@@ -44,6 +44,13 @@ class Workspace:
             "mono = \"CaskaydiaCove Nerd Font Mono\"\n"
             "css = \"monospace\"\n"
             "mono_css = \"monospace\"\n"
+            "size = 11\n\n"
+            "[fonts.jetbrains-mono]\n"
+            "label = \"JetBrainsMono Nerd Font\"\n"
+            "family = \"JetBrainsMono Nerd Font\"\n"
+            "mono = \"JetBrainsMono Nerd Font Mono\"\n"
+            "css = \"'JetBrainsMono Nerd Font', monospace\"\n"
+            "mono_css = \"'JetBrainsMono Nerd Font Mono', monospace\"\n"
             "size = 11\n",
             encoding="utf-8",
         )
@@ -383,6 +390,41 @@ class GraphicalLoginTests(unittest.TestCase):
             self.assertIn(f"file://{workspace.paths.background}", text)
             self.assertNotIn("{{", text)
             self.assertIn("gtkgreet.css.template", report.css_source)
+
+    def test_missing_generated_css_follows_active_jetbrains_font(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Workspace(Path(tmp))
+            (workspace.home / ".config/theme-system/generated/greetd/gtkgreet.css").unlink()
+            (workspace.home / ".config/theme-system/state/font").write_text(
+                "jetbrains-mono\n", encoding="utf-8"
+            )
+            runner = FakeRunner(handler_factory())
+            report = run_login(workspace, runner)
+            self.assertTrue(report.applied, report.warnings)
+            text = workspace.paths.css.read_text(encoding="utf-8")
+            self.assertIn(
+                '"JetBrainsMono Nerd Font Mono", "Noto Mono", monospace', text
+            )
+            self.assertNotIn("CaskaydiaCove", text)
+            self.assertNotIn("{{", text)
+
+    def test_builtin_fallback_css_follows_active_jetbrains_font(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Workspace(Path(tmp))
+            (workspace.home / ".config/theme-system/generated/greetd/gtkgreet.css").unlink()
+            (workspace.home / ".config/theme-system/state/font").write_text(
+                "jetbrains-mono\n", encoding="utf-8"
+            )
+            runner = FakeRunner(handler_factory())
+            report = run_login(workspace, runner, repo_root=None)
+            self.assertTrue(report.applied, report.warnings)
+            text = workspace.paths.css.read_text(encoding="utf-8")
+            self.assertIn(
+                '"JetBrainsMono Nerd Font Mono", "Noto Mono", monospace', text
+            )
+            self.assertNotIn("CaskaydiaCove", text)
+            self.assertNotIn("{{", text)
+            self.assertEqual(report.css_source, "built-in fallback")
 
     def test_background_without_repo_template_falls_back_to_palette_png(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

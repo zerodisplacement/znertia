@@ -21,7 +21,8 @@ build does and does not do.
 - A boot-time oneshot (`znertia-live-setup.service`) runs before `greetd` as
   the live user and invokes the existing installer stages:
   - Stage C `run_runtime` installs SHA-256 verified Walker, Elephant,
-    providers, and the CaskaydiaCove font from the ISO payload;
+    providers, and the CaskaydiaCove and JetBrainsMono Nerd Fonts from the ISO
+    payload;
   - Stage D `run_deploy` renders and deploys the ZNERTIA Hyprland desktop from
     `/usr/share/znertia`.
   It enables the deployed user units for `default.target` without requiring a

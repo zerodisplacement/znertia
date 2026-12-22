@@ -24,7 +24,7 @@ window {
   background-size: cover;
   background-position: center;
   color: @zn_fg;
-  font-family: "CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace;
+  font-family: "{{ font.mono }}", "Noto Mono", monospace;
   font-size: 16px;
 }
 
@@ -95,7 +95,7 @@ window {
   background-image: none;
   box-shadow: none;
   color: @zn_text;
-  font-family: "CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace;
+  font-family: "{{ font.mono }}", "Noto Mono", monospace;
   font-size: 16px;
   caret-color: @zn_fg;
 }
@@ -154,7 +154,7 @@ window {
   border-radius: 5px;
   box-shadow: none;
   color: @zn_text;
-  font-family: "CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace;
+  font-family: "{{ font.mono }}", "Noto Mono", monospace;
   font-size: 16px;
   padding: 19px 24px;
   min-width: 454px;

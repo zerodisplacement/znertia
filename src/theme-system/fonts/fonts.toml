@@ -17,3 +17,11 @@ mono = "CaskaydiaCove Nerd Font Mono"
 css = '"CaskaydiaCove Nerd Font", "CaskaydiaCove NF", monospace'
 mono_css = '"CaskaydiaCove Nerd Font Mono", "CaskaydiaCove NFM", monospace'
 size = 11
+
+[fonts.jetbrains-mono]
+label = "JetBrainsMono Nerd Font"
+family = "JetBrainsMono Nerd Font"
+mono = "JetBrainsMono Nerd Font Mono"
+css = '"JetBrainsMono Nerd Font", "JetBrainsMono NF", monospace'
+mono_css = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", monospace'
+size = 11

@@ -151,6 +151,7 @@ Declared in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml), including:
 - Elephant
 - Elephant provider `.so` files
 - CaskaydiaCove Nerd Font
+- JetBrainsMono Nerd Font
 
 ### ZNERTIA-managed desktop files
 Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [`src/`](../src/).

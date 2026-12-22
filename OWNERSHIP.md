@@ -60,7 +60,7 @@ Existing overrides stay at `<config-home>/znertia/overrides`. See
 | Walker runtime | `~/.local/share/walker-runtime/<version>/` | `runtime` | Fetched, verified by Stage C |
 | Elephant runtime | `~/.local/share/elephant/<version>/` | `runtime` | Fetched, verified by Stage C |
 | Elephant providers | `~/.config/elephant/providers/*.so` | `runtime` | Fetched, verified by Stage C |
-| Nerd Font files | `~/.local/share/fonts/CaskaydiaCove/` | `runtime` | Fetched, verified by Stage C |
+| Nerd Font files | `~/.local/share/fonts/{CaskaydiaCove,JetBrainsMono}/` | `runtime` | Fetched, verified by Stage C |
 | Debian applications | APT-managed paths | `runtime` | Installed by Stage B, not owned by deploy |
 | User overrides | `<config-home>/znertia/local.toml`, `<config-home>/znertia/overrides/`, `~/.local/share/znertia/overlays/` | `local` | Never committed; overrides are never deployed or deleted |
 | Browser, keyring, Flatpak, Trash, caches, logs | User data directories | `ignore` | Never touched |

@@ -163,7 +163,9 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 ~/.config/theme-system/bin/theme-engine.py font-list          # registered font ids/labels
 ~/.config/theme-system/bin/theme-engine.py font-current      # active font id
 ~/.config/theme-system/bin/theme-engine.py font-status caskaydia-cove
+~/.config/theme-system/bin/theme-engine.py font-status jetbrains-mono
 ~/.config/theme-system/bin/theme-engine.py font-set caskaydia-cove
+~/.config/theme-system/bin/theme-engine.py font-set jetbrains-mono
 ~/.config/theme-system/bin/theme-engine.py wallpapers              # list curated images (* = choice)
 ~/.config/theme-system/bin/theme-engine.py wallpaper-current       # resolved active image
 ~/.config/theme-system/bin/theme-engine.py wallpaper-set nord Lake.png
@@ -196,14 +198,16 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Target | Source of font | Refresh on `font-set` |
 |---|---|---|
 | Foot | `[main] font={{ font.foot }}` (Mono variant, fontconfig pattern) | New windows only; foot 1.28 cannot change family in an existing window. |
-| Waybar | `font.css` in generated CSS | Native `SIGUSR2` bar reset. |
+| Waybar | `font.css` in generated CSS | Full Waybar restart in a transient user unit so Pango loads a fresh font map (CSS-only reload cannot discover a newly installed font bundle). |
 | Walker | `font.mono-css` in generated CSS | `walker.service` restart (Walker 2.17 has no CSS file monitor). |
 | GTK 3 / GTK 4 / Nautilus | `font.css`, `gtk-font-name={{ font.pango }}` and gsettings `font-name` / `document-font-name` / `monospace-font-name` | gsettings is live; user CSS is read at app startup, so relaunch running GTK apps for CSS-only details. |
 | Mako | `font={{ font.pango }}` | `makoctl reload`. |
 | SwayOSD | `font.mono-css` in generated OSD stylesheet | `swayosd-server.service` restart. |
+| Hyprlock | `font.mono` in generated config | New lock-screen process reads the updated config. |
+| Greetd / gtkgreet | `font.mono` in generated `gtkgreet.css` | `font-set` refreshes the generated stylesheet; rerun the login stage to copy it to `/etc/greetd`. |
 | Wofi | `font.mono-css` (legacy rollback artifact) | Not active. |
 
-Font selection is stored in `state/font` and applied without touching theme, wallpaper, Hyprland or icon state. Both Nord and Everforest render from the active font, so theme switching preserves it.
+Current registered fonts are `caskaydia-cove` (CaskaydiaCove Nerd Font, default) and `jetbrains-mono` (JetBrainsMono Nerd Font). Font selection is stored in `state/font` and applied without touching theme, wallpaper, Hyprland or icon state. Both Nord and Everforest render from the active font, so theme switching preserves it.
 
 Preserved GNOME interface settings: `icon-theme`, `cursor-theme`, font antialiasing/hinting/rgba-order.
 
@@ -285,7 +289,7 @@ No other application configuration needs restoration. Do not use the older `hypr
 - Existing Foot windows keep their original colours and font family until reopened; foot 1.28 has no live family switch.
 - GTK user CSS is read at process startup; running GTK applications need a relaunch for CSS-only font details even though gsettings font keys update live.
 - Walker 2.17 has no CSS file monitor; `font-set` restarts `walker.service`, which closes any open Walker window.
-- Elephant caches the list of menu files at service startup. A newly registered font that creates a new menu file still requires `systemctl --user restart elephant.service` once; the theme engine now handles that restart only for the wallpaper selector it rewrites.
+- Elephant loads static TOML menus once at service startup. After deploying content changes to an existing menu such as `font-selector.toml` or the active-theme wallpaper selector, restart `elephant.service` once so the new entries are loaded (the theme engine schedules this automatically only for the wallpaper selector it rewrites on theme switches).
 - The selectors mark the active value with a plain-text status suffix; selected values remain plain ids.
 - Screenshots were captured from the running session; pixel-level visual comparison is not automated in this environment.
 - The Silent Hill 2 image is displayed unmodified; no recolouring was applied.

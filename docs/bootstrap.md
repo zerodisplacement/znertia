@@ -57,7 +57,7 @@ published.
    - **B — System preparation:** curated Debian packages, including Hyprland,
      desktop services, essential applications, and backports where required.
    - **C — Runtime installation:** SHA-256-verified Walker, Elephant, provider,
-     and CaskaydiaCove Nerd Font artifacts.
+     CaskaydiaCove and JetBrainsMono Nerd Font artifacts.
    - **D — Deployment:** managed configuration, generated themes/icons,
      wallpaper, wrappers, and service files with conflict detection and
      backups.

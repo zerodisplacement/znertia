@@ -191,7 +191,7 @@ These are derived and must never be edited by hand. Each is rendered from its ma
 | gsettings `org.gnome.desktop.interface color-scheme` | `default` → `prefer-dark`. |
 | gsettings `org.gnome.desktop.background picture-uri` | Set to the stable `generated/wallpaper/current` symlink. |
 | gsettings `org.gnome.desktop.background picture-uri-dark` | Set to the stable `generated/wallpaper/current` symlink. |
-| `fonts/fonts.toml` | New single authoritative font registry; one font today, extensible without menu edits. |
+| `fonts/fonts.toml` | New single authoritative font registry; registers CaskaydiaCove Nerd Font and JetBrainsMono Nerd Font, extensible without menu edits. |
 | `templates/**` | All font declarations replaced by registry tokens; new `elephant/font-selector.toml.template`, Foot `[main] font`. |
 | `~/.config/elephant/menus/font-selector.toml` | New managed symlink to `generated/elephant/font-selector.toml`. |
 | gsettings `org.gnome.desktop.interface font-name` / `document-font-name` / `monospace-font-name` | Set from the active font registry and included in backups/rollback. |

@@ -102,6 +102,7 @@
 **/*.ttf
 **/*.otf
 **/CaskaydiaCove/
+**/JetBrainsMono/
 
 # Local overlays and machine-specific overrides
 local/

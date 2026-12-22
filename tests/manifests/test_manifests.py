@@ -205,6 +205,42 @@ class UpstreamManifestTests(unittest.TestCase):
                 self.assertIn("license", entry)
                 self.assertTrue(entry["install_root"].startswith("~/"))
 
+    def test_jetbrains_mono_is_pinned_and_uncommitted(self) -> None:
+        fonts = {entry["name"]: entry for entry in self.data.get("font", [])}
+        self.assertIn("CaskaydiaCove Nerd Font", fonts)
+        self.assertIn("JetBrainsMono Nerd Font", fonts)
+        for name in ("CaskaydiaCove Nerd Font", "JetBrainsMono Nerd Font"):
+            entry = fonts[name]
+            with self.subTest(name=name):
+                self.assertEqual(entry["kind"], "font-bundle")
+                self.assertEqual(entry["version"], "3.5.1")
+                self.assertFalse(entry["committed"])
+                self.assertTrue(entry["url"].startswith(
+                    "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/"
+                ))
+                self.assertRegex(entry["checksum"], SHA256_RE)
+                self.assertRegex(entry["sha256"], SHA256_RE)
+                self.assertEqual(entry["checksum"], entry["sha256"])
+        jetbrains = fonts["JetBrainsMono Nerd Font"]
+        self.assertEqual(
+            jetbrains["install_root"], "~/.local/share/fonts/JetBrainsMono"
+        )
+        self.assertEqual(jetbrains["archive"], "JetBrainsMono.tar.xz")
+
+    def test_font_runtime_paths_are_declared(self) -> None:
+        import pathlib
+
+        deploy = load(pathlib.Path(__file__).resolve().parents[2] / "deploy" / "manifest.toml")
+        by_live = {entry["live"]: entry for entry in deploy["paths"]}
+        for live in (
+            "~/.local/share/fonts/CaskaydiaCove/",
+            "~/.local/share/fonts/JetBrainsMono/",
+        ):
+            with self.subTest(live=live):
+                entry = by_live[live]
+                self.assertEqual(entry["class"], "runtime")
+                self.assertEqual(entry["strategy"], "fetch-with-checksum")
+
     def test_required_commands(self) -> None:
         required = self.data["commands"]["required"]
         self.assertIn("python3", required)

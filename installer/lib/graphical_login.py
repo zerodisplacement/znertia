@@ -156,7 +156,7 @@ window {
   background-size: cover;
   background-position: center;
   color: @zn_fg;
-  font-family: "CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace;
+  font-family: "{{ font.mono }}", "Noto Mono", monospace;
   font-size: 16px;
 }
 
@@ -227,7 +227,7 @@ window {
   background-image: none;
   box-shadow: none;
   color: @zn_text;
-  font-family: "CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace;
+  font-family: "{{ font.mono }}", "Noto Mono", monospace;
   font-size: 16px;
   caret-color: @zn_fg;
 }
@@ -286,7 +286,7 @@ window {
   border-radius: 5px;
   box-shadow: none;
   color: @zn_text;
-  font-family: "CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace;
+  font-family: "{{ font.mono }}", "Noto Mono", monospace;
   font-size: 16px;
   padding: 19px 24px;
   min-width: 454px;
@@ -583,10 +583,10 @@ def _load_font_mono(home: Path | None) -> str:
     fonts = doc.get("fonts")
     if not isinstance(fonts, dict) or not fonts:
         return "monospace"
-    if not font_id:
+    if font_id not in fonts:
         meta = doc.get("meta")
-        if isinstance(meta, dict):
-            font_id = str(meta.get("default") or "")
+        default = str(meta.get("default") or "") if isinstance(meta, dict) else ""
+        font_id = default if default in fonts else sorted(fonts)[0]
     entry = fonts.get(font_id)
     if not isinstance(entry, dict):
         return "monospace"
@@ -662,7 +662,7 @@ def _greeter_css(
     try:
         return _render_template(FALLBACK_CSS, palette, font), "built-in fallback"
     except (ValueError, KeyError):
-        return FALLBACK_CSS, "built-in fallback"
+        return FALLBACK_CSS.replace("{{ font.mono }}", font), "built-in fallback"
 
 
 def _solid_png(color: str) -> bytes:

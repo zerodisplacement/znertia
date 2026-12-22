@@ -18,6 +18,7 @@ its own release channel and recorded in [`bootstrap/upstream.toml`](../bootstrap
 | Satty | Screenshot annotation editor | User-local release | MPL-2.0, see `third_party/licenses/satty-MPL-2.0.txt` |
 | Neovim | Editor | User-local archive | Record required |
 | CaskaydiaCove Nerd Font | Terminal/UI font | User-local font bundle | SIL Open Font License 1.1 |
+| JetBrainsMono Nerd Font | Terminal/UI font | User-local font bundle | SIL Open Font License 1.1 |
 | Lucide icons | Interface icons | Source assets under theme system | ISC, see `src/theme-system/icons/LICENSES/lucide-ISC.txt` |
 | Feather icons | Derived interface icons | Source assets under theme system | MIT, see `src/theme-system/icons/LICENSES/feather-MIT.txt` |
 

@@ -1,0 +1,6 @@
+# ZNERTIA APT preferences.
+# Backports are explicitly lower priority than stable/security; ZNERTIA only
+# targets trixie-backports for packages declared under [apt.backports].
+Package: *
+Pin: release a=trixie-backports
+Pin-Priority: 100

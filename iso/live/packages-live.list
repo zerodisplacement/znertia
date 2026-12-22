@@ -19,6 +19,9 @@ systemd-sysv
 dbus-user-session
 python3
 rsync
+git
+gnupg
+gpgv
 apt-utils
 dpkg-dev
 tar
@@ -78,6 +81,8 @@ dmidecode
 parted
 gdisk
 dosfstools
+btrfs-progs
+pkexec
 e2fsprogs
 rsync
 util-linux

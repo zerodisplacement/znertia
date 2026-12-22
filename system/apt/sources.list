@@ -1,0 +1,7 @@
+# ZNERTIA Debian 13 (trixie) package sources.
+# Updated by the ZNERTIA update manager; direct edits are preserved as
+# overrides under /var/lib/znertia/overrides when the system layer updates.
+deb https://deb.debian.org/debian trixie main contrib non-free-firmware
+deb https://deb.debian.org/debian trixie-updates main contrib non-free-firmware
+deb https://security.debian.org/debian-security trixie-security main contrib non-free-firmware
+deb https://deb.debian.org/debian trixie-backports main contrib non-free-firmware

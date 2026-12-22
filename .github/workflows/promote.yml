@@ -1,0 +1,290 @@
+name: Promote stable release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Stable version without leading v (for example 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stable-release-promotion
+  cancel-in-progress: false
+
+env:
+  PINNED_RELEASE_KEY: deploy/keys/release-signing-key.asc
+  PINNED_RELEASE_FINGERPRINT: D957DAC6A80EB81B8EA9C4CF308C4AB9AC71DDAF
+
+jobs:
+  promote:
+    name: Validate main and create signed release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      revision: ${{ steps.meta.outputs.revision }}
+
+    steps:
+      - name: Refuse promotion outside main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Stable releases can only be promoted from main (got $GITHUB_REF)"
+            exit 1
+          fi
+
+      - name: Checkout main with tags
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Validate version, revision, and unused tag
+        id: meta
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          tag="v${VERSION#v}"
+          if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Version must be a stable MAJOR.MINOR.PATCH value (got '$VERSION')"
+            exit 1
+          fi
+          revision="$(git rev-parse HEAD)"
+          if [ "$(git rev-parse origin/main)" != "$revision" ]; then
+            echo "::error::Checked-out commit is not the current origin/main head"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tag $tag already exists locally"
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "::error::Tag $tag already exists on the remote"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Validate source tree before tagging
+        run: |
+          test -z "$(git status --porcelain)"
+          sh -n install.sh
+          python3 -m compileall -q installer deploy tests
+          python3 -m unittest discover -s tests -t . -v
+
+      - name: Verify pinned public release key
+        run: |
+          python3 - <<'PY'
+          from deploy import signing
+
+          key = signing.load_pinned_key()
+          assert b"-----BEGIN PGP PUBLIC KEY BLOCK-----" in key
+          assert b"PRIVATE KEY" not in key
+          print("Pinned public release key is present and contains no private material.")
+          PY
+          public_fpr="$(gpg --batch --with-colons --import-options show-only \
+            --import "$PINNED_RELEASE_KEY" 2>/dev/null | \
+            awk -F: '$1=="fpr" {print $10; exit}')"
+          if [ "$public_fpr" != "$PINNED_RELEASE_FINGERPRINT" ]; then
+            echo "::error::Pinned public key fingerprint '$public_fpr' does not match the expected release fingerprint"
+            exit 1
+          fi
+
+      - name: Import private signing key into isolated keyring
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.ZNERTIA_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::Secret ZNERTIA_RELEASE_SIGNING_KEY is not configured; refusing to create an unsigned stable release"
+            exit 1
+          fi
+          GNUPGHOME="$(mktemp -d "$RUNNER_TEMP/znertia-release-gnupg-XXXXXX")"
+          chmod 0700 "$GNUPGHOME"
+          export GNUPGHOME
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --quiet --import
+          secret_fpr="$(gpg --batch --with-colons --list-secret-keys 2>/dev/null | \
+            awk -F: '$1=="fpr" {print $10; exit}')"
+          if [ "$secret_fpr" != "$PINNED_RELEASE_FINGERPRINT" ]; then
+            echo "::error::Configured signing key does not match the pinned release public key"
+            exit 1
+          fi
+          if ! gpg --batch --with-colons --list-secret-keys "$PINNED_RELEASE_FINGERPRINT" \
+            | grep -q '^sec:'; then
+            echo "::error::Configured release secret has no usable primary secret key"
+            exit 1
+          fi
+
+      - name: Create, verify, and push signed annotated tag
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          REVISION: ${{ steps.meta.outputs.revision }}
+        run: |
+          git config user.name "ZNERTIA Release"
+          git config user.email "release@znertia.invalid"
+          git tag -s "$TAG" -m "ZNERTIA $TAG" "$REVISION"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from deploy.signing import verify_release_tag
+
+          signature = verify_release_tag(Path.cwd(), os.environ["REVISION"])
+          if signature.tag != os.environ["TAG"]:
+              raise SystemExit(
+                  f"verified tag {signature.tag!r} does not match {os.environ['TAG']!r}"
+              )
+          print(f"Verified signed tag {signature.tag} on {signature.commit}")
+          PY
+          git push origin "refs/tags/$TAG"
+
+      - name: Remove signing key material
+        if: always()
+        run: |
+          if [ -n "${GNUPGHOME:-}" ] && [ -d "$GNUPGHOME" ]; then
+            gpgconf --homedir "$GNUPGHOME" --kill all >/dev/null 2>&1 || true
+            rm -rf "$GNUPGHOME"
+          fi
+
+  build-iso:
+    name: Build and verify stable ISO
+    needs: promote
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+      options: --privileged --security-opt seccomp=unconfined
+    timeout-minutes: 180
+
+    steps:
+      - name: Install git for checkout
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - name: Checkout signed release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.promote.outputs.tag }}
+
+      - name: Install build prerequisites
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            python3 \
+            live-build debootstrap squashfs-tools xorriso \
+            librsvg2-bin fonts-dejavu-core dpkg-dev apt-utils wget \
+            grub-common grub-efi-amd64-bin grub-pc-bin mtools dosfstools
+
+      - name: Check ISO build prerequisites
+        run: sh iso/scripts/build.sh --check
+
+      - name: Build stable ISO in isolated directories
+        run: |
+          sh iso/scripts/build.sh \
+            --build-dir /tmp/znertia-iso-build \
+            --output-dir /tmp/znertia-iso-output
+
+      - name: Verify ISO exists, is non-empty, and checksum matches
+        run: |
+          iso=/tmp/znertia-iso-output/znertia-amd64.hybrid.iso
+          sum=/tmp/znertia-iso-output/znertia-amd64.hybrid.iso.sha256
+          test -s "$iso"
+          test -s "$sum"
+          ( cd /tmp/znertia-iso-output && sha256sum -c znertia-amd64.hybrid.iso.sha256 )
+          python3 iso/scripts/verify-iso.py "$iso" --checksum "$sum" --check-squashfs
+          ls -lh "$iso" "$sum"
+
+      - name: Upload stable ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: znertia-stable-iso
+          path: |
+            /tmp/znertia-iso-output/znertia-amd64.hybrid.iso
+            /tmp/znertia-iso-output/znertia-amd64.hybrid.iso.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish verified stable release
+    needs: [promote, build-iso]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+
+    steps:
+      - name: Checkout signed release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.promote.outputs.tag }}
+
+      - name: Install ISO verification tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xorriso squashfs-tools
+
+      - name: Download stable ISO artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: znertia-stable-iso
+          path: dist
+
+      - name: Verify artifacts and sign checksum with pinned release key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.ZNERTIA_RELEASE_SIGNING_KEY }}
+          TAG: ${{ needs.promote.outputs.tag }}
+        run: |
+          set -euo pipefail
+          iso="dist/znertia-amd64.hybrid.iso"
+          sum="dist/znertia-amd64.hybrid.iso.sha256"
+          test -s "$iso"
+          test -s "$sum"
+          ( cd dist && sha256sum -c znertia-amd64.hybrid.iso.sha256 )
+          python3 iso/scripts/verify-iso.py "$iso" --checksum "$sum" --check-squashfs
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::Secret ZNERTIA_RELEASE_SIGNING_KEY is not configured; refusing to publish unsigned artifacts"
+            exit 1
+          fi
+          workdir="$(mktemp -d "$RUNNER_TEMP/znertia-publish-XXXXXX")"
+          export GNUPGHOME="$workdir/gnupg"
+          mkdir -m 0700 "$GNUPGHOME"
+          cleanup() {
+            gpgconf --homedir "$GNUPGHOME" --kill all >/dev/null 2>&1 || true
+            rm -rf "$workdir"
+          }
+          trap cleanup EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --quiet --import
+          secret_fpr="$(gpg --batch --with-colons --list-secret-keys 2>/dev/null | \
+            awk -F: '$1=="fpr" {print $10; exit}')"
+          if [ "$secret_fpr" != "$PINNED_RELEASE_FINGERPRINT" ]; then
+            echo "::error::Configured signing key does not match the pinned release public key"
+            exit 1
+          fi
+          gpg --batch --yes --armor --detach-sign \
+            --local-user "$PINNED_RELEASE_FINGERPRINT" \
+            --output "$sum.asc" "$sum"
+          gpg --batch --yes --dearmor --output "$workdir/pinned-keyring.gpg" "$PINNED_RELEASE_KEY"
+          gpgv --keyring "$workdir/pinned-keyring.gpg" "$sum.asc" "$sum"
+          test -s "$sum.asc"
+
+      - name: Create GitHub release with verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.promote.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            dist/znertia-amd64.hybrid.iso \
+            dist/znertia-amd64.hybrid.iso.sha256 \
+            dist/znertia-amd64.hybrid.iso.sha256.asc \
+            deploy/keys/release-signing-key.asc \
+            --verify-tag \
+            --title "ZNERTIA $TAG" \
+            --generate-notes

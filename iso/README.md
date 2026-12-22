@@ -59,14 +59,18 @@ build does and does not do.
 - **Privileged disk backend** (`installer/disk/`): read-only whole-disk
   discovery refuses mounted, read-only, swap/held, changed, or undersized
   (< 12 GiB) disks before any command. After confirmation it creates a GPT
-  disk with 1 MiB BIOS boot, 512 MiB FAT32 EFI System partition, and ext4
-  root, copies the complete live Debian/ZNERTIA filesystem, writes fstab,
+  disk with 1 MiB BIOS boot, 512 MiB FAT32 EFI System partition, and Btrfs
+  root subvolumes (`@`, `@home`, `@snapshots`), copies the complete live
+  Debian/ZNERTIA filesystem, writes fstab,
   hostname, hosts, locale, keymap, timezone, and accounts (both the user and
   root passwords are sent via stdin only), cleans live-only units, deploys ZNERTIA
   runtime/assets and graphical login using the existing installer stages in
-  a chroot, regenerates initramfs, installs GRUB UEFI (with no-NVRAM and
-  removable fallbacks and best-effort BIOS), generates grub.cfg, syncs, and
-  unmounts all mounts even on failure.
+  a chroot, applies the update-support system manifest (privileged helper,
+  Polkit policy, rollback verification service/timer, APT sources/preferences,
+  pinned release key, `/usr/share/znertia`, and seeded `system-state.json`),
+  regenerates initramfs, installs GRUB UEFI (with no-NVRAM and removable
+  fallbacks and best-effort BIOS), generates grub.cfg, syncs, and unmounts all
+  mounts even on failure.
 - The password is never passed in argv, logged, or included in public plan
   serialization; destructive commands run only in the root backend, never in
   the TUI process.
@@ -85,6 +89,10 @@ build does and does not do.
   available; no ZNERTIA signing key is implemented.
 - Physical hardware boot/installation acceptance is still required on real
   hardware; automated tests and VM smoke checks are not a substitute.
+- The Btrfs subvolume layout and seeded update/rollback support are implemented
+  and unit-tested; a newly built ISO must pass the QEMU update lifecycle
+  acceptance matrix in [`../docs/testing.md`](../docs/testing.md) before stable
+  promotion. The existing baseline ISO predates these changes.
 - Build and tests never open a real block device for writing. Never run the
   installer against disks containing valuable data.
 

@@ -39,6 +39,7 @@ from .engine import (
 )
 from .engine import Operation, Plan
 from .plan import PlanConflict
+from .privileged import HELPER_PATH, HelperClient, PrivilegedError, helper_available
 from installer.stages.deploy import plan_deploy
 
 REPO_URL = "https://github.com/zerodisplacement/znertia.git"
@@ -307,6 +308,7 @@ class UpdateResult:
     message: str = ""
     recovery: str = ""
     timestamp: str = field(default_factory=_now)
+    packages_updated: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -476,6 +478,11 @@ class UpdateEngine:
         validator: Validator | None = None,
         generator: Callable[[Path, Any], None] | None = None,
         allow_local_remote: bool = False,
+        privileged: Any | None = None,
+        use_helper: bool | None = None,
+        helper_client_factory: Callable[[], Any] | None = None,
+        runtime_installer: Callable[..., Any] | None = None,
+        install_marker: Path | None = None,
     ) -> None:
         self.repo_root = Path(repo_root) if repo_root is not None else Path.cwd()
         self.home = Path(home) if home is not None else Path.home()
@@ -494,6 +501,44 @@ class UpdateEngine:
         self.validator = validator
         self.generator = generator
         self.allow_local_remote = allow_local_remote
+        self.runtime_installer = runtime_installer
+        self.use_helper = False
+        self.privileged: Any | None = None
+        if privileged is not None:
+            self.privileged = privileged
+            self.use_helper = True
+        elif use_helper is True:
+            if helper_client_factory is not None:
+                self.privileged = helper_client_factory()
+                self.use_helper = True
+            elif helper_available():
+                self.privileged = HelperClient()
+                self.use_helper = True
+            else:
+                raise UpdateError(
+                    "privileged update helper is not installed; cannot perform a system update",
+                    recovery="Repair the ZNERTIA update support files or reinstall from a current ISO.",
+                )
+        elif use_helper is False:
+            self.use_helper = False
+        else:
+            marker = (
+                Path(install_marker)
+                if install_marker is not None
+                else Path("/var/lib/znertia/install.json")
+            )
+            if not allow_local_remote and marker.is_file():
+                if helper_client_factory is not None:
+                    self.privileged = helper_client_factory()
+                    self.use_helper = True
+                elif helper_available():
+                    self.privileged = HelperClient()
+                    self.use_helper = True
+                else:
+                    raise UpdateError(
+                        "installed system requires the privileged update helper, but it is missing",
+                        recovery="Reinstall or repair /usr/libexec/znertia-update-helper, then retry.",
+                    )
         self.state_path = self.state_dir / STATE_NAME
         self.transaction_path = self.state_dir / TRANSACTION_NAME
         self.deploy_state_path, self.backup_root, self.deploy_lock_path = self._deploy_paths()
@@ -664,17 +709,801 @@ class UpdateEngine:
             + [f"invalid override: {item}" for item in plan.override_errors]
         )
 
-    def recover_interrupted(self, *, on_progress: Progress | None = None) -> bool:
+    # -- privileged helper orchestration ----------------------------------
+
+    def _helper_client(self) -> Any:
+        if not self.use_helper or self.privileged is None:
+            raise UpdateError("privileged update helper is not enabled for this update engine")
+        return self.privileged
+
+    def _helper_call(
+        self,
+        verb: str,
+        *,
+        on_progress: Progress | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        client = self._helper_client()
+        method = getattr(client, verb, None)
+        if method is None:
+            raise UpdateError(f"privileged update helper does not implement {verb!r}")
+        if on_progress is not None:
+            try:
+                payload = method(on_progress=on_progress, **kwargs)
+            except TypeError as exc:
+                if "on_progress" not in str(exc):
+                    raise
+                payload = method(**kwargs)
+        else:
+            payload = method(**kwargs)
+        if not isinstance(payload, Mapping):
+            raise UpdateError(f"privileged update helper returned malformed {verb!r} result")
+        return dict(payload)
+
+    def _raise_privileged(self, exc: PrivilegedError, *, context: str = "") -> None:
+        code = str(getattr(exc, "code", "") or "")
+        message = str(getattr(exc, "message", "") or str(exc))
+        recovery = str(getattr(exc, "recovery", "") or "")
+        conflicts = getattr(exc, "conflicts", [])
+        detail = message
+        if isinstance(conflicts, list) and conflicts:
+            parts: list[str] = []
+            for item in conflicts:
+                if isinstance(item, Mapping):
+                    live = str(item.get("live", "") or item.get("path", ""))
+                    reason = str(item.get("reason", "") or "")
+                    saved = str(item.get("saved_copy", "") or item.get("backup", "") or "")
+                    label = live + (f": {reason}" if reason else "")
+                    if saved:
+                        label += f" (saved copy: {saved})"
+                    parts.append(label or str(item))
+                else:
+                    parts.append(str(item))
+            detail = message + ": " + "; ".join(parts)
+        if context:
+            detail = f"{context}: {detail}"
+        if code == "conflict":
+            raise UpdateConflict(
+                detail,
+                hint=recovery,
+                recovery=recovery or "Resolve conflicts explicitly; originals were preserved and no force mode is used.",
+            ) from exc
+        raise UpdateError(detail, recovery=recovery) from exc
+
+    def _runtime_snapshot_roots(self, checkout: Path) -> list[Path]:
+        try:
+            from deploy.manifest import expand_path
+            from installer.lib.upstream import load_upstream
+
+            upstream = load_upstream(checkout / "bootstrap" / "upstream.toml")
+        except Exception:  # noqa: BLE001 - runtime manifest is optional in minimal checkouts
+            return []
+        candidates: list[Path] = []
+        for spec in (*upstream.runtimes, *upstream.fonts):
+            try:
+                root = expand_path(spec.install_root, self.home)
+            except Exception:  # noqa: BLE001 - invalid optional runtime entry
+                continue
+            if root not in candidates:
+                candidates.append(root)
+        ordered = sorted(candidates, key=lambda item: len(item.parts))
+        roots: list[Path] = []
+        for candidate in ordered:
+            if any(candidate == existing or existing in candidate.parents for existing in roots):
+                continue
+            roots.append(candidate)
+        return roots
+
+    def _run_runtime_phase(self, checkout: Path, progress: Progress) -> Any:
+        if self.runtime_installer is not None:
+            return self.runtime_installer(
+                repo_root=checkout,
+                home=self.home,
+                env=self.env,
+                on_progress=progress,
+            )
+        from installer.lib.log import Logger
+        from installer.lib.runner import Runner
+        from installer.stages.runtime import run_runtime
+
+        logger = Logger(quiet=True)
+        try:
+            report = run_runtime(
+                repo_root=checkout,
+                home=self.home,
+                logger=logger,
+                runner=Runner(logger=None, env=dict(self.env)),
+                offline=False,
+            )
+        finally:
+            logger.close()
+        progress(
+            f"Runtime artifacts: {len(report.skipped)} already current, "
+            f"{len(report.installed)} installed"
+        )
+        return {
+            "installed": list(report.installed),
+            "skipped": list(report.skipped),
+            "planned": list(report.planned),
+            "unresolved": list(report.unresolved),
+        }
+
+    def _apply_user_plan(
+        self,
+        checkout: Path,
+        plan: Plan,
+        tokens: Mapping[str, str],
+        transaction_id: str,
+        progress: Progress,
+    ) -> tuple[list[str], int, str]:
+        engine = DeployEngine(
+            repo_root=checkout,
+            home=self.home,
+            state_path=self.deploy_state_path,
+            backup_root=self.backup_root,
+            generator=self.generator
+            or _default_generator(
+                checkout=checkout,
+                home=self.home,
+                state_dir=self.state_dir,
+                tokens=tokens,
+                session_id=self.session_id,
+                theme=self.theme,
+                env=self.env,
+                local_path=self.local_path or self._default_local_profile(),
+            ),
+            logger=None,
+            install_id=transaction_id,
+            lock_path=None,
+        )
+        with _FileLock(self.deploy_lock_path):
+            result = engine.apply(plan)
+        return (
+            list(result.changed),
+            int(result.unchanged),
+            str(result.backup_dir or ""),
+        )
+
+    def _recover_helper_transaction(
+        self, transaction: Mapping[str, Any], progress: Progress
+    ) -> bool:
+        entries_raw = transaction.get("snapshot", [])
+        if not isinstance(entries_raw, list):
+            raise UpdateRollbackError(
+                "interrupted update snapshot is malformed",
+                recovery=f"snapshot transaction retained at {self.transaction_path}",
+            )
+        try:
+            if entries_raw:
+                _restore_snapshot(entries_raw)
+                progress("Restored user files from interrupted update snapshot")
+        except BaseException as exc:
+            if isinstance(exc, UpdateRollbackError):
+                raise
+            raise UpdateRollbackError(
+                f"cannot recover interrupted user files: {exc}",
+                recovery=f"snapshot transaction retained at {self.transaction_path}",
+            ) from exc
+        try:
+            helper_result = self._helper_call("recover", on_progress=progress)
+        except PrivilegedError as exc:
+            raise UpdateRollbackError(
+                f"cannot recover interrupted system transaction: {exc.message}",
+                recovery=exc.recovery or f"transaction retained at {self.transaction_path}",
+            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise UpdateRollbackError(
+                f"cannot recover interrupted system transaction: {exc}",
+                recovery=f"transaction retained at {self.transaction_path}",
+            ) from exc
+
+        state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
+        transaction_id = str(transaction.get("id", "") or "")
+        history = state.get("history", []) if isinstance(state.get("history", []), list) else []
+        if transaction_id:
+            history = [
+                item
+                for item in history
+                if not (isinstance(item, dict) and item.get("id") == transaction_id)
+            ]
+        previous_revision = str(transaction.get("previous_revision", "") or "")
+        transaction_channel = str(transaction.get("repo_ref", "") or self.remote_ref)
+        revisions = self._revisions_with(state, transaction_channel, previous_revision)
+        recovered_updates: dict[str, Any] = {
+            "schema_version": SCHEMA_VERSION,
+            "phase": "idle",
+            "last_result": "recovered_interrupted",
+            "last_failure": "previous update was interrupted; original files restored",
+            "recovered_at": _now(),
+            "installed_revisions": revisions,
+            "history": history[-HISTORY_LIMIT:],
+        }
+        if transaction.get("previous_revision") is not None:
+            if transaction_channel == self.remote_ref:
+                recovered_updates["installed_revision"] = previous_revision
+                recovered_updates["available_revision"] = previous_revision
+        if transaction.get("previous_last_successful_update") is not None:
+            recovered_updates["last_successful_update"] = str(
+                transaction.get("previous_last_successful_update") or ""
+            )
+        state.update(recovered_updates)
+        self._save_state(state)
+        self.transaction_path.unlink(missing_ok=True)
+        if isinstance(helper_result, Mapping) and helper_result.get("notes"):
+            notes = "; ".join(str(item) for item in helper_result.get("notes", [])[:3])
+            if notes:
+                progress(notes)
+        progress("Recovered interrupted update")
+        return True
+
+    def _apply_via_helper(
+        self,
+        *,
+        intended: str,
+        previous_revision: str,
+        state: Mapping[str, Any],
+        previous_last_successful_update: str,
+        progress: Progress,
+    ) -> UpdateResult:
+        with _checkout(self.repo_url, self.remote_ref, intended) as checkout:
+            progress("Building incremental deployment plan…")
+            plan, tokens = self._plan(checkout)
+            fatal = self._fatal_lines(plan)
+            if plan.conflicts:
+                raise UpdateConflict(
+                    "deployment conflicts; no files were changed",
+                    hint="; ".join(fatal[:5]),
+                    recovery="Resolve conflicts explicitly, preserving user-owned files and overrides; then check again.",
+                )
+            if plan.missing_sources or plan.override_errors:
+                raise UpdateError(
+                    "unsafe deployment plan; no files were changed",
+                    hint="; ".join(fatal[:5]),
+                    recovery="Repair source/override problems, then run check again.",
+                )
+
+            material = _material_changes(plan)
+            generated = [op for op in plan.operations if op.action is Action.GENERATE]
+            changed_components = _component_names(plan.operations)
+
+            progress("Requesting authorization and pre-update snapshot…")
+            try:
+                snapshot_payload = self._helper_call(
+                    "snapshot",
+                    channel=self.remote_ref,
+                    revision=intended,
+                    on_progress=progress,
+                )
+            except PrivilegedError as exc:
+                self._raise_privileged(exc)
+
+            transaction_id = str(snapshot_payload.get("transaction_id", "") or "")
+            if not transaction_id:
+                raise UpdateError(
+                    "privileged update helper returned no transaction id",
+                    recovery="No user files were changed. Run recover and try again.",
+                )
+            target_revision = str(snapshot_payload.get("target_revision", intended) or intended).lower()
+            if target_revision != intended:
+                try:
+                    self._helper_call("recover", on_progress=progress)
+                except Exception:  # noqa: BLE001
+                    pass
+                raise UpdateError(
+                    "privileged update helper verified an unexpected target revision",
+                    recovery="No user files were changed. Check the channel and retry.",
+                )
+            helper_previous = str(snapshot_payload.get("previous_revision", "") or "").lower()
+            if _SHA_RE.fullmatch(helper_previous):
+                previous_revision = helper_previous
+            snapshot_info = snapshot_payload.get("snapshot", {})
+            if not isinstance(snapshot_info, Mapping):
+                snapshot_info = {}
+            helper_snapshot_name = (
+                str(snapshot_info.get("name", "") or "")
+                if snapshot_info.get("kind") == "btrfs"
+                else ""
+            )
+
+            snapshot_dir = self.backup_root / "update-transactions" / transaction_id
+            marker_payload: dict[str, Any] = {
+                "schema_version": SCHEMA_VERSION,
+                "id": transaction_id,
+                "helper_transaction": True,
+                "phase": "applying",
+                "started_at": _now(),
+                "previous_revision": previous_revision,
+                "target_revision": intended,
+                "repo_url": self.repo_url,
+                "repo_ref": self.remote_ref,
+                "snapshot": [],
+                "snapshot_dir": str(snapshot_dir),
+                "helper_snapshot": helper_snapshot_name,
+                "previous_last_successful_update": previous_last_successful_update,
+            }
+            snapshot_entries: list[SnapshotEntry] = []
+            marker_written = False
+            applied_changed: list[str] = []
+            unchanged = 0
+            validation_checks: list[str] = []
+            system_warnings: list[str] = []
+            backup_dir = str(snapshot_dir)
+            runtime_summary: Any = {}
+            services_summary: Any = {}
+            package_summary: dict[str, Any] = {}
+            try:
+                _atomic_write_json(self.transaction_path, marker_payload)
+                marker_written = True
+
+                progress("Updating declared Debian packages…")
+                package_payload = self._helper_call(
+                    "packages",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    on_progress=progress,
+                )
+                package_result = package_payload.get("packages", {})
+                if isinstance(package_result, Mapping):
+                    raw_package_summary = package_result.get("changes", {})
+                    if isinstance(raw_package_summary, Mapping):
+                        package_summary = dict(raw_package_summary)
+
+                progress("Applying system layer…")
+                system_payload = self._helper_call(
+                    "system",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    on_progress=progress,
+                )
+                system_result = system_payload.get("system", {})
+                if not isinstance(system_result, Mapping):
+                    system_result = {}
+                applied_changed.extend(str(item) for item in system_result.get("changed", []) or [])
+                unchanged += int(system_result.get("unchanged", 0) or 0)
+                system_warnings.extend(str(item) for item in system_result.get("warnings", []) or [])
+
+                # Snapshot user-owned inputs before mutating runtime or config.
+                user_paths: list[Path] = [operation.live for operation in material]
+                if generated:
+                    user_paths.append(generated[0].live)
+                user_paths.append(self.deploy_state_path)
+                user_paths.extend(self._runtime_snapshot_roots(checkout))
+                snapshot_entries = _snapshot_paths(user_paths, snapshot_dir)
+                marker_payload.update(
+                    {
+                        "phase": "runtime",
+                        "snapshot": [item.to_dict() for item in snapshot_entries],
+                        "snapshot_dir": str(snapshot_dir),
+                    }
+                )
+                _atomic_write_json(self.transaction_path, marker_payload)
+
+                self._helper_call(
+                    "begin_phase",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    phase="runtime",
+                    on_progress=progress,
+                )
+                progress("Updating user runtime artifacts…")
+                runtime_summary = self._run_runtime_phase(checkout, progress)
+                self._helper_call(
+                    "complete_phase",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    phase="runtime",
+                    on_progress=progress,
+                )
+
+                self._helper_call(
+                    "begin_phase",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    phase="user",
+                    on_progress=progress,
+                )
+                progress(f"Applying {len(material)} changed item(s)…")
+                user_changed, user_unchanged, user_backup = self._apply_user_plan(
+                    checkout, plan, tokens, transaction_id, progress
+                )
+                applied_changed.extend(user_changed)
+                unchanged += user_unchanged
+                if user_backup:
+                    backup_dir = user_backup
+                self._helper_call(
+                    "complete_phase",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    phase="user",
+                    on_progress=progress,
+                )
+
+                marker_payload["phase"] = "migrations"
+                _atomic_write_json(self.transaction_path, marker_payload)
+                progress("Running versioned migrations…")
+                self._helper_call(
+                    "migrate",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    on_progress=progress,
+                )
+
+                marker_payload["phase"] = "validation"
+                _atomic_write_json(self.transaction_path, marker_payload)
+                progress("Validating deployment…")
+                helper_validation = self._helper_call(
+                    "validate",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    on_progress=progress,
+                )
+                validation_result = helper_validation.get("validation", {})
+                if isinstance(validation_result, Mapping):
+                    validation_checks.extend(
+                        str(item) for item in validation_result.get("checks", []) or []
+                    )
+                validation_checks.extend(self._validate(checkout, plan, tokens))
+
+                marker_payload["phase"] = "services"
+                _atomic_write_json(self.transaction_path, marker_payload)
+                progress("Restarting affected services…")
+                services_payload = self._helper_call(
+                    "services",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    on_progress=progress,
+                )
+                services_summary = services_payload.get("services", {})
+
+                marker_payload["phase"] = "finalize"
+                _atomic_write_json(self.transaction_path, marker_payload)
+                final_payload = self._helper_call(
+                    "finalize",
+                    transaction_id=transaction_id,
+                    channel=self.remote_ref,
+                    revision=intended,
+                    on_progress=progress,
+                )
+                finalized_revision = str(
+                    final_payload.get("installed_revision", intended) or intended
+                ).lower()
+                if finalized_revision != intended:
+                    raise UpdateError(
+                        "privileged update helper finalized an unexpected revision",
+                        recovery="Inspect /var/lib/znertia/install.json and run recover before retrying.",
+                    )
+
+                timestamp = _now()
+                packages_updated = int(package_summary.get("total", 0) or 0)
+                runtime_installed = (
+                    len(runtime_summary.get("installed", []) or [])
+                    if isinstance(runtime_summary, Mapping)
+                    else 0
+                )
+                did_change = bool(
+                    intended != previous_revision
+                    or packages_updated
+                    or applied_changed
+                    or runtime_installed
+                )
+                final_status = "updated" if did_change else "up_to_date"
+                if intended != previous_revision:
+                    result_message = f"Updated ZNERTIA to {_short(intended)}."
+                    if packages_updated:
+                        result_message += f" {packages_updated} Debian package(s) also updated."
+                elif packages_updated:
+                    result_message = f"System updated. {packages_updated} Debian package(s) changed."
+                elif did_change:
+                    result_message = "System updated. ZNERTIA runtime or configuration changed."
+                else:
+                    result_message = "Everything is up to date. ZNERTIA and Debian packages are current."
+                latest_state = (
+                    self._load_state()
+                    if self.state_path.is_file()
+                    else dict(state)
+                )
+                history = (
+                    latest_state.get("history", [])
+                    if isinstance(latest_state.get("history", []), list)
+                    else []
+                )
+                if did_change:
+                    history.append({
+                        "id": transaction_id,
+                        "timestamp": timestamp,
+                        "status": final_status,
+                        "channel": self.remote_ref,
+                        "revision": intended,
+                        "previous_revision": previous_revision,
+                        "changed": applied_changed,
+                        "unchanged": unchanged,
+                        "changed_components": changed_components,
+                        "backup_dir": backup_dir,
+                        "snapshot": [item.to_dict() for item in snapshot_entries],
+                        "snapshot_dir": str(snapshot_dir),
+                        "previous_last_successful_update": previous_last_successful_update,
+                        "validation": validation_checks,
+                        "helper_snapshot": helper_snapshot_name,
+                        "snapshot_info": dict(snapshot_info),
+                        "runtime": runtime_summary,
+                        "services": services_summary,
+                        "packages": package_summary,
+                    })
+                latest_state.update(
+                    {
+                        "schema_version": SCHEMA_VERSION,
+                        "installed_revision": intended,
+                        "installed_revisions": self._revisions_with(
+                            latest_state, self.remote_ref, intended
+                        ),
+                        "available_revision": intended,
+                        "last_checked_at": timestamp,
+                        "last_successful_update": (
+                            timestamp
+                            if did_change
+                            else previous_last_successful_update
+                        ),
+                        "last_result": final_status,
+                        "phase": "idle",
+                        "history": history[-HISTORY_LIMIT:],
+                        "last_failure": "",
+                    }
+                )
+                latest_state.pop("pending_rollback", None)
+                self._save_state(latest_state)
+                self.transaction_path.unlink(missing_ok=True)
+                progress("Update complete" if did_change else "Everything is up to date")
+                warnings = list(plan.warnings) + system_warnings
+                return UpdateResult(
+                    ok=True,
+                    status=final_status,
+                    previous_revision=previous_revision,
+                    installed_revision=intended,
+                    target_revision=intended,
+                    changed=applied_changed,
+                    unchanged=unchanged,
+                    changed_components=changed_components,
+                    backup_dir=backup_dir,
+                    validation=validation_checks,
+                    warnings=warnings,
+                    message=result_message,
+                    recovery=(
+                        f"Rollback snapshot: {helper_snapshot_name}"
+                        if helper_snapshot_name
+                        else f"Update snapshot: {snapshot_dir}"
+                    ),
+                    timestamp=timestamp,
+                    packages_updated=packages_updated,
+                )
+            except BaseException as exc:
+                failure_message = (
+                    getattr(exc, "message", "") or str(exc) or exc.__class__.__name__
+                )
+                local_restore_error: BaseException | None = None
+                helper_recovery: dict[str, Any] = {}
+                helper_recovery_error: BaseException | None = None
+                if snapshot_entries:
+                    try:
+                        _restore_snapshot(snapshot_entries)
+                        progress("Restored user files from pre-update snapshot")
+                    except BaseException as restore_exc:  # noqa: BLE001
+                        local_restore_error = restore_exc
+                try:
+                    helper_recovery = self._helper_call("recover", on_progress=progress)
+                except BaseException as recover_exc:  # noqa: BLE001
+                    helper_recovery_error = recover_exc
+                recovery_error = local_restore_error or helper_recovery_error
+                packages_reconcile = bool(
+                    isinstance(helper_recovery, Mapping)
+                    and helper_recovery.get("requires_boot_rollback_for_packages")
+                )
+                snapshot_hint = ""
+                if helper_snapshot_name:
+                    snapshot_hint = f" Btrfs snapshot retained: {helper_snapshot_name}."
+                if recovery_error is None:
+                    if marker_written:
+                        self.transaction_path.unlink(missing_ok=True)
+                # Record the failure without claiming the update succeeded or
+                # pretending APT changes were rolled back in-process.
+                try:
+                    failed_state = (
+                        self._load_state()
+                        if self.state_path.is_file()
+                        else dict(state)
+                    )
+                    history = (
+                        failed_state.get("history", [])
+                        if isinstance(failed_state.get("history", []), list)
+                        else []
+                    )
+                    history.append(
+                        {
+                            "id": transaction_id,
+                            "timestamp": _now(),
+                            "status": "failed",
+                            "channel": self.remote_ref,
+                            "revision": intended,
+                            "previous_revision": previous_revision,
+                            "message": failure_message[:500],
+                            "recovered": recovery_error is None,
+                            "requires_boot_rollback_for_packages": packages_reconcile,
+                        }
+                    )
+                    failed_state.update(
+                        {
+                            "schema_version": SCHEMA_VERSION,
+                            "installed_revision": previous_revision,
+                            "installed_revisions": self._revisions_with(
+                                failed_state, self.remote_ref, previous_revision
+                            ),
+                            "phase": "idle" if recovery_error is None else "recovery-needed",
+                            "last_result": "failed",
+                            "last_failure": failure_message[:500],
+                            "history": history[-HISTORY_LIMIT:],
+                        }
+                    )
+                    self._save_state(failed_state)
+                except BaseException:  # noqa: BLE001 - preserve original failure
+                    pass
+                if recovery_error is not None:
+                    raise UpdateRollbackError(
+                        f"update failed ({failure_message}); recovery failed ({recovery_error}); "
+                        f"transaction snapshot retained at {self.transaction_path}",
+                        recovery=(
+                            "Run recover before retrying. If package/system state is inconsistent, "
+                            "use the Btrfs boot rollback snapshot."
+                        ),
+                    ) from exc
+                recovery_text = ""
+                if packages_reconcile:
+                    recovery_text = (
+                        "Original configuration/system files were restored and interrupted package "
+                        "operations reconciled, but Debian package changes are not rolled back "
+                        "in-process; use the Btrfs boot rollback snapshot for a full package rollback."
+                        + snapshot_hint
+                    )
+                else:
+                    recovery_text = (
+                        "Original files were restored; no update was recorded." + snapshot_hint
+                    )
+                if isinstance(exc, PrivilegedError):
+                    code = str(getattr(exc, "code", "") or "")
+                    if code == "conflict":
+                        conflicts = getattr(exc, "conflicts", [])
+                        detail = failure_message
+                        if isinstance(conflicts, list) and conflicts:
+                            detail = failure_message + ": " + "; ".join(
+                                str(item.get("live", "")) if isinstance(item, Mapping) else str(item)
+                                for item in conflicts
+                            )
+                        raise UpdateConflict(
+                            detail,
+                            hint=recovery_text,
+                            recovery=recovery_text,
+                        ) from exc
+                    raise UpdateError(
+                        f"update failed; {recovery_text}",
+                        recovery=str(getattr(exc, "recovery", "") or recovery_text),
+                    ) from exc
+                if isinstance(exc, KeyboardInterrupt):
+                    raise UpdateError(
+                        f"update interrupted; {recovery_text}",
+                        recovery="Run CHECK FOR UPDATES, then apply again when ready.",
+                    ) from exc
+                raise UpdateError(
+                    f"update failed; {recovery_text}: {failure_message}",
+                    recovery=recovery_text,
+                ) from exc
+
+    def _verify_pending_rollback(
+        self, progress: Progress
+    ) -> tuple[bool, dict[str, Any]]:
+        state = self._load_state()
+        pending = state.get("pending_rollback")
+        if not isinstance(pending, Mapping):
+            return True, {}
+        progress("Verifying scheduled rollback boot…")
+        try:
+            result = self._helper_call("verify_boot")
+        except PrivilegedError as exc:
+            return False, {
+                "error": str(getattr(exc, "message", "") or str(exc)),
+                "recovery": str(getattr(exc, "recovery", "") or "")
+                or "Boot the scheduled rollback entry, then verify again; rollback remains pending.",
+            }
+        except Exception as exc:  # noqa: BLE001
+            return False, {
+                "error": str(exc),
+                "recovery": "Rollback remains pending until boot verification succeeds.",
+            }
+        if not result.get("verified"):
+            return False, {
+                "error": str(result.get("message", "") or "rollback is not verified yet"),
+                "recovery": "Reboot into the ZNERTIA rollback entry; rollback is not successful until boot verification passes.",
+            }
+        channel = str(pending.get("channel", self.remote_ref) or self.remote_ref)
+        snapshot_revision = str(pending.get("snapshot_revision", "") or "").lower()
+        from_revision = str(pending.get("from_revision", "") or "")
+        timestamp = _now()
+        state = self._load_state()
+        history = state.get("history", []) if isinstance(state.get("history", []), list) else []
+        history.append(
+            {
+                "id": str(pending.get("request_id", "") or uuid.uuid4().hex[:12]),
+                "timestamp": timestamp,
+                "status": "rolled_back",
+                "channel": channel,
+                "revision": snapshot_revision,
+                "previous_revision": from_revision,
+                "verified": True,
+                "verification": dict(result),
+            }
+        )
+        revisions = self._revisions_with(state, channel, snapshot_revision)
+        state.update(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "installed_revision": snapshot_revision,
+                "installed_revisions": revisions,
+                "available_revision": snapshot_revision,
+                "last_result": "rolled_back",
+                "phase": "idle",
+                "last_successful_update": str(
+                    pending.get("previous_last_successful_update", "") or ""
+                ),
+                "history": history[-HISTORY_LIMIT:],
+                "last_failure": "",
+            }
+        )
+        state.pop("pending_rollback", None)
+        self._save_state(state)
+        progress("Rollback boot verified")
+        return True, {"verified": True, "warnings": ["Rollback boot verified."], **result}
+
+    def recover_interrupted(
+        self,
+        *,
+        on_progress: Progress | None = None,
+        include_helper: bool | None = None,
+    ) -> bool:
         """Restore a snapshot left by a killed or interrupted apply."""
 
         progress = on_progress or _NOOP_PROGRESS
+        if include_helper is None:
+            include_helper = self.use_helper
         if not self.transaction_path.is_file():
+            if self.use_helper and include_helper:
+                progress("Checking for an interrupted privileged transaction…")
+                try:
+                    result = self._helper_call("recover", on_progress=progress)
+                except PrivilegedError as exc:
+                    raise UpdateRollbackError(
+                        f"cannot recover interrupted update: {exc.message}",
+                        recovery=exc.recovery,
+                    ) from exc
+                except Exception as exc:  # noqa: BLE001
+                    raise UpdateRollbackError(
+                        f"cannot recover interrupted update: {exc}",
+                        recovery="Inspect /var/lib/znertia/update-transaction.json before retrying.",
+                    ) from exc
+                return bool(result.get("recovered"))
             return False
         progress("Recovering interrupted update…")
         try:
             transaction = _read_json(self.transaction_path)
             if transaction.get("schema_version") != SCHEMA_VERSION:
                 raise UpdateRollbackError("unsupported interrupted update transaction")
+            if transaction.get("helper_transaction"):
+                return self._recover_helper_transaction(transaction, progress)
             entries_raw = transaction.get("snapshot", [])
             if not isinstance(entries_raw, list):
                 raise UpdateRollbackError("interrupted update snapshot is malformed")
@@ -725,11 +1554,118 @@ class UpdateEngine:
         progress("Recovered interrupted update")
         return True
 
+    def _rollback_last_helper(self, progress: Progress) -> UpdateResult:
+        state = self._load_state()
+        if isinstance(state.get("pending_rollback"), Mapping):
+            raise UpdateError(
+                "a rollback is already scheduled and awaiting reboot verification",
+                recovery="Reboot into the scheduled rollback entry and verify it before scheduling another rollback.",
+            )
+        history = state.get("history", [])
+        if not isinstance(history, list):
+            raise UpdateError("update history is malformed")
+        candidates = [
+            item
+            for item in history
+            if isinstance(item, dict)
+            and item.get("status") in {"updated", "revision-only"}
+            and item.get("helper_snapshot")
+            and item.get("channel", self.remote_ref) == self.remote_ref
+        ]
+        if not candidates:
+            raise UpdateError(
+                "no boot-rollback snapshot is recorded for a successful update on this channel",
+                recovery="A boot-verified rollback requires a Btrfs snapshot from a successful update.",
+            )
+        last = candidates[-1]
+        snapshot = str(last.get("helper_snapshot", "") or "")
+        previous_revision = str(last.get("previous_revision", "") or "")
+        entry_channel = str(last.get("channel", self.remote_ref) or self.remote_ref)
+        currently_installed = self._installed_revision()
+        progress(f"Scheduling boot-integrated rollback from {snapshot}…")
+        try:
+            scheduled = self._helper_call(
+                "rollback", snapshot=snapshot, on_progress=progress
+            )
+        except PrivilegedError as exc:
+            self._raise_privileged(exc, context="rollback")
+        if not scheduled.get("reboot_required") or scheduled.get("verified"):
+            raise UpdateError(
+                "privileged update helper returned an unexpected rollback state",
+                recovery="Rollback was not scheduled; inspect /var/lib/znertia/rollback-request.json.",
+            )
+        request_id = str(scheduled.get("id", "") or "")
+        timestamp = _now()
+        state = self._load_state()
+        history = state.get("history", []) if isinstance(state.get("history", []), list) else []
+        pending = {
+            "snapshot": snapshot,
+            "snapshot_revision": previous_revision,
+            "channel": entry_channel,
+            "from_revision": currently_installed,
+            "request_id": request_id,
+            "requested_at": timestamp,
+            "request": dict(scheduled),
+            "previous_last_successful_update": str(
+                last.get("previous_last_successful_update", "") or ""
+            ),
+        }
+        history.append(
+            {
+                "id": request_id or uuid.uuid4().hex[:12],
+                "timestamp": timestamp,
+                "status": "rollback-pending-reboot",
+                "channel": entry_channel,
+                "revision": previous_revision,
+                "previous_revision": currently_installed,
+                "snapshot": snapshot,
+            }
+        )
+        state.update(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "pending_rollback": pending,
+                "phase": "rollback-pending-reboot",
+                "last_result": "rollback_pending_reboot",
+                "history": history[-HISTORY_LIMIT:],
+            }
+        )
+        self._save_state(state)
+        try:
+            entries = last.get("snapshot", [])
+            if isinstance(entries, list) and entries:
+                _restore_snapshot(entries)
+                progress("Restored user files from pre-update snapshot")
+        except BaseException as exc:  # noqa: BLE001
+            raise UpdateRollbackError(
+                f"rollback scheduled but restoring user files failed: {exc}",
+                recovery="Reboot into the rollback entry to restore the system, then recover user files or schedule rollback again.",
+            ) from exc
+        return UpdateResult(
+            ok=False,
+            status="rollback-pending-reboot",
+            previous_revision=currently_installed,
+            installed_revision=currently_installed,
+            target_revision=previous_revision,
+            backup_dir=str(last.get("backup_dir", "") or ""),
+            message=(
+                "Rollback scheduled; reboot required. Success is not reported until the "
+                "restored system boots and passes verification."
+            ),
+            recovery=(
+                "Reboot into the ZNERTIA rollback GRUB entry, then run CHECK FOR UPDATES "
+                "to verify the restored system."
+            ),
+            timestamp=timestamp,
+        )
+
     def rollback_last(self, *, on_progress: Progress | None = None) -> UpdateResult:
         """Restore the snapshot recorded for the most recent successful update."""
 
         progress = on_progress or _NOOP_PROGRESS
         self.recover_interrupted(on_progress=progress)
+        if self.use_helper:
+            return self._rollback_last_helper(progress)
         state = self._load_state()
         history = state.get("history", [])
         if not isinstance(history, list):
@@ -791,9 +1727,39 @@ class UpdateEngine:
     def check(self, *, on_progress: Progress | None = None) -> UpdateCheck:
         progress = on_progress or _NOOP_PROGRESS
         checked_at = _now()
+        state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
+        rollback_warning = ""
+        if self.use_helper and isinstance(state.get("pending_rollback"), Mapping):
+            verified, info = self._verify_pending_rollback(progress)
+            if not verified:
+                installed = self._installed_revision()
+                last_success = self._last_successful_update()
+                result = UpdateCheck(
+                    installed_revision=installed,
+                    available_revision="",
+                    status="rollback_pending",
+                    checked_at=checked_at,
+                    last_successful_update=last_success,
+                    channel=self.remote_ref,
+                    repo_url=REPO_URL if not self.allow_local_remote else self.repo_url,
+                )
+                result.error = str(info.get("error", "") or "rollback is awaiting reboot verification")
+                result.recovery = str(
+                    info.get("recovery", "")
+                    or "Reboot into the ZNERTIA rollback entry, then check again."
+                )
+                state.update(
+                    {
+                        "last_checked_at": checked_at,
+                        "last_result": "rollback_pending",
+                    }
+                )
+                self._save_state(state)
+                return result
+            rollback_warning = "Rollback boot verified."
+            state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
         installed = self._installed_revision()
         last_success = self._last_successful_update()
-        state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
 
         def base(status: str) -> UpdateCheck:
             return UpdateCheck(
@@ -806,7 +1772,7 @@ class UpdateEngine:
                 repo_url=REPO_URL if not self.allow_local_remote else self.repo_url,
             )
 
-        if self.recover_interrupted(on_progress=progress):
+        if self.recover_interrupted(on_progress=progress, include_helper=False):
             installed = self._installed_revision()
             last_success = self._last_successful_update()
             state = self._load_state() if self.state_path.is_file() else {"schema_version": SCHEMA_VERSION}
@@ -818,12 +1784,16 @@ class UpdateEngine:
             result.error = exc.message
             result.recovery = exc.recovery
             result.available_revision = ""
+            if rollback_warning:
+                result.warnings.append(rollback_warning)
             state.update({"last_checked_at": checked_at, "last_result": result.status})
             self._save_state(state)
             return result
 
         result = base("update_available" if available != installed else "up_to_date")
         result.available_revision = available
+        if rollback_warning:
+            result.warnings.append(rollback_warning)
         if available == installed:
             progress("Already up to date")
             state.update(
@@ -857,6 +1827,8 @@ class UpdateEngine:
                     result.changed_components = []
                 result.unchanged_count = len(plan.unchanged())
                 result.warnings = _condense(list(plan.warnings), 12)
+                if rollback_warning and rollback_warning not in result.warnings:
+                    result.warnings.append(rollback_warning)
                 conflicts = self._fatal_lines(plan)
                 result.conflicts = _condense(conflicts, 20)
                 if conflicts:
@@ -959,7 +1931,7 @@ class UpdateEngine:
                 "remote channel moved or target revision mismatch; no update was applied",
                 hint=f"remote is now {remote_revision}; run CHECK FOR UPDATES and confirm again",
             )
-        if previous_revision == intended:
+        if previous_revision == intended and not self.use_helper:
             progress("Already up to date")
             return UpdateResult(
                 ok=True,
@@ -968,6 +1940,15 @@ class UpdateEngine:
                 installed_revision=previous_revision,
                 target_revision=intended,
                 message=f"Installed revision already matches remote {self.remote_ref}.",
+            )
+
+        if self.use_helper:
+            return self._apply_via_helper(
+                intended=intended,
+                previous_revision=previous_revision,
+                state=state,
+                previous_last_successful_update=previous_last_successful_update,
+                progress=progress,
             )
 
         transaction_id = uuid.uuid4().hex

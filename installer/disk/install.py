@@ -16,9 +16,16 @@ from pathlib import Path
 from typing import Iterable
 
 from .devices import DiskError, DiskInfo, MIN_INSTALL_DISK_BYTES, discover_disks
+from .update_support import UpdateSupportError, install_update_support
 from .executor import DiskInstallError, Executor, Progress
 from .plan import InstallPlan, layout_for, partition_paths, validate_plan
-from .system_config import configure_target_system
+from .system_config import (
+    BTRFS_HOME_SUBVOLUME,
+    BTRFS_ROOT_SUBVOLUME,
+    BTRFS_SNAPSHOTS_SUBVOLUME,
+    configure_target_system,
+    write_install_metadata,
+)
 
 DEFAULT_TARGET_ROOT = Path("/mnt/znertia-target")
 DEFAULT_PAYLOAD_HOST = Path("/opt/znertia/payload")
@@ -97,6 +104,13 @@ def _check_host_assets(
         staged / "installer" / "disk" / "target_system.py",
         staged / "bootstrap" / "upstream.toml",
         staged / "deploy" / "manifest.toml",
+        staged / "deploy" / "system-manifest.toml",
+        staged / "deploy" / "keys" / "release-signing-key.asc",
+        staged / "system" / "polkit-1" / "actions" / "org.znertia.update.policy",
+        staged / "system" / "systemd" / "znertia-rollback-verify.service",
+        staged / "system" / "systemd" / "znertia-rollback-verify.timer",
+        staged / "src" / "system-control" / "bin" / "znertia-update-helper",
+        staged / "migrations" / "0001-update-state-directories.toml",
         payload_host / "repo" / "Packages",
         payload_host / "repo" / "Release",
         payload_host / "runtime",
@@ -324,21 +338,86 @@ def _perform_install(
         action="mkfs.vfat",
     )
     executor.run(
-        ["mkfs.ext4", "-F", "-L", "ZNERTIA_ROOT", paths["root"]],
+        ["mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", paths["root"]],
         timeout=900.0,
-        action="mkfs.ext4",
+        action="mkfs.btrfs",
     )
     progress.done("format")
 
     # -- mount target filesystems -----------------------------------------
-    progress.step("mount", f"Mounting target filesystem at {target_root}")
+    progress.step("mount", f"Creating Btrfs subvolumes and mounting at {target_root}")
     target_root.mkdir(parents=True, exist_ok=True)
+    # Create the named subvolumes at the Btrfs top level (subvolid=5). The
+    # default subvolume stays top-level (5): GRUB resolves kernel/initrd and
+    # grub.cfg paths relative to the top level, and explicit rootflags=subvol=@
+    # is what boots the active root. Snapshots live outside @ so a root
+    # rollback never touches user home data.
     executor.run(
-        ["mount", "-t", "ext4", paths["root"], str(target_root)],
+        ["mount", "-t", "btrfs", "-o", "subvolid=5", paths["root"], str(target_root)],
         timeout=120.0,
-        action="mount root filesystem",
+        action="mount new Btrfs top level",
+    )
+    for subvolume in (
+        BTRFS_ROOT_SUBVOLUME,
+        BTRFS_HOME_SUBVOLUME,
+        BTRFS_SNAPSHOTS_SUBVOLUME,
+    ):
+        executor.run(
+            ["btrfs", "subvolume", "create", str(target_root / subvolume)],
+            timeout=120.0,
+            action=f"create Btrfs subvolume {subvolume}",
+        )
+    executor.run(
+        ["umount", str(target_root)],
+        timeout=120.0,
+        action="unmount Btrfs top level",
+    )
+    executor.run(
+        [
+            "mount",
+            "-t",
+            "btrfs",
+            "-o",
+            f"subvol={BTRFS_ROOT_SUBVOLUME},compress=zstd:3,noatime",
+            paths["root"],
+            str(target_root),
+        ],
+        timeout=120.0,
+        action="mount root subvolume",
     )
     mounted.append(str(target_root))
+    home_dir = target_root / "home"
+    home_dir.mkdir(parents=True, exist_ok=True)
+    executor.run(
+        [
+            "mount",
+            "-t",
+            "btrfs",
+            "-o",
+            f"subvol={BTRFS_HOME_SUBVOLUME},compress=zstd:3,noatime",
+            paths["root"],
+            str(home_dir),
+        ],
+        timeout=120.0,
+        action="mount home subvolume",
+    )
+    mounted.append(str(home_dir))
+    snapshots_dir = target_root / ".snapshots"
+    snapshots_dir.mkdir(parents=True, exist_ok=True)
+    executor.run(
+        [
+            "mount",
+            "-t",
+            "btrfs",
+            "-o",
+            f"subvol={BTRFS_SNAPSHOTS_SUBVOLUME},compress=zstd:3,noatime",
+            paths["root"],
+            str(snapshots_dir),
+        ],
+        timeout=120.0,
+        action="mount snapshots subvolume",
+    )
+    mounted.append(str(snapshots_dir))
     efi_dir = target_root / "boot" / "efi"
     efi_dir.mkdir(parents=True, exist_ok=True)
     executor.run(
@@ -516,6 +595,34 @@ def _perform_install(
         action="configure target graphical login",
     )
     progress.done("deploy")
+
+    # Install the privileged update support files (helper, Polkit policy,
+    # rollback verification unit, APT sources/policy) from the staged source
+    # into the target root and seed the drift-detection baseline. This runs
+    # only against the mounted target root, never the live system.
+    try:
+        install_update_support(
+            target_root,
+            repo_root=Path(source_root) / "usr" / "share" / "znertia",
+        )
+    except UpdateSupportError as exc:
+        raise DiskInstallError(str(exc)) from exc
+
+    # Record installed-system identity for the privileged update helper. The
+    # ISO build writes the tested source revision (when built from a Git
+    # checkout); a tarball build records an empty revision and the updater
+    # resolves the channel remotely on first check.
+    revision_file = target_root / "usr" / "share" / "znertia" / ".znertia-revision"
+    installed_revision = ""
+    if revision_file.is_file():
+        candidate = revision_file.read_text(encoding="utf-8", errors="replace").strip()
+        if len(candidate) == 40 and all(ch in "0123456789abcdefABCDEF" for ch in candidate):
+            installed_revision = candidate.lower()
+    write_install_metadata(
+        target_root,
+        channel="main",
+        revision=installed_revision,
+    )
 
     # -- bootloader and initramfs -----------------------------------------
     progress.step("bootloader", "Installing GRUB UEFI bootloader and regenerating initramfs")

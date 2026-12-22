@@ -43,7 +43,9 @@ def make_plan() -> InstallPlan:
 
 class SystemConfigTests(unittest.TestCase):
     def test_renderers(self) -> None:
-        self.assertIn("UUID=root-uuid / ext4", render_fstab("root-uuid", "esp-uuid"))
+        self.assertIn("UUID=root-uuid / btrfs subvol=@,", render_fstab("root-uuid", "esp-uuid"))
+        self.assertIn("UUID=root-uuid /home btrfs subvol=@home,", render_fstab("root-uuid", "esp-uuid"))
+        self.assertIn("UUID=root-uuid /.snapshots btrfs subvol=@snapshots,", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("UUID=esp-uuid /boot/efi vfat", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("127.0.1.1\tznertia-test", render_hosts("znertia-test"))
         self.assertIn('GRUB_DISTRIBUTOR="ZNERTIA"', render_grub_defaults())
@@ -87,7 +89,7 @@ class SystemConfigTests(unittest.TestCase):
                 root, plan, root_uuid="root-uuid", esp_uuid="esp-uuid"
             )
             self.assertEqual(groups, ("sudo", "audio", "video", "plugdev", "netdev", "bluetooth"))
-            self.assertIn("UUID=root-uuid / ext4", (root / "etc/fstab").read_text())
+            self.assertIn("UUID=root-uuid / btrfs subvol=@,", (root / "etc/fstab").read_text())
             self.assertEqual((root / "etc/hostname").read_text().strip(), "znertia-test")
             self.assertIn("127.0.1.1\tznertia-test", (root / "etc/hosts").read_text())
             self.assertEqual((root / "etc/default/keyboard").read_text().splitlines()[1], 'XKBLAYOUT="us"')

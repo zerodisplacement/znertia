@@ -177,7 +177,7 @@ def layout_for(disk: DiskInfo) -> tuple[PartitionSpec, ...]:
             number=3,
             role="root",
             label="ZNERTIA_ROOT",
-            filesystem="ext4",
+            filesystem="btrfs",
             mountpoint="/",
             size_bytes=root_size,
             size_human=format_size(root_size),

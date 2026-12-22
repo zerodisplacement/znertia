@@ -1,0 +1,35 @@
+schema_version = 1
+
+[[migration]]
+id = "0001-update-state-directories"
+description = "Ensure root update state, override, staging, and transaction directories exist with restricted modes."
+
+[[migration.actions]]
+type = "ensure_dir"
+path = "/var/lib/znertia"
+mode = "0700"
+
+[[migration.actions]]
+type = "ensure_dir"
+path = "/var/lib/znertia/overrides"
+mode = "0700"
+
+[[migration.actions]]
+type = "ensure_dir"
+path = "/var/lib/znertia/staging"
+mode = "0700"
+
+[[migration.actions]]
+type = "ensure_dir"
+path = "/var/lib/znertia/transactions"
+mode = "0700"
+
+[[migration.actions]]
+type = "ensure_dir"
+path = "/var/lib/znertia/backups"
+mode = "0700"
+
+[[migration.actions]]
+type = "ensure_dir"
+path = "/etc/znertia"
+mode = "0755"

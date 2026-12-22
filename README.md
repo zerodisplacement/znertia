@@ -56,11 +56,13 @@ ZNERTIA is being prepared for its first public release. The repository contains 
 | Stage D - Deployment | Implemented, unit-tested | Manifest-driven planning/apply with conflict detection, backups, ownership state, and rollback. |
 | Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and configures graphical login (greetd + cage + gtkgreet). |
 | Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
-| Automated test suite | Passing locally | `547` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-19. |
+| Automated test suite | Passing locally | `656` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-22. |
+| Whole-distro system updates | Implemented, unit-tested | Verified staged revisions, phased helper transactions, signed `main` release tags, exact-commit `develop`, declared-only APT policy, preserved overrides/conflicts, migrations, and crash recovery; QEMU lifecycle acceptance pending. |
+| Btrfs snapshots and boot rollback | Implemented, unit-tested | New installs use Btrfs `@`/`@home`/`@snapshots`; rollback success requires reboot into the rollback subvolume and verification; QEMU acceptance pending on a new ISO. |
 | ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; GitHub Actions ISO build and VM smoke verification | Debian 13 amd64 UEFI live-build image with a monochrome offline disk installer, automatic GPT partitioning, account creation, full rootfs deployment, GRUB UEFI bootloader, and offline payload. Physical hardware acceptance pending. |
 | Fresh Debian 13 VM acceptance | Pending | Not run in this environment. Required before calling the installer release-ready. |
 | Public development bootstrap | Implemented on `develop` | Public source clone with no GitHub account required; full fresh-VM acceptance is still pending. |
-| Signed stable release channel | Not ready | No signed public channel manifest or published stable release flow yet. |
+| Signed stable release channel | Verification/promotion implemented; not published | Pinned release public key, signed `main` tag verification, and fail-closed promotion workflow in `.github/workflows/promote.yml`; stable release still requires owner approval, CI secret, and QEMU acceptance. |
 
 **Important:** ZNERTIA should not be described as production-ready, stable, or publicly installable until the VM acceptance matrix in [`docs/testing.md`](docs/testing.md) passes and the public release checklist in [`docs/public-launch-checklist.md`](docs/public-launch-checklist.md) is complete.
 
@@ -77,7 +79,8 @@ The features below reflect code and manifests present in this repository.
 - **Installer pipeline** - Local-checkout installer (`install.sh` / `python3 -m installer`) with preflight, dry-run, install, logging, state journal, and lock handling.
 - **User-local runtime management** - Walker/Elephant/provider/font artifacts are pinned by version and SHA-256 in [`bootstrap/upstream.toml`](bootstrap/upstream.toml).
 - **Branding assets** - ZNERTIA wordmark and Plymouth theme source under [`src/branding/`](src/branding/).
-- **ZNERTIA installer ISO** - Debian 13 amd64 UEFI live-build configuration, cage/foot monochrome kiosk installer, safe disk backend, ZNERTIA Plymouth/GRUB branding, and a complete offline payload. See [`iso/README.md`](iso/README.md).
+- **Whole-distro update system** - Phased transactional updates with verified root staging, signed stable release tags, conservative Debian package policy, system-layer overrides/conflicts, declarative migrations, crash recovery, and Btrfs snapshots with boot-verified rollback. QEMU lifecycle acceptance is pending on a new ISO.
+- **ZNERTIA installer ISO** - Debian 13 amd64 UEFI live-build configuration, cage/foot monochrome kiosk installer, safe disk backend, Btrfs root subvolumes, ZNERTIA Plymouth/GRUB branding, update support seeding, and a complete offline payload. See [`iso/README.md`](iso/README.md).
 
 ## Visual identity
 
@@ -150,7 +153,7 @@ The [`iso/`](iso/README.md) tree builds a Debian 13 amd64 UEFI live ISO that
 boots directly into a black/white kiosk installer. The installer discovers
 whole disks read-only, runs compatibility checks, requires explicit target
 selection and an exact `ERASE <device>` confirmation, partitions the disk
-automatically (GPT: BIOS boot + 512 MiB EFI System FAT32 + ext4 root), creates
+automatically (GPT: BIOS boot + 512 MiB EFI System FAT32 + Btrfs root with `@`, `@home`, and `@snapshots` subvolumes), creates
 the user account, copies the complete Debian/ZNERTIA base and desktop
 filesystem, deploys the ZNERTIA desktop and graphical login offline, and
 installs GRUB UEFI with removable fallback. No network is required during
@@ -183,7 +186,7 @@ as release-ready.
 
 ### Stable release channel (not yet published)
 
-The development bootstrap above uses the public source repository directly. It is separate from the planned signed stable release channel. Before a stable public release is announced, the project still needs signed channel manifests, immutable artifacts, checksums/signatures, and a successful blank-VM acceptance run. The release model is documented in [`docs/releases.md`](docs/releases.md).
+The development bootstrap above uses the public source repository directly. It is separate from the signed stable release channel. Stable update checks require signed annotated `v*` tags verified with the pinned public key, and the manual promotion workflow is fail-closed. No stable release is published yet: before announcement, the project still needs the QEMU update/rollback acceptance run, owner-approved promotion, and release signing secret configuration. See [`docs/releases.md`](docs/releases.md).
 
 ## Documentation
 

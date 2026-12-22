@@ -1,0 +1,81 @@
+# ZNERTIA declarative system-layer manifest
+#
+# Defines system-owned files updated from a verified target revision by the
+# privileged helper. Strategies:
+#   override   - direct edits are preserved as overrides and the managed file
+#                is updated (supported for configuration-like files).
+#   structural - direct edits are a conflict: original file is preserved,
+#                backup path is reported, and the update stops before writing.
+#   package    - package-owned tree (e.g. /usr/share/znertia): updated files
+#                replace old copies with backups and are reported.
+#
+# No entry may reference paths outside the verified revision checkout.
+
+schema_version = 1
+manifest_version = "1.0.0"
+
+[[files]]
+component = "update"
+live = "/usr/libexec/znertia-update-helper"
+source = "src/system-control/bin/znertia-update-helper"
+kind = "symlink"
+target = "/usr/share/znertia/src/system-control/bin/znertia-update-helper"
+strategy = "structural"
+mode = "0755"
+
+[[files]]
+component = "update"
+live = "/usr/share/polkit-1/actions/org.znertia.update.policy"
+source = "system/polkit-1/actions/org.znertia.update.policy"
+strategy = "override"
+mode = "0644"
+
+[[files]]
+component = "update"
+live = "/etc/systemd/system/znertia-rollback-verify.service"
+source = "system/systemd/znertia-rollback-verify.service"
+strategy = "override"
+mode = "0644"
+
+[[files]]
+component = "update"
+live = "/etc/systemd/system/znertia-rollback-verify.timer"
+source = "system/systemd/znertia-rollback-verify.timer"
+strategy = "override"
+mode = "0644"
+
+[[files]]
+component = "update"
+live = "/etc/apt/sources.list"
+source = "system/apt/sources.list"
+strategy = "override"
+mode = "0644"
+
+[[files]]
+component = "update"
+live = "/etc/apt/preferences.d/znertia-backports"
+source = "system/apt/preferences.d/znertia-backports"
+strategy = "override"
+mode = "0644"
+
+[[files]]
+component = "update"
+live = "/etc/znertia/update-policy.conf"
+source = "system/znertia-update-policy.conf"
+strategy = "override"
+mode = "0644"
+
+[[trees]]
+component = "update"
+live = "/usr/share/znertia"
+source = "."
+strategy = "package"
+exclude = [
+  ".git",
+  "__pycache__",
+  "tests",
+  "docs",
+  ".github",
+  "*.pyc",
+  "*.pyo",
+]

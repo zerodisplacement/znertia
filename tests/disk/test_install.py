@@ -34,6 +34,9 @@ def make_disk_tree(root: Path, *, gib: int = 20, mounted: bool = False) -> Path:
     return sys_block
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
 def make_assets(root: Path) -> tuple[Path, Path]:
     source = root / "source"
     staged = source / "usr" / "share" / "znertia"
@@ -46,6 +49,22 @@ def make_assets(root: Path) -> tuple[Path, Path]:
         path = staged / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# fixture\n", encoding="utf-8")
+    # Real update-support assets: the declarative system manifest and every
+    # file it references.
+    import shutil
+
+    (staged / "deploy").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        REPO_ROOT / "deploy" / "system-manifest.toml",
+        staged / "deploy" / "system-manifest.toml",
+    )
+    shutil.copytree(REPO_ROOT / "deploy" / "keys", staged / "deploy" / "keys")
+    shutil.copytree(REPO_ROOT / "system", staged / "system")
+    shutil.copytree(REPO_ROOT / "migrations", staged / "migrations")
+    helper_src = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-update-helper"
+    helper_dst = staged / "src" / "system-control" / "bin" / "znertia-update-helper"
+    helper_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(helper_src, helper_dst)
     payload = root / "payload"
     (payload / "repo").mkdir(parents=True)
     (payload / "repo" / "Packages").write_text("Package: test\n", encoding="utf-8")
@@ -132,8 +151,15 @@ class DiskInstallTests(unittest.TestCase):
         self.assertIn("/dev/sda", commands[0])
         self.assertTrue(any("sgdisk" in command and "--new=3:0:0" in " ".join(command) for command in commands))
         self.assertIn(("mkfs.vfat", "-F", "32", "-n", "ZNERTIA_ESP", "/dev/sda2"), commands)
-        self.assertIn(("mkfs.ext4", "-F", "-L", "ZNERTIA_ROOT", "/dev/sda3"), commands)
-        self.assertIn(("mount", "-t", "ext4", "/dev/sda3", str(self.target)), commands)
+        self.assertIn(("mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", "/dev/sda3"), commands)
+        self.assertIn(("mount", "-t", "btrfs", "-o", "subvolid=5", "/dev/sda3", str(self.target)), commands)
+        self.assertIn(("btrfs", "subvolume", "create", str(self.target / "@")), commands)
+        self.assertIn(("btrfs", "subvolume", "create", str(self.target / "@home")), commands)
+        self.assertIn(("btrfs", "subvolume", "create", str(self.target / "@snapshots")), commands)
+        self.assertIn(("umount", str(self.target)), commands)
+        self.assertIn(("mount", "-t", "btrfs", "-o", "subvol=@,compress=zstd:3,noatime", "/dev/sda3", str(self.target)), commands)
+        self.assertIn(("mount", "-t", "btrfs", "-o", "subvol=@home,compress=zstd:3,noatime", "/dev/sda3", str(self.target / "home")), commands)
+        self.assertIn(("mount", "-t", "btrfs", "-o", "subvol=@snapshots,compress=zstd:3,noatime", "/dev/sda3", str(self.target / ".snapshots")), commands)
         self.assertIn(("mount", "-t", "vfat", "/dev/sda2", str(self.target / "boot" / "efi")), commands)
         self.assertTrue(any(command[0] == "rsync" and command[-1] == str(self.target) + "/" for command in commands))
         self.assertTrue(any(command[:3] == ("chroot", str(self.target), "groupadd") for command in commands))
@@ -164,15 +190,40 @@ class DiskInstallTests(unittest.TestCase):
         self.assertIn(str(self.target / "run" / "znertia-payload"), umounts)
         self.assertLess(
             umounts.index(str(self.target / "run" / "znertia-payload")),
-            umounts.index(str(self.target)),
+            len(umounts) - 1 - umounts[::-1].index(str(self.target)),
         )
         # Progress lifecycle.
         for step in ("partition", "format", "mount", "copy", "configure", "deploy", "bootloader", "finish"):
             self.assertIn(step, progress.steps)
         # Target configuration files written.
-        self.assertIn("UUID=ROOT-UUID / ext4", (self.target / "etc/fstab").read_text())
+        self.assertIn("UUID=ROOT-UUID / btrfs subvol=@,", (self.target / "etc/fstab").read_text())
         self.assertIn("UUID=ESP-UUID /boot/efi vfat", (self.target / "etc/fstab").read_text())
         self.assertTrue((self.target / "etc/systemd/system/default.target").is_symlink())
+        # Privileged update support installed into the target with seeded baseline.
+        helper_link = self.target / "usr/libexec/znertia-update-helper"
+        self.assertTrue(helper_link.is_symlink())
+        self.assertEqual(
+            helper_link.readlink().as_posix(),
+            "/usr/share/znertia/src/system-control/bin/znertia-update-helper",
+        )
+        self.assertTrue(
+            (self.target / "usr/share/polkit-1/actions/org.znertia.update.policy").is_file()
+        )
+        self.assertTrue(
+            (self.target / "etc/systemd/system/znertia-rollback-verify.service").is_file()
+        )
+        self.assertTrue(
+            (self.target / "etc/systemd/system/znertia-rollback-verify.timer").is_file()
+        )
+        import json
+
+        system_state = json.loads(
+            (self.target / "var/lib/znertia/system-state.json").read_text(encoding="utf-8")
+        )
+        self.assertIn(
+            "/usr/libexec/znertia-update-helper", system_state["files"]
+        )
+        self.assertIn("/etc/znertia/update-policy.conf", system_state["files"])
         self.assertNotIn(
             self.plan.password,
             repr(self.plan),

@@ -9,8 +9,11 @@ against the offline payload bind-mounted read-only at ``--payload``.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -21,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--payload", default="/run/znertia-payload")
     parser.add_argument("--session-id", default="znertia")
     parser.add_argument("--theme", default="nord")
+    parser.add_argument("--channel", default="main", choices=("main", "develop"))
     args = parser.parse_args(argv)
 
     repo_root = Path(args.repo_root)
@@ -77,7 +81,13 @@ def main(argv: list[str] | None = None) -> int:
             env=env,
         )
         enabled = enable_user_units(home)
+        seeded = _seed_update_state(
+            state_dir=state_dir,
+            repo_root=repo_root,
+            channel=args.channel,
+        )
         summary = {
+            "update_state_seeded": seeded,
             "result": "complete",
             "runtime_installed": list(runtime.installed),
             "runtime_skipped": list(runtime.skipped),
@@ -96,6 +106,54 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         logger.close()
+
+
+def _seed_update_state(*, state_dir: Path, repo_root: Path, channel: str) -> bool:
+    """Record the ISO-installed revision/channel without faking an update.
+
+    ``last_successful_update`` stays empty: the initial installation is a
+    baseline, not an update. A verified revision from the ISO build checkout
+    (if present) becomes the installed revision for the default stable
+    channel; otherwise the first check resolves the remote revision and a
+    subsequent apply records it.
+    """
+
+    state_path = state_dir / "update-state.json"
+    if state_path.exists():
+        return False
+    revision = ""
+    try:
+        candidate = (repo_root / ".znertia-revision").read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        candidate = ""
+    if len(candidate) == 40 and all(ch in "0123456789abcdef" for ch in candidate):
+        revision = candidate
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "channel": channel,
+        "installed_revision": revision,
+        "installed_revisions": {channel: revision} if revision else {},
+        "available_revision": "",
+        "last_result": "installed",
+        "installed_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+    }
+    state_dir.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(prefix=".update-state.", dir=str(state_dir))
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, state_path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return True
 
 
 if __name__ == "__main__":

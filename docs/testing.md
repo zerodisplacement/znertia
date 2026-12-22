@@ -8,12 +8,13 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **555 tests** (verified on 2026-12-20 with
+The current suite contains **656 tests** (verified on 2026-12-22 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
-library (tests that inspect a throwaway ISO or exercise the real APT solver
-skip when the optional tool is unavailable). It does not require root, does
-not install real packages, and does not touch the live desktop. Installer tests
-create temporary homes, payload fixtures, and fake runners.
+library (tests that inspect a throwaway ISO, verify PGP tags, or exercise the
+real APT solver skip when the optional tool is unavailable). It does not
+require root, does not install real packages, and does not touch the live
+desktop. Installer tests create temporary homes, payload fixtures, and fake
+runners.
 
 Covered:
 
@@ -78,7 +79,24 @@ Covered:
   NVRAM boot entries, command sequence and mount cleanup on failure, backend
   CLI and TUI compatibility checks, and chroot target deployment;
 - hybrid USB boot verification: BIOS GRUB and UEFI El Torito entries plus
-  MBR/GPT EFI System Partition boot layout in `verify-iso.py`.
+  MBR/GPT EFI System Partition boot layout in `verify-iso.py`;
+- target-disk Btrfs layout (`@`, `@home`, `@snapshots`), installed update
+  support assets (helper symlink, Polkit policy, rollback verification
+  service/timer, pinned release key, system manifest, migration, seeded
+  `system-state.json`), and target `fstab`/install metadata;
+- whole-distro update foundation: phase-aware transaction journal and
+  recovery plans, package policy (declared-only installs, no remove/downgrade,
+  conffile preservation, dpkg reconciliation), declarative idempotent
+  migrations, system-layer override/structural-conflict/package-tree
+  strategies, signed annotated release-tag verification with a pinned public
+  key, Btrfs snapshot lifecycle and boot-verified rollback scheduling,
+  exact-revision root staging/fetch verification, and privileged helper
+  `pkexec`/`sudo` client behavior;
+- update engine helper orchestration: phase ordering, injectable privileged
+  backend, runtime/user phases, local user/runtime snapshot restore on failure,
+  conflict reporting before changes, interrupted-transaction recovery,
+  rollback scheduling, pending-boot verification gating, up-to-date repeats,
+  and rollback-pending TUI/CLI state handling.
 
 ## Static gates
 
@@ -143,6 +161,8 @@ acceptance remains pending on ANTON.
 | Reboot and graphical login | greetd + gtkgreet, Hyprland, Waybar, Mako, Walker, Elephant, wallpaper, theme, keybindings | Verified in QEMU/OVMF target-disk install for greetd/gtkgreet login, Hyprland, Waybar, and Nord wallpaper, plus configured hostname/timezone/locale and root-password `su` check on tty2; remaining app/keybinding checks and physical hardware pending |
 | ISO build in Debian 13 container | `iso/scripts/build.sh` produces non-empty hybrid ISO and SHA-256; `verify-iso.py --check-squashfs` passes | Verified in GitHub Actions run `50620785930` (privileged `debian:trixie` container): MBR/GPT EFI System Partition plus BIOS and UEFI El Torito entries |
 | ISO USB boot into installer UI (UEFI + BIOS) | Hybrid USB image boots through both UEFI and legacy BIOS firmware into cage+foot kiosk TUI | Verified in QEMU 2026-12-20 as a USB mass-storage device under OVMF and SeaBIOS: GRUB auto-boot, Plymouth, pure-black TUI, all hardware/offline-payload checks OK; physical hardware pending on ANTON |
+| New Btrfs ISO install | Target disk uses `@`, `@home`, `@snapshots`; update helper/policy/timer/state seeded; installed system boots standalone | Implementation/unit-tested; not yet rebuilt into ISO or verified in QEMU (pending final implementation batch) |
+| Whole-distro update lifecycle | Fresh ISO install → signed/dev verified update → package/runtime changes → preserved user edit/override → interrupted update recovery → rollback → reboot verification → second check up-to-date | Implemented and unit-tested with fakes/local repos; QEMU acceptance pending on the new ISO. Rollback success must not be reported until boot verification passes |
 | Complete offline target-disk install | Explicit disk selection + confirmation installs base/desktop/user/root password/timezone/locale/bootloader and boots independently | Verified in QEMU/OVMF 2026-12-20 on 20 GiB `/dev/vda` from a USB-storage ISO: timezone/keyboard/locale pickers, hostname, full name, user and root password setup, `ERASE /dev/vda` confirmation, install completion, and automatic installed-disk UEFI boot to greetd login and Hyprland desktop; physical hardware pending on ANTON |
 | Manual partitioning/encryption/LVM/RAID/dual-boot | Not implemented; fixed automatic GPT layout only | Explicitly unsupported |
 
@@ -170,6 +190,44 @@ and installed-disk automatic boot/login test recorded above, but it has not
 been tested on physical hardware (ANTON). Until both acceptance paths are
 verified, the product must not be described as physically validated, and the
 Stage A-F installer must not be described as fully VM-tested.
+
+## Whole-distro update QEMU acceptance (pending new ISO)
+
+This lifecycle must be run only on a disposable QEMU VM with a disposable
+virtual disk, using an ISO built from the approved implementation batch. It
+does not touch the host or existing USB media. The current baseline ISO and USB
+predate the update filesystem changes and must not be treated as passing this
+matrix.
+
+1. Build the ISO from the approved `develop` commit in CI or the Debian 13
+   container and verify checksum/ISO structure with `verify-iso.py`.
+2. Boot the ISO in QEMU under OVMF (and BIOS smoke where available), perform a
+   fresh offline target-disk install, and boot the installed disk standalone.
+3. Confirm `/etc/fstab` mounts the `@`, `@home`, and `@snapshots` Btrfs
+   subvolumes, `/var/lib/znertia/install.json` records `btrfs`, and the update
+   helper, Polkit policy, rollback verification service/timer, pinned release
+   key, seeded `system-state.json`, and migration state are present.
+4. From the installed system, run `znertia-update --check` and apply a verified
+   update from a test remote/channel that changes declared Debian packages,
+   user-local runtime artifacts, and managed user configuration. Confirm the
+   helper phases/journal complete and the new revision is recorded.
+5. Make a direct edit to a managed override-strategy user file and to a
+   system override-strategy file; run another update and confirm both edits are
+   preserved as overrides and reported without being silently discarded.
+6. Trigger an interrupted update (kill/interrupt during a mutating phase or
+   simulate an unfinished journal/partial snapshot) and run recovery. Confirm
+   the transaction is marked recovered (not updated), user/system files are
+   restored, dpkg is reconciled, and partial snapshots are cleaned up.
+7. Apply a further successful update, schedule rollback with
+   `znertia-update --rollback`, confirm `rollback-pending-reboot` is reported
+   (not success), reboot into the ZNERTIA rollback GRUB entry, and confirm the
+   verification timer/service marks the rollback verified only after the clone
+   is running. Confirm wrong-entry/degraded boot does not verify.
+8. Run `znertia-update --check` again and confirm the rollback state resolves
+   and a subsequent check against an unchanged remote revision reports
+   `up_to_date` without reapplying changes.
+9. Record exact ISO commit, QEMU firmware, kernel/system state, and results in
+   this document before proposing promotion of `develop` to `main`.
 
 ## Safety
 

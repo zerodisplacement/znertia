@@ -16,6 +16,7 @@ import json
 import os
 import queue
 import shutil
+import subprocess
 import sys
 import textwrap
 import threading
@@ -42,6 +43,7 @@ def _find_repo_root() -> Path | None:
     candidates.extend(
         [
             script.parents[3] if len(script.parents) > 3 else script.parent,
+            Path("/usr/share/znertia"),
             home / ".local" / "share" / "znertia",
             home / "znertia",
             home / ".znertia",
@@ -114,9 +116,16 @@ class View:
     modal_scroll: int = 0
 
 
-ACTIONS = ("CHECK FOR UPDATES", "APPLY UPDATE")
-CHANNEL_INDEX = len(ACTIONS)
-ACTION_COUNT = len(ACTIONS) + 1
+MIN_WIDTH = 70
+MIN_HEIGHT = 20
+CARD_MAX_WIDTH = 64
+CARD_HEIGHT = 9
+CARD_HEIGHT_COMPACT = 7
+UPDATE_WIDTH = len("  Update ZNERTIA  ")
+SWITCH_LABEL = "Switch branch"
+GITHUB_URL = "https://github.com/zerodisplacement/znertia"
+GITHUB_LABEL = f"GitHub: {GITHUB_URL}"
+FOOTER_HINT = "Enter  Update   ·   C  Switch branch   ·   ?  Help   ·   Q  Quit"
 
 
 def _short(revision: str, length: int = 12) -> str:
@@ -136,226 +145,12 @@ def _clip(text: object, width: int) -> str:
     return value[: width - 1] + "…"
 
 
-def _pad(text: object, width: int) -> str:
-    return _clip(text, width).ljust(max(0, width))
-
-
-NAV_ITEMS = (
-    ("Check for updates", "Check", "\uf021"),
-    ("Apply update", "Apply", "\uf0aa"),
-    ("Switch channel", "Channel", "\uf205"),
-)
-ICON_SPINNER = "\uf110"
-ICON_WARNING = "\uf071"
-ICON_INFO = "\uf05a"
-
-
-@dataclass(frozen=True)
-class _Layout:
-    width: int
-    height: int
-    sidebar_width: int
-    divider_x: int
-    content_x: int
-    content_right: int
-    content_width: int
-    body_top: int
-    body_bottom: int
-    title_y: int
-    subtitle_y: int
-    panel_top: int
-    list_top: int
-    list_bottom: int
-    detail_top: int
-    footer_rule: int
-    footer_y: int
-    sidebar_labels: bool
-    show_sidebar_label: bool
-
-
-def _compute_layout(width: int, height: int) -> _Layout:
-    body_top = 3
-    footer_rule = height - 3
-    footer_y = height - 2
-    body_bottom = footer_rule - 1
-    body_height = max(1, body_bottom - body_top + 1)
-    if width >= 106:
-        sidebar_width = 20
-    elif width >= 96:
-        sidebar_width = 19
-    elif width >= 86:
-        sidebar_width = 18
-    elif width >= 76:
-        sidebar_width = 7
-    else:
-        sidebar_width = 6
-    divider_x = 1 + sidebar_width
-    content_x = divider_x + 2
-    content_right = width - 3
-    if body_height >= 30:
-        detail_height = 9
-    elif body_height >= 24:
-        detail_height = 8
-    elif body_height >= 18:
-        detail_height = 6
-    else:
-        detail_height = 4
-    detail_top = body_bottom - detail_height + 1
-    list_top = body_top + 5
-    list_bottom = detail_top - 2
-    if list_bottom < list_top:
-        detail_height = max(3, body_height - (list_top - body_top) - 1)
-        detail_top = body_bottom - detail_height + 1
-        list_bottom = detail_top - 2
-    return _Layout(
-        width=width,
-        height=height,
-        sidebar_width=sidebar_width,
-        divider_x=divider_x,
-        content_x=content_x,
-        content_right=content_right,
-        content_width=max(8, content_right - content_x + 1),
-        body_top=body_top,
-        body_bottom=body_bottom,
-        title_y=body_top,
-        subtitle_y=body_top + 1,
-        panel_top=body_top + 3,
-        list_top=list_top,
-        list_bottom=list_bottom,
-        detail_top=detail_top,
-        footer_rule=footer_rule,
-        footer_y=footer_y,
-        sidebar_labels=sidebar_width >= 13,
-        show_sidebar_label=sidebar_width >= 13 and (body_bottom - body_top + 1) >= 18,
-    )
-
-
-def _status_pair(view: View) -> str:
-    status = (view.status or "").upper()
-    if status in {"FAILED", "REMOTE UNAVAILABLE"}:
-        return "window_error"
-    if status == "CONFLICT":
-        return "window_warn"
-    if status == "UPDATE AVAILABLE":
-        return "window_info"
-    if status in {"UP TO DATE", "CHECKING", "APPLYING"}:
-        return "window_accent"
-    return "window_subtle"
-
-
-def _subtitle(view: View) -> str:
-    status = (view.status or "").upper()
-    if view.error:
-        return "Review the problem below, then check again."
-    if view.conflicts:
-        return "Conflicts must be resolved before this update can be applied."
-    if view.busy:
-        return "Fetching the verified remote revision — nothing is applied yet." \
-            if status == "CHECKING" else "Applying the verified update — please wait."
-    if status == "UPDATE AVAILABLE":
-        return f"Verified remote revision {_short(view.available_revision)} is ready to review."
-    if status == "UP TO DATE":
-        return "Installed revision matches the remote channel."
-    if view.selected == CHANNEL_INDEX:
-        return f"Currently tracking {view.channel}. Switching only changes the tracked branch."
-    if view.selected == 1:
-        return "Available after a check finds a verified update." if not view.can_apply \
-            else "Review the verified revision, then confirm to apply."
-    return "Fetch the selected channel and report any verified update."
-
-
-def _status_rows(view: View) -> list[tuple[str, str, str, str]]:
-    status = (view.status or "NOT CHECKED").upper()
-    if view.update_available:
-        available_detail = "Verified update ready"
-    elif status == "UP TO DATE":
-        available_detail = "Matches installed revision"
-    elif view.checked:
-        available_detail = "No applicable update"
-    else:
-        available_detail = "Check required"
-    return [
-        ("Installed", _short(view.installed_revision), "Current system revision", "window"),
-        (
-            "Available",
-            _short(view.available_revision) if view.available_revision else "—",
-            available_detail,
-            "window_info" if view.update_available else "window_soft",
-        ),
-        (
-            "Status",
-            _clip(view.status or "NOT CHECKED", 24),
-            _clip(_subtitle(view), 40),
-            _status_pair(view),
-        ),
-        (
-            "Channel",
-            _clip(view.channel or REPO_REF, 20),
-            "Selected update branch",
-            "window",
-        ),
-        (
-            "Last success",
-            _clip(view.last_successful_update or "never", 24),
-            "Most recent successful update",
-            "window_soft",
-        ),
-        (
-            "Source",
-            _clip(view.repo_name or REPO_NAME, 40),
-            "Verified update source",
-            "window_soft",
-        ),
-    ]
-
-
-def _detail(view: View) -> tuple[str, list[tuple[str, str]]]:
-    """(panel title, (text, kind) lines) for the contextual detail panel."""
-
-    lines: list[tuple[str, str]] = []
-    if view.busy or view.progress:
-        lines.append(("Progress", "head"))
-        for item in (view.progress[-8:] or ["Working…"]):
-            lines.append((_clip(item, 300), "soft"))
-    if view.conflicts:
-        lines.append(("Conflicts", "head"))
-        lines.extend((item, "warn") for item in view.conflicts)
-    elif view.changed_files:
-        lines.append(("What will change", "head"))
-        lines.extend((item, "soft") for item in view.changed_files)
-    elif view.changelog:
-        lines.append(("Changelog", "head"))
-        lines.extend((item, "soft") for item in view.changelog)
-    elif view.checked and not view.busy:
-        lines.append(("Changelog", "head"))
-        lines.append(("No managed changes in this update.", "soft"))
-    if view.result:
-        lines.append(("Result", "head"))
-        lines.append((view.result, "accent"))
-    if view.error:
-        lines.append(("Error", "head"))
-        lines.append((view.error, "error"))
-        lines.append((view.recovery or "Run R to check again.", "warn"))
-    if not lines:
-        lines = [
-            ("Nothing checked yet", "head"),
-            ("Press R, or select Check and press Enter, to fetch the selected channel.", "soft"),
-            ("Nothing is downloaded or changed until you confirm an update.", "soft"),
-        ]
-        return "Overview", lines
-    if view.error:
-        title = "Needs attention"
-    elif view.conflicts:
-        title = "Conflicts"
-    elif view.busy:
-        title = "Progress"
-    elif view.changed_files:
-        title = "What will change"
-    elif view.changelog:
-        title = "Changelog"
-    else:
-        title = "Overview"
-    return title, lines
+def _center(text: str, width: int) -> str:
+    value = _clip(text, width)
+    if width <= len(value):
+        return value
+    left = (width - len(value)) // 2
+    return " " * left + value + " " * (width - len(value) - left)
 
 
 def _wrap_lines(lines: Sequence[tuple[str, str]], width: int) -> list[tuple[str, str]]:
@@ -462,274 +257,162 @@ def _rounded_box(surface: Any, y: int, x: int, height: int, width: int,
         _put_right(surface, y, x + width - 3, hint, "window_subtle")
 
 
-def _paint_too_small(surface: Any, view: View, layout: _Layout) -> None:
-    title = "ZNERTIA Updates"
-    hint = f"Window too small · {layout.width} × {layout.height} · minimum 70 × 20"
-    if layout.width < len(hint):
-        hint = "Window too small · minimum 70 × 20"
-    for text, pair, bold, y in (
-        (title, "window_accent", True, max(0, layout.height // 2 - 1)),
-        (hint, "window_subtle", False, max(0, layout.height // 2)),
-    ):
-        shown = _clip(text, layout.width)
-        surface.put(y, max(0, (layout.width - len(shown)) // 2), shown, pair, bold)
+@dataclass(frozen=True)
+class _Geometry:
+    card_x: int
+    card_y: int
+    card_width: int
+    card_height: int
+    inner_x: int
+    inner_width: int
+    controls_y: int
+    update_x: int
+    update_width: int
+    switch_x: int
+    switch_width: int
+    link_y: int
+    link_width: int
+    compact: bool
 
 
-def _paint_header(surface: Any, view: View, layout: _Layout) -> None:
-    y = 1
-    surface.put(y, 2, "ZNERTIA", "window_accent", True)
-    divider = 2 + len("ZNERTIA") + 2
-    surface.put(y, divider, "·", "window_subtle")
-    surface.put(y, divider + 2, "System", "window")
-    right = layout.width - 3
-    if view.busy:
-        label = "Applying" if (view.status or "").upper() == "APPLYING" else "Checking"
-        start = max(divider + 20, right - len(label) - 3)
-        surface.put(y, start, ICON_SPINNER, "window_accent", True)
-        surface.put(y, start + 2, _clip(label, right - start - 2), "window_soft")
-    elif view.error:
-        label = "Needs attention"
-        start = max(divider + 20, right - len(label) - 3)
-        surface.put(y, start, ICON_WARNING, "window_error", True)
-        surface.put(y, start + 2, _clip(label, right - start - 2), "window_error")
-    # A quiet inset rule replaces the old full-width frame.
-    ry = 2
-    rule_width = max(1, layout.width - 4)
-    surface.put(ry, 2, "─" * rule_width, "window_border", width=rule_width)
-
-
-def _paint_sidebar(surface: Any, view: View, layout: _Layout) -> None:
-    x = 2
-    width = max(1, layout.sidebar_width - 1)
-    if layout.show_sidebar_label:
-        surface.put(layout.body_top + 1, x + 1, "Actions", "window_subtle")
-    nav_top = layout.body_top + (2 if layout.show_sidebar_label else 1)
-    body_height = layout.body_bottom - layout.body_top + 1
-    gap = 1 if body_height >= 24 else 0
-    row = nav_top
-    for index, (full, short, icon) in enumerate(NAV_ITEMS):
-        if row > layout.body_bottom - 1:
-            break
-        active = index == view.selected and not view.confirm and not view.help
-        if active:
-            surface.fill(row, x, width, "selected")
-            surface.put(row, x, "›", "selected_green", True)
-        if layout.sidebar_labels:
-            icon_x, label_x = x + 2, x + 4
-        else:
-            icon_x, label_x = x + max(0, (width - 1) // 2), x + 2
-        icon_pair = "selected_green" if active else "window_subtle"
-        surface.put(row, icon_x, icon, icon_pair, active)
-        if layout.sidebar_labels:
-            label_pair = "selected" if active else "window_soft"
-            available = max(1, layout.divider_x - label_x - 1)
-            surface.put(row, label_x, _clip(short, available), label_pair, active, available)
-            badge = ""
-            badge_pair = "window_info"
-            if index == CHANNEL_INDEX:
-                badge = _clip(view.channel or REPO_REF, 8)
-                badge_pair = "selected_muted" if active else "window_subtle"
-            elif index == 1 and view.update_available:
-                badge = "1"
-            if badge:
-                _put_right(surface, row, layout.divider_x - 1, badge, badge_pair,
-                           active, max(1, width - 10))
-        row += 1 + gap
-    footer_rows = 2 if body_height >= 20 else 1
-    footer_top = layout.body_bottom - footer_rows + 1
-    if footer_top > row:
-        if layout.sidebar_labels:
-            surface.put(footer_top, x + 1, "?  Help", "window_subtle", width=7)
-        else:
-            surface.put(layout.body_bottom, x + max(0, (width - 1) // 2), "?", "window_subtle")
-
-
-def _paint_title(surface: Any, view: View, layout: _Layout) -> None:
-    surface.put(layout.title_y, layout.content_x, "Updates", "window_accent", True,
-                layout.content_width)
-    status = view.status or "NOT CHECKED"
-    _put_right(surface, layout.title_y, layout.content_right, status, _status_pair(view), True,
-               max(1, layout.content_width // 2))
-    surface.put(layout.subtitle_y, layout.content_x, _clip(_subtitle(view), layout.content_width),
-                "window_soft", width=layout.content_width)
-
-
-def _paint_action_bar(surface: Any, view: View, layout: _Layout) -> None:
-    y = layout.panel_top
-    x = layout.content_x
-    width = layout.content_width
-    surface.fill(y, x, width, "panel")
-    if view.busy:
-        marker, marker_pair = ICON_SPINNER, "panel_green"
-        message = "Checking the selected channel…" if view.status == "CHECKING" \
-            else "Applying the verified update…"
-    elif view.error:
-        marker, marker_pair = ICON_WARNING, "panel_warn"
-        message = "Update needs attention · review the details below"
-    elif view.update_available:
-        marker, marker_pair = "›", "panel_green"
-        message = "Verified update ready · review changes before applying"
-    elif (view.status or "").upper() == "UP TO DATE":
-        marker, marker_pair = ICON_INFO, "panel_green"
-        message = "Your system is up to date"
-    else:
-        marker, marker_pair = ICON_INFO, "panel_green"
-        message = "Check the selected channel for updates"
-    surface.put(y, x, marker, marker_pair, True)
-
-    channel = f" Branch: {view.channel or REPO_REF} "
-    channel_x = max(x + 4, layout.content_right - len(channel) + 1)
-    surface.put(y, x + 2, _clip(message, max(1, channel_x - x - 3)),
-                "panel_muted", width=max(1, channel_x - x - 3))
-    surface.fill(y, channel_x, min(len(channel), layout.content_right - channel_x + 1), "panel_subtle")
-    surface.put(y, channel_x, channel, "panel_subtle",
-                width=min(len(channel), layout.content_right - channel_x + 1))
-
-
-def _paint_revision_table(surface: Any, view: View, layout: _Layout) -> None:
-    rows = _status_rows(view)
-    row_width = max(8, layout.content_width - 1)
-    x = layout.content_x
-    header_y = layout.list_top - 1
-    field_x = x + 4
-    if layout.content_width >= 64:
-        field_width = max(15, min(22, row_width // 4))
-        value_width = max(16, min(26, row_width // 3))
-        value_x = field_x + field_width + 2
-        detail_x = value_x + value_width + 2
-        detail_width = max(1, x + row_width - detail_x)
-        columns = (
-            (field_x, "ITEM", field_width),
-            (value_x, "VALUE", value_width),
-            (detail_x, "DETAIL", detail_width),
-        )
-        for column_x, heading, column_width in columns:
-            surface.put(header_y, column_x, _clip(heading, column_width),
-                        "window_subtle", width=column_width)
-        rendered_rows = rows
-    else:
-        field_width = max(12, min(18, row_width // 3))
-        value_x = field_x + field_width + 2
-        value_width = max(1, x + row_width - value_x)
-        columns = ((field_x, "ITEM", field_width), (value_x, "VALUE", value_width))
-        for column_x, heading, column_width in columns:
-            surface.put(header_y, column_x, _clip(heading, column_width),
-                        "window_subtle", width=column_width)
-        rendered_rows = rows
-
-    visible_rows = max(0, layout.list_bottom - layout.list_top + 1)
-    for offset, (label, value, detail, pair) in enumerate(rendered_rows[:visible_rows]):
-        y = layout.list_top + offset
-        active = label == "Channel" and view.selected == CHANNEL_INDEX and not view.confirm and not view.help
-        if active:
-            surface.fill(y, x, row_width, "selected")
-        field_pair = "selected" if active else "window"
-        value_pair = "selected" if active else pair
-        surface.put(y, field_x, _clip(label, field_width), field_pair, active, field_width)
-        surface.put(y, value_x, _clip(value, value_width), value_pair, active, value_width)
-        if layout.content_width >= 64:
-            detail_pair = "selected_soft" if active else "window_soft"
-            surface.put(y, detail_x, _clip(detail, detail_width), detail_pair,
-                        width=detail_width)
-
-
-def _paint_detail(surface: Any, view: View, layout: _Layout) -> None:
-    top = layout.detail_top
-    height = layout.body_bottom - top + 1
-    if height < 3 or top > layout.body_bottom:
-        return
-    _section_title, raw_lines = _detail(view)
-    inner_width = max(8, layout.content_width - 4)
-    lines = _wrap_lines(raw_lines, inner_width)
-    visible = max(1, height - 3)
-    scroll = max(0, min(view.detail_scroll, max(0, len(lines) - visible)))
-    if view.error and len(lines) > visible and scroll == 0:
-        scroll = len(lines) - visible
-    shown = lines[scroll:scroll + visible]
-    hint = f" {scroll + 1}-{scroll + len(shown)}/{len(lines)} " if len(lines) > visible else ""
-    _rounded_box(
-        surface,
-        top,
-        layout.content_x,
-        height,
-        layout.content_width,
-        "Details",
-        hint=hint,
+def _geometry(width: int, height: int) -> _Geometry:
+    card_x = 4 if width >= 78 else 2
+    card_width = max(40, min(CARD_MAX_WIDTH, width - card_x - 2))
+    compact = height < 23
+    card_height = CARD_HEIGHT_COMPACT if compact else CARD_HEIGHT
+    card_y = 3 if compact else 4
+    if card_y + card_height + 4 > height:
+        card_y = max(1, height - card_height - 4)
+    inner_x = card_x + 3
+    inner_width = max(8, card_width - 6)
+    controls_y = card_y + card_height + 1
+    link_y = card_y + (5 if compact else 7)
+    return _Geometry(
+        card_x=card_x,
+        card_y=card_y,
+        card_width=card_width,
+        card_height=card_height,
+        inner_x=inner_x,
+        inner_width=inner_width,
+        controls_y=controls_y,
+        update_x=inner_x,
+        update_width=UPDATE_WIDTH,
+        switch_x=inner_x + UPDATE_WIDTH + 3,
+        switch_width=len(SWITCH_LABEL),
+        link_y=link_y,
+        link_width=min(inner_width, len(GITHUB_LABEL)),
+        compact=compact,
     )
-    surface.put(top + 1, layout.content_x + 2, "System update",
-                "window", True, max(1, layout.content_width // 2))
-    _put_right(surface, top + 1, layout.content_right - 2,
-               _clip(view.status or "NOT CHECKED", 24), _status_pair(view), True,
-               max(1, layout.content_width // 3))
-    kind_pairs = {"head": ("window_accent", True), "soft": ("window_soft", False),
-                  "warn": ("window_warn", False), "error": ("window_error", False),
-                  "accent": ("window_accent", False)}
-    for offset, (text, kind) in enumerate(shown):
-        pair, bold = kind_pairs.get(kind, ("window_soft", False))
-        surface.put(top + 2 + offset, layout.content_x + 2, text, pair, bold, inner_width)
 
 
-def _footer_primary(view: View) -> tuple[str, str]:
-    if view.confirm:
-        return "Confirm", "danger"
+def _button_bounds(width: int, height: int) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Return terminal-coordinate rectangles for Update and Switch branch."""
+
+    g = _geometry(width, height)
+    return (
+        (g.controls_y, g.update_x, g.controls_y, g.update_x + g.update_width - 1),
+        (g.controls_y, g.switch_x, g.controls_y, g.switch_x + g.switch_width - 1),
+    )
+
+
+def _link_bounds(width: int, height: int) -> tuple[int, int, int, int]:
+    """Return the terminal-coordinate rectangle for the GitHub link."""
+
+    g = _geometry(width, height)
+    return (g.link_y, g.inner_x, g.link_y, g.inner_x + g.link_width - 1)
+
+
+def _open_github() -> None:
+    """Open the ZNERTIA repository in the desktop browser without blocking."""
+
+    try:
+        opener = shutil.which("xdg-open")
+        argv = [opener, GITHUB_URL] if opener else None
+        if argv is None:
+            gio = shutil.which("gio")
+            if gio:
+                argv = [gio, "open", GITHUB_URL]
+        if argv:
+            subprocess.Popen(
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+    except (OSError, ValueError):
+        pass
+
+
+def _status_copy(view: View) -> tuple[str, str, str, str]:
+    """Return concise headline, detail, optional note and headline colour."""
+
+    status = (view.status or "NOT CHECKED").upper()
     if view.busy:
-        return "Working", "tab_active"
-    if view.can_apply:
-        return "Apply", "tab_active"
-    return "Check", "tab_active"
-
-
-def _footer_summary(view: View) -> list[tuple[str, str]]:
-    if view.help:
-        return [("Help", "window"), ("· keyboard shortcuts", "window_soft")]
-    if view.confirm:
-        changed = view.changed_count or len(view.changed_files)
-        return [("Confirm update", "window"),
-                (f"· {changed} changed · {view.unchanged_count} unchanged", "window_soft")]
+        if status == "CHECKING":
+            detail = view.progress[-1] if view.progress else "Checking GitHub and Debian."
+            return "Checking", detail, "", "window_accent"
+        detail = view.progress[-1] if view.progress else "Applying verified update."
+        return "Updating", detail, "", "window_accent"
+    if status == "ROLLBACK PENDING":
+        note = view.error or view.recovery
+        return "Rollback pending", "Reboot to finish rollback.", note, "window_warn"
     if view.error:
-        return [("Needs attention", "window_error"), ("· press ? for help", "window_soft")]
+        return "Update failed", view.error, view.recovery, "window_error"
+    if status == "UP TO DATE":
+        return "Everything is up to date", "ZNERTIA and Debian are current.", "", "window_accent"
+    if status == "UPDATE AVAILABLE":
+        changed = view.changed_count or len(view.changed_files)
+        note = f"{changed} file{'s' if changed != 1 else ''} will change." if changed else ""
+        return "Update available", "A verified update is ready.", note, "window_accent"
+    if status == "UPDATED":
+        return "Update complete", view.result or "Your system is now up to date.", "", "window_accent"
+    if status == "ROLLED BACK":
+        return "Rollback complete", view.result or "The previous system state was restored.", "", "window_accent"
+    return "Stay sharp. Stay up to date!", "Updates ZNERTIA and Debian packages.", "", "window"
+
+
+def _paint_too_small(surface: Any, width: int, height: int) -> None:
+    title = "ZNERTIA Updates"
+    hint = f"Window too small · {width} × {height} · minimum {MIN_WIDTH} × {MIN_HEIGHT}"
+    if width < len(hint):
+        hint = f"Window too small · minimum {MIN_WIDTH} × {MIN_HEIGHT}"
+    for text, pair, bold, y in (
+        (title, "window_accent", True, max(0, height // 2 - 1)),
+        (hint, "window_subtle", False, max(0, height // 2)),
+    ):
+        shown = _clip(text, width)
+        surface.put(y, max(0, (width - len(shown)) // 2), shown, pair, bold)
+
+
+def _paint_header(surface: Any, view: View, width: int) -> None:
+    surface.put(1, 2, "ZNERTIA", "window_accent", True)
+    surface.put(1, 11, "SYSTEM UPDATE", "window_subtle", True)
+    right = width - 3
     if view.busy:
-        return [(view.status.title(), "window"), ("· please wait", "window_soft")]
-    full = NAV_ITEMS[view.selected][0] if 0 <= view.selected < len(NAV_ITEMS) else "Update"
-    return [(full, "window"),
-            (f"· {view.channel or REPO_REF} · {(view.status or '').lower()}", "window_soft")]
+        label = "Updating…" if (view.status or "").upper() == "APPLYING" else "Checking…"
+        surface.put(1, max(2, right - len(label) + 1), label, "window_accent", True)
+    elif view.error:
+        label = "Rollback pending" if (view.status or "").upper() == "ROLLBACK PENDING" else "Needs attention"
+        pair = "window_warn" if (view.status or "").upper() == "ROLLBACK PENDING" else "window_error"
+        surface.put(1, max(2, right - len(label) + 1), label, pair, True)
 
 
-def _draw_button(surface: Any, y: int, right: int, label: str, pair: str) -> int:
-    text = f" {label} "
-    start = right - len(text) + 1
-    if start < 1:
-        return right
-    if pair in {"tab_active", "danger"}:
-        surface.fill(y, start, len(text), pair)
-        surface.put(y, start, text, pair, True, len(text))
-    else:
-        surface.put(y, start, text, "window_accent", True, len(text))
-    return start
-
-
-def _paint_footer(surface: Any, view: View, layout: _Layout) -> None:
-    y = layout.footer_rule
-    rule_width = max(1, layout.width - 4)
-    surface.put(y, 2, "─" * rule_width, "window_border", width=rule_width)
-    fy = layout.footer_y
-    surface.fill(fy, 2, layout.width - 4, "window")
-    right = layout.width - 3
-    primary_label, primary_pair = _footer_primary(view)
-    primary_start = _draw_button(surface, fy, right, primary_label, primary_pair)
-    secondary_label = "Cancel" if view.confirm else "Help"
-    secondary_start = _draw_button(surface, fy, primary_start - 2, secondary_label, "selected")
-    summary_right = secondary_start - 3
-    cursor = 2
-    for index, (text, pair) in enumerate(_footer_summary(view)):
-        if cursor > summary_right:
-            break
-        shown = _clip(text, summary_right - cursor + 1)
-        if shown:
-            surface.put(fy, cursor, shown, pair, index == 0, len(shown))
-            cursor += len(shown)
-        if index < len(_footer_summary(view)) - 1:
-            cursor += 1
+def _paint_controls(surface: Any, view: View, geometry: _Geometry) -> None:
+    y = geometry.controls_y
+    busy = view.busy
+    button_label = "Updating…" if busy else "Update ZNERTIA"
+    button_pair = "window_subtle" if busy else "tab_active"
+    surface.fill(y, geometry.update_x, geometry.update_width, button_pair)
+    surface.put(
+        y,
+        geometry.update_x,
+        _center(button_label, geometry.update_width),
+        button_pair,
+        True,
+        geometry.update_width,
+    )
+    surface.put(y, geometry.switch_x, SWITCH_LABEL, "window_soft", True, geometry.switch_width)
 
 
 def _confirm_lines(view: View) -> tuple[str, list[str], str]:
@@ -756,31 +439,25 @@ def _confirm_lines(view: View) -> tuple[str, list[str], str]:
 
 def _help_lines(view: View) -> tuple[str, list[str], str]:
     lines = [
-        "+Navigation",
-        "  ↑ ↓ / J K        move selection",
-        "  Enter              run selected action",
-        "  R                  check for updates",
-        "  A                  apply update (after a check)",
-        "  C                  switch channel (main / develop)",
-        "  [ / ]              scroll the detail panel",
-        "  ?                  this help",
-        "  Esc / Q            cancel / quit",
+        "+Simple updates",
+        "  Enter / Click       update ZNERTIA and Debian",
+        "  C / ← →             change update branch",
+        "  Click GitHub link   open the repository",
+        "  ?                   this help",
+        "  Esc / Q             close",
         "",
-        "+Safety",
-        "  Nothing is downloaded until you check.",
-        "  Nothing is applied until you confirm.",
-        "  Backups are created; conflicts are refused.",
+        "+What Update does",
+        "  Checks GitHub and refreshes Debian package updates.",
+        "  Applies available updates in one safe transaction.",
+        "  If nothing changed, reports everything is up to date.",
+        "  Conflicts are preserved and clearly reported.",
         "",
-        "+Current state",
-        f"  Channel            {view.channel or REPO_REF}",
-        f"  Status             {view.status or 'NOT CHECKED'}",
-        f"  Installed          {_short(view.installed_revision)}",
-        f"  Available          {_short(view.available_revision)}",
+        f"  Branch: {view.channel or REPO_REF}",
     ]
-    return "Keyboard shortcuts", lines, "ESC / ENTER CLOSE"
+    return "Update help", lines, "ESC / ENTER CLOSE"
 
 
-def _paint_modal(surface: Any, view: View, layout: _Layout) -> None:
+def _paint_modal(surface: Any, view: View, width: int, height: int) -> None:
     if view.confirm:
         title, lines, footer = _confirm_lines(view)
         scroll = view.modal_scroll
@@ -789,13 +466,16 @@ def _paint_modal(surface: Any, view: View, layout: _Layout) -> None:
         scroll = view.modal_scroll
     else:
         return
-    width, height = layout.width, layout.height
     box_width = min(width - 6, 88)
     box_height = min(height - 4, max(11, len(lines) + 5))
     if box_width < 24 or box_height < 7:
         return
     x = max(1, (width - box_width) // 2)
     y = max(1, (height - box_height) // 2)
+    clear_x = max(0, x - 2)
+    clear_width = min(width, box_width + 4)
+    for row in range(max(0, y - 1), min(height, y + box_height + 1)):
+        surface.fill(row, clear_x, clear_width, "window")
     _rounded_box(surface, y, x, box_height, box_width, title)
     inner_width = max(8, box_width - 4)
     wrapped = _wrap_lines([(line, "soft") for line in lines], inner_width)
@@ -826,18 +506,57 @@ def _paint_modal(surface: Any, view: View, layout: _Layout) -> None:
 def _paint(surface: Any, view: View, width: int, height: int) -> None:
     width = max(32, int(width))
     height = max(12, int(height))
-    layout = _compute_layout(width, height)
-    if width < 70 or height < 20:
-        _paint_too_small(surface, view, layout)
+    if width < MIN_WIDTH or height < MIN_HEIGHT:
+        _paint_too_small(surface, width, height)
         return
-    _paint_header(surface, view, layout)
-    _paint_sidebar(surface, view, layout)
-    _paint_title(surface, view, layout)
-    _paint_action_bar(surface, view, layout)
-    _paint_revision_table(surface, view, layout)
-    _paint_detail(surface, view, layout)
-    _paint_footer(surface, view, layout)
-    _paint_modal(surface, view, layout)
+
+    if view.help or view.confirm:
+        _paint_modal(surface, view, width, height)
+        return
+
+    _paint_header(surface, view, width)
+    g = _geometry(width, height)
+    _rounded_box(surface, g.card_y, g.card_x, g.card_height, g.card_width, "")
+
+    branch_y = g.card_y + 1
+    surface.put(branch_y, g.inner_x, "Branch", "window_subtle", True)
+    channel = _clip(view.channel or REPO_REF, 16)
+    badge = f" {channel} "
+    branch_x = g.inner_x + 8
+    surface.fill(branch_y, branch_x, len(badge), "selected")
+    surface.put(branch_y, branch_x, badge, "selected", True, len(badge))
+
+    headline, detail, note, headline_pair = _status_copy(view)
+    status = (view.status or "").upper()
+    if g.compact:
+        head_y, detail_y, note_y = g.card_y + 2, g.card_y + 3, None
+    else:
+        head_y, detail_y, note_y = g.card_y + 3, g.card_y + 4, g.card_y + 5
+    surface.put(head_y, g.inner_x, _clip(headline, g.inner_width), headline_pair, True, g.inner_width)
+    surface.put(detail_y, g.inner_x, _clip(detail, g.inner_width), "window_soft", width=g.inner_width)
+    if note_y is not None and note:
+        note_pair = "window_warn" if (view.error or status == "ROLLBACK PENDING") else "window_soft"
+        surface.put(note_y, g.inner_x, _clip(note, g.inner_width), note_pair, width=g.inner_width)
+
+    link_prefix = "GitHub: "
+    surface.put(g.link_y, g.inner_x, link_prefix, "window_subtle", True, len(link_prefix))
+    link_width = max(1, g.inner_width - len(link_prefix))
+    surface.put(
+        g.link_y,
+        g.inner_x + len(link_prefix),
+        _clip(GITHUB_URL, link_width),
+        "window_info",
+        True,
+        link_width,
+    )
+
+    _paint_controls(surface, view, g)
+    surface.put(
+        height - 2,
+        g.card_x,
+        _clip(FOOTER_HINT, width - g.card_x - 1),
+        "window_subtle",
+    )
 
 
 def render_frame(view: View, width: int, height: int) -> list[str]:
@@ -884,6 +603,8 @@ def _apply_check(view: View, result: UpdateCheck) -> None:
         view.result = f"Installed revision matches remote {view.channel}."
     elif result.status == "update_available":
         view.result = f"Verified remote revision {_short(result.available_revision)}. Review and confirm."
+    elif result.status == "rollback_pending":
+        view.result = "Rollback is scheduled; success is not reported until reboot verification passes."
     if result.warnings and not view.error:
         view.recovery = ""
         view.changelog = list(result.changelog)
@@ -894,7 +615,30 @@ def _apply_check(view: View, result: UpdateCheck) -> None:
 def _apply_result(view: View, result: UpdateResult) -> None:
     view.installed_revision = result.installed_revision
     view.available_revision = result.installed_revision
-    view.status = "UP TO DATE" if result.ok else "FAILED"
+    if result.status == "rollback-pending-reboot":
+        view.status = "ROLLBACK PENDING"
+        view.checked = False
+        view.can_apply = False
+        view.update_available = False
+        view.confirm = False
+        view.result = result.message or "Rollback scheduled; reboot required before verification."
+        view.error = ""
+        view.recovery = result.recovery
+        view.progress = view.progress + ["Rollback scheduled; reboot required"]
+        view.changed_files = []
+        view.changelog = list(result.warnings[:10])
+        view.changed_components = list(result.changed_components)
+        view.changed_count = len(result.changed)
+        view.unchanged_count = result.unchanged
+        return
+    if result.status == "up_to_date":
+        view.status = "UP TO DATE"
+    elif result.status == "updated":
+        view.status = "UPDATED"
+    elif result.status == "rolled_back":
+        view.status = "ROLLED BACK"
+    else:
+        view.status = "UPDATED" if result.ok else "FAILED"
     view.checked = True
     view.can_apply = False
     view.update_available = False
@@ -902,14 +646,49 @@ def _apply_result(view: View, result: UpdateResult) -> None:
     view.result = result.message or ("Update validated." if result.ok else "Update failed.")
     view.error = ""
     view.recovery = result.recovery
-    view.progress = view.progress + ["Validation passed" if result.ok else "Rolled back"]
+    view.progress = view.progress + [
+        "Everything is up to date"
+        if result.status == "up_to_date"
+        else ("Update complete" if result.ok else "Rolled back")
+    ]
     view.changed_files = []
     view.changelog = [f"{item}" for item in result.changed[:10]]
     view.changed_components = list(result.changed_components)
     view.changed_count = len(result.changed)
     view.unchanged_count = result.unchanged
-    if result.timestamp:
+    if result.timestamp and result.status != "up_to_date":
         view.last_successful_update = result.timestamp
+
+
+def _start_update(view: View, events: queue.Queue[tuple[str, Any]], engine: UpdateEngine) -> None:
+    """Run the complete GitHub + Debian update from the single primary action."""
+
+    if view.busy:
+        return
+    view.busy = True
+    view.confirm = False
+    view.checked = False
+    view.can_apply = False
+    view.update_available = False
+    view.status = "APPLYING"
+    view.error = ""
+    view.recovery = ""
+    view.result = ""
+    view.progress = ["Checking GitHub and Debian…"]
+
+    def progress(message: str) -> None:
+        events.put(("progress", message))
+
+    def worker() -> None:
+        try:
+            result = engine.apply(confirmed=True, on_progress=progress)
+            events.put(("apply_done", result))
+        except UpdateError as exc:
+            events.put(("apply_failed", (exc.message, exc.recovery)))
+        except Exception as exc:  # noqa: BLE001 - keep the interface alive
+            events.put(("apply_failed", (str(exc), "Your files were preserved where possible. Try again or review recovery details.")))
+
+    threading.Thread(target=worker, name="znertia-update", daemon=True).start()
 
 
 def _start_check(view: View, events: queue.Queue[tuple[str, Any]], engine: UpdateEngine) -> None:
@@ -970,7 +749,7 @@ def _switch_channel(view: View, engine: UpdateEngine) -> None:
     view.error = ""
     view.recovery = ""
     view.status = "NOT CHECKED"
-    view.result = f"Channel switched to {selected}. Nothing installed; run CHECK FOR UPDATES."
+    view.result = f"Branch changed to {selected}. Click Update when you're ready."
     view.progress = [view.result]
     try:
         view.installed_revision = engine.installed_revision()
@@ -1064,6 +843,10 @@ def run_tui(engine: UpdateEngine) -> int:
         except curses.error:
             pass
         screen.timeout(100)
+        try:
+            curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        except curses.error:
+            pass
         global _COLOUR_READY
         color = False
         try:
@@ -1105,6 +888,33 @@ def run_tui(engine: UpdateEngine) -> int:
                 key = screen.getch()
             except curses.error:
                 key = -1
+            if key == curses.KEY_MOUSE:
+                try:
+                    _mouse_id, mouse_x, mouse_y, _z, mouse_state = curses.getmouse()
+                    height, width = screen.getmaxyx()
+                    update_box, branch_box = _button_bounds(width, height)
+                    clicked = bool(
+                        mouse_state
+                        & (
+                            getattr(curses, "BUTTON1_CLICKED", 0)
+                            | getattr(curses, "BUTTON1_PRESSED", 0)
+                        )
+                    )
+                    if clicked:
+                        top, left, bottom, right = _link_bounds(width, height)
+                        if top <= mouse_y <= bottom and left <= mouse_x <= right:
+                            _open_github()
+                        elif not view.busy:
+                            top, left, bottom, right = update_box
+                            if top <= mouse_y <= bottom and left <= mouse_x <= right:
+                                _start_update(view, events, engine)
+                            else:
+                                top, left, bottom, right = branch_box
+                                if top <= mouse_y <= bottom and left <= mouse_x <= right:
+                                    _switch_channel(view, engine)
+                except curses.error:
+                    pass
+                continue
             if view.help:
                 if key in (curses.KEY_UP, ord("k"), ord("K")):
                     view.modal_scroll = max(0, view.modal_scroll - 1)
@@ -1147,35 +957,16 @@ def run_tui(engine: UpdateEngine) -> int:
             elif key == ord("?"):
                 view.help = True
                 view.modal_scroll = 0
-            elif key in (ord("r"), ord("R")):
-                _start_check(view, events, engine)
-            elif key in (ord("a"), ord("A")):
-                if view.can_apply:
-                    _start_confirm(view)
-                else:
-                    _start_check(view, events, engine)
             elif key in (ord("c"), ord("C")):
                 _switch_channel(view, engine)
             elif key == ord("["):
                 view.detail_scroll = max(0, view.detail_scroll - 5)
             elif key == ord("]"):
                 view.detail_scroll += 5
-            elif key in (curses.KEY_UP, ord("k"), ord("K")):
-                view.selected = (view.selected - 1) % ACTION_COUNT
-                view.detail_scroll = 0
-            elif key in (curses.KEY_DOWN, ord("j"), ord("J")):
-                view.selected = (view.selected + 1) % ACTION_COUNT
-                view.detail_scroll = 0
+            elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+                _switch_channel(view, engine)
             elif key in (10, 13, curses.KEY_ENTER):
-                if view.selected == CHANNEL_INDEX:
-                    _switch_channel(view, engine)
-                elif view.selected == 0:
-                    _start_check(view, events, engine)
-                else:
-                    if view.can_apply:
-                        _start_confirm(view)
-                    else:
-                        _start_check(view, events, engine)
+                _start_update(view, events, engine)
             # `timeout(100)` keeps progress responsive without a busy loop.
             time.sleep(0.001)
 
@@ -1238,15 +1029,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 check_result = engine.check()
                 output: dict[str, Any] = check_result.to_dict()
             else:
-                target = engine.check()
-                if target.available_revision:
-                    apply_result = engine.apply(
-                        target_revision=target.available_revision,
-                        confirmed=True,
-                    )
-                    output = apply_result.to_dict()
-                else:
-                    output = target.to_dict()
+                apply_result = engine.apply(confirmed=True)
+                output = apply_result.to_dict()
         except UpdateError as exc:
             output = {"ok": False, "error": exc.message, "recovery": exc.recovery}
             print(json.dumps(output, indent=2) if args.json else f"Update failed: {exc.message}\n{exc.recovery}", file=sys.stderr)

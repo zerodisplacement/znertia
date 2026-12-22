@@ -23,71 +23,108 @@ def load_tui() -> Any:
     return module
 
 
-def test_first_frame_is_compact_aligned_and_rendered_without_io() -> None:
+def test_first_frame_is_simple_and_rendered_without_io() -> None:
     tui = load_tui()
     view = tui.View(installed_revision="a" * 40, status="NOT CHECKED", last_successful_update="never")
     frame = tui.render_frame(view, 110, 36)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
-    # Shared packages-TUI shell: wordmark header, sidebar nav, table, details.
     assert "ZNERTIA" in text
-    assert "Updates" in text
-    assert "ITEM" in text
-    assert "VALUE" in text
-    assert "DETAIL" in text
-    assert "Details" in text
-    assert "Actions" in text
-    assert "Check" in text
-    assert "Apply" in text
-    assert "Channel" in text
+    assert "SYSTEM UPDATE" in text
+    assert text.lower().count("system update") == 1
+    assert "Update ZNERTIA" in text
+    assert "Branch" in text
     assert "main" in text
-    assert "Installed" in text
-    assert "Available" in text
-    assert "UP TO DATE" not in text or view.status == "UP TO DATE"
-    assert "NOT CHECKED" in text
-    assert "Last success" in text
-    assert "Source" in text
-    assert "zerodisplacement/znertia" in text
-    assert "Check for updates" in text
-    assert "Help" in text
-    # Footer summary names the selected action in full.
-    for selected, full_label in ((1, "Apply update"), (2, "Switch channel")):
-        selected_view = tui.View(selected=selected, status="NOT CHECKED")
-        selected_text = "\n".join(
-            line.rstrip() for line in tui.render_frame(selected_view, 110, 36) if line.strip()
-        )
-        assert full_label in selected_text
-    assert text.count("Check for updates") == 1
+    assert "Stay sharp. Stay up to date!" in text
+    assert "Updates ZNERTIA and Debian packages." in text
+    assert f"GitHub: {tui.GITHUB_URL}" in text
+    assert "Installed " not in text
+    assert "Last update" not in text
+    assert "Enter  Update" in text
+    assert "C  Switch branch" in text
+    assert "Enter / U" not in text
+    assert "C  ·  switch" not in text
+    assert "Actions" not in text
+    assert "ITEM" not in text
+    assert "Details" not in text
+    box = next(line for line in frame if "┌" in line)
+    assert box.index("┌") == tui._geometry(110, 36).card_x
+    assert box.index("┌") < 110 // 4
     assert len(frame) <= 36
     assert all(len(line) <= 110 for line in frame)
-    assert "Matrix" not in text
     assert view.installed_revision == "a" * 40
 
 
-def test_default_screen_matches_package_shell_without_theme_name_or_outer_frame() -> None:
+def test_default_screen_uses_existing_theme_without_exposing_update_phases() -> None:
     tui = load_tui()
     frame = tui.render_frame(tui.View(), 110, 36)
     text = "\n".join(frame)
-    assert "ZNERTIA  · System" in text
-    assert "Check the selected channel for updates" in text
-    assert "ITEM" in text and "VALUE" in text and "DETAIL" in text
-    assert "┌─ Details" in text
-    assert all(line[0] == " " and line[-1] == " " for line in frame)
+    assert "ZNERTIA" in text and "SYSTEM UPDATE" in text
+    assert "Updates ZNERTIA and Debian packages." in text
+    assert "Update ZNERTIA" in text
+    assert "Switch branch" in text
+    assert "Checking" not in text
+    assert "transaction" not in text.lower()
+    assert "snapshot" not in text.lower()
     assert not frame[0].strip() and not frame[-1].strip()
     assert tui._THEME.current_theme() not in text
-    channel_view = tui.View(channel="develop", selected=tui.CHANNEL_INDEX)
+    channel_view = tui.View(channel="develop")
     channel_text = "\n".join(tui.render_frame(channel_view, 110, 36))
-    assert "Channel develop" in channel_text
+    assert "develop" in channel_text
+
+
+def test_card_is_compact_left_aligned_and_controls_sit_below_it() -> None:
+    tui = load_tui()
+    geometry = tui._geometry(98, 30)
+    assert geometry.card_x <= 4
+    assert geometry.card_width <= 64
+    assert geometry.card_x + geometry.card_width < 98 // 2 + 24
+    assert geometry.controls_y > geometry.card_y + geometry.card_height
+    update_box, switch_box = tui._button_bounds(98, 30)
+    assert update_box[0] == geometry.controls_y
+    assert update_box[1] == geometry.update_x
+    assert switch_box[1] > update_box[3]
+    frame = tui.render_frame(tui.View(), 98, 30)
+    box = next(line for line in frame if "┌" in line)
+    assert box.index("┌") == geometry.card_x
+
+
+def test_github_link_is_left_inside_card_and_opens_repository(monkeypatch: Any) -> None:
+    tui = load_tui()
+    geometry = tui._geometry(110, 36)
+    frame = tui.render_frame(tui.View(), 110, 36)
+    link_row = frame[geometry.link_y]
+    assert tui.GITHUB_URL in link_row
+    assert link_row.index("GitHub:") == geometry.inner_x
+    top, left, bottom, right = tui._link_bounds(110, 36)
+    assert top == bottom == geometry.link_y
+    assert left == geometry.inner_x
+    assert right - left + 1 == len(tui.GITHUB_LABEL)
+
+    opened: list[list[str]] = []
+
+    class DummyPopen:
+        def __init__(self, argv: list[str], **_kwargs: Any) -> None:
+            opened.append(argv)
+
+    monkeypatch.setattr(tui.shutil, "which", lambda name: "/usr/bin/xdg-open" if name == "xdg-open" else None)
+    monkeypatch.setattr(tui.subprocess, "Popen", DummyPopen)
+    tui._open_github()
+    assert opened == [["/usr/bin/xdg-open", "https://github.com/zerodisplacement/znertia"]]
 
 
 def test_help_modal_lists_shortcuts() -> None:
     tui = load_tui()
     view = tui.View(help=True)
     frame = "\n".join(line.rstrip() for line in tui.render_frame(view, 110, 36) if line.strip())
-    assert "Keyboard shortcuts" in frame
-    assert "check for updates" in frame
-    assert "apply update (after a check)" in frame
-    assert "switch channel (main / develop)" in frame
+    assert "Update help" in frame
+    assert "Enter / Click" in frame
+    assert "Enter / U" not in frame
+    assert "change update branch" in frame.lower()
+    assert "Click GitHub link" in frame
+    assert "Checks GitHub and refreshes Debian" in frame
+    assert "everything is up to date" in frame
     assert "ESC / ENTER CLOSE" in frame
+    assert "Update ZNERTIA" not in frame
 
 
 def test_theme_binding_module_is_wired() -> None:
@@ -106,9 +143,9 @@ def test_narrow_render_and_revision_shortening() -> None:
     frame = tui.render_frame(view, 72, 24)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
     assert "ZNERTIA" in text
-    assert "Updates" in text
-    assert "Installed" in text
-    assert "UPDATE AVAILABLE" in text
+    assert "SYSTEM UPDATE" in text
+    assert "Update available" in text
+    assert "Update ZNERTIA" in text
     assert all(len(line) <= 72 for line in frame)
     assert len(frame) <= 24
 
@@ -122,27 +159,19 @@ def test_too_small_window_shows_minimum_hint() -> None:
     assert all(len(line) <= 42 for line in frame)
 
 
-def test_confirmation_and_progress_rendering() -> None:
+def test_update_progress_is_friendly_and_does_not_expose_transaction_phases() -> None:
     tui = load_tui()
     view = tui.View(
-        available_revision="b" * 40,
-        can_apply=True,
-        update_available=True,
-        confirm=True,
-        changed_files=["~/.config/waybar/config.jsonc", "~/.config/mako/config"],
-        changed_count=2,
-        unchanged_count=149,
+        busy=True,
+        status="APPLYING",
         progress=["Fetching…", "Validating…"],
     )
     frame = "\n".join(line.rstrip() for line in tui.render_frame(view, 110, 36) if line.strip())
-    assert "Confirm update" in frame
-    assert "2 changed · 149 unchanged" in frame
-    assert "Backups are created" in frame
-    assert "Deployment is validated" in frame
-    assert "Will change" in frame
-    assert "~/.config/waybar/config.jsonc" in frame
-    assert "ENTER CONFIRM" in frame
-    assert "ESC CANCEL" in frame
+    assert "Updating" in frame
+    assert "Validating…" in frame
+    assert "Updating…" in frame
+    assert "transaction" not in frame.lower()
+    assert "preflight" not in frame.lower()
 
 
 def test_check_application_maps_clean_results_and_conflicts() -> None:
@@ -232,7 +261,7 @@ def test_switch_channel_persists_without_checking_or_installing() -> None:
     assert not view.can_apply
     assert not view.update_available
     assert view.changed_files == []
-    assert "Nothing installed" in view.result
+    assert "Click Update" in view.result
 
     tui._switch_channel(view, engine)  # type: ignore[arg-type]
     assert calls == ["develop", "main"]
@@ -354,7 +383,7 @@ def test_confirmation_then_apply_uses_verified_revision_and_explicit_consent() -
     assert calls == [{"target_revision": revision, "confirmed": True, "on_progress": calls[0]["on_progress"]}]
     assert calls[0]["confirmed"] is True
     assert calls[0]["target_revision"] == revision
-    assert view.status == "UP TO DATE"
+    assert view.status == "UPDATED"
     assert view.installed_revision == revision
     assert view.result == "Validated update."
 
@@ -401,3 +430,87 @@ def test_render_uses_no_external_io(monkeypatch: Any) -> None:
     monkeypatch.setattr(Path, "write_text", forbidden)
     view = tui.View(installed_revision="a" * 40)
     assert tui.render_frame(view, 90, 32)
+
+
+def test_rollback_pending_states_are_not_reported_as_success() -> None:
+    tui = load_tui()
+    view = tui.View()
+    tui._apply_check(
+        view,
+        tui.UpdateCheck(
+            installed_revision="b" * 40,
+            available_revision="",
+            status="rollback_pending",
+            checked_at="now",
+            error="current boot is not the scheduled rollback subvolume",
+            recovery="Boot the rollback entry and verify again.",
+        ),
+    )
+    assert view.status == "ROLLBACK PENDING"
+    assert not view.can_apply
+    assert not view.update_available
+    assert view.error == "current boot is not the scheduled rollback subvolume"
+    frame = "\n".join(
+        line.rstrip() for line in tui.render_frame(view, 110, 36) if line.strip()
+    )
+    assert "Rollback pending" in frame
+    assert "Reboot to finish rollback" in frame
+
+    tui._apply_result(
+        view,
+        tui.UpdateResult(
+            ok=False,
+            status="rollback-pending-reboot",
+            previous_revision="b" * 40,
+            installed_revision="b" * 40,
+            target_revision="a" * 40,
+            message="Rollback scheduled; reboot required. Success is not reported until the restored system boots and passes verification.",
+            recovery="Reboot into the ZNERTIA rollback entry, then verify.",
+        ),
+    )
+    assert view.status == "ROLLBACK PENDING"
+    assert view.status not in {"UP TO DATE", "FAILED"}
+    assert "reboot required" in view.result.lower()
+    assert "not reported until" in view.result.lower()
+    assert "Rollback scheduled; reboot required" in view.progress[-1]
+
+
+def test_update_button_starts_one_combined_update_without_review_modal() -> None:
+    tui = load_tui()
+    calls: list[dict[str, Any]] = []
+
+    class FakeEngine:
+        def apply(self, **kwargs: Any) -> Any:
+            calls.append(kwargs)
+            return tui.UpdateResult(
+                ok=True,
+                status="up_to_date",
+                previous_revision="a" * 40,
+                installed_revision="a" * 40,
+                target_revision="a" * 40,
+                message="Everything is up to date. ZNERTIA and Debian packages are current.",
+            )
+
+    view = tui.View()
+    events: queue.Queue[tuple[str, Any]] = queue.Queue()
+    tui._start_update(view, events, FakeEngine())  # type: ignore[arg-type]
+    assert view.busy
+    assert view.status == "APPLYING"
+    assert not view.confirm
+
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        try:
+            kind, payload = events.get(timeout=0.1)
+        except queue.Empty:
+            continue
+        if kind == "apply_done":
+            view.busy = False
+            tui._apply_result(view, payload)
+            break
+    assert calls and calls[0]["confirmed"] is True
+    assert calls[0].get("target_revision") is None
+    assert view.status == "UP TO DATE"
+    assert view.result.startswith("Everything is up to date")
+    frame = "\n".join(tui.render_frame(view, 110, 36))
+    assert "Everything is up to date" in frame

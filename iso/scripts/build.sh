@@ -312,11 +312,17 @@ if ! tar -C "$REPO_ROOT" \
     --exclude='*.pyc' \
     --exclude='*.pyo' \
     --exclude='.pytest_cache' \
-    -cf - installer deploy src bootstrap/upstream.toml \
+    -cf - installer deploy src bootstrap/upstream.toml system migrations \
     | tar -C "$STAGED_SOURCE" -xf -; then
     die "failed to stage ZNERTIA source into the build tree" 1
 fi
 
+if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    BUILT_REVISION=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)
+    if [ -n "$BUILT_REVISION" ]; then
+        printf '%s\n' "$BUILT_REVISION" > "$STAGED_SOURCE/.znertia-revision"
+    fi
+fi
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
     if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         SOURCE_DATE_EPOCH=$(git -C "$REPO_ROOT" log -1 --format=%ct 2>/dev/null || true)

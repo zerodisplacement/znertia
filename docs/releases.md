@@ -2,42 +2,34 @@
 
 ## Status
 
-**Public development bootstrap implemented; signed stable release design is incomplete.** No signed channel manifest, signing key, or end-to-end stable publish pipeline exists yet. This document does not claim that stable releases are available.
+**Signed release verification and promotion automation are implemented; no
+stable release has been published yet.** The public development bootstrap uses
+`develop` directly. A stable release must not be announced until the QEMU
+update/rollback acceptance matrix in [`testing.md`](testing.md) passes and the
+release checklist below is complete.
 
 Current repository reality:
 
-- `bootstrap.sh` clones the public source repository without GitHub authentication; the current development flow uses `develop` and is documented in `docs/bootstrap.md`.
-- `install.sh` supports local-checkout installation and contains a private GitHub release download path for authenticated users.
-- The private release path requires `gh` authentication (or equivalent approved access), a published release asset, and SHA-256 verification before execution.
-- No signed public channel manifest (`stable.json` / `devs.json`) is published.
-- No public stable release host or signing-key custody process has been finalized.
-- A complete blank-VM install and reboot acceptance run is still required before a stable release is announced.
-
-## Distribution model (planned)
-
-The intended model separates development from public delivery:
-
-- **Public development repository:** `zerodisplacement/znertia` (source development)
-- **Stable release location (planned):** a release host for installer/bootstrap metadata and immutable artifacts
-
-End users should not need:
-
-- a GitHub account;
-- a GitHub personal access token;
-- access to the private repository;
-- local development tooling.
-
-## Proposed public artifacts
-
-A public release location should publish only what end users need, for example:
-
-- `install.sh` (bootstrap)
-- signed channel metadata (`channels/stable.json`, `channels/devs.json`)
-- detached signatures
-- immutable release artifacts (`.tar.zst` or equivalent)
-- checksums
-- release notes
-- licensing/notice files relevant to distributed artifacts
+- `main` is the official stable branch; `develop` is the only development and
+  integration branch.
+- The ZNERTIA update manager verifies updates by channel:
+  - `main` requires an annotated `v*` tag signed by the pinned ZNERTIA release
+    key on the exact target commit.
+  - `develop` requires the exact remote commit fetched from the allowlisted
+    HTTPS repository URL; no release signature is required for development.
+- The pinned public release key is
+  [`deploy/keys/release-signing-key.asc`](../deploy/keys/release-signing-key.asc),
+  fingerprint `D957DAC6A80EB81B8EA9C4CF308C4AB9AC71DDAF`. Only the public key is
+  tracked in Git.
+- The private signing key is kept outside the repository with mode `0600`.
+- [`.github/workflows/promote.yml`](../.github/workflows/promote.yml) creates a
+  signed `vMAJOR.MINOR.PATCH` tag on a `main` commit, builds and verifies the
+  ISO, signs its checksum, and publishes the GitHub release. It refuses to run
+  from any other branch and fails closed unless the release secret matches the
+  pinned public key.
+- No signed public channel manifest (`stable.json` / `devs.json`) or separate
+  release artifact host is published. The update manager currently resolves the
+  `main` and `develop` Git branches directly.
 
 ## Permanent Git branch model
 
@@ -53,80 +45,107 @@ No permanent `public-launch-prep`, `feature/*`, `release/*`, `beta`, `nightly`,
 development users explicitly select `develop`. Nothing is merged or pushed to
 `main` except the separately approved official stable release flow.
 
-## Release channel model
+## Update channels
 
-Separately from Git source branches, exactly two release channels are planned:
+The currently implemented update manager uses the Git branch names as update
+channels:
 
-| Channel | Purpose |
-|---|---|
-| `stable` | Tested releases for general users |
-| `devs` | Development/testing releases |
+| Channel | Trust requirement | Notes |
+|---|---|---|
+| `main` | HTTPS origin allowlist, exact commit SHA, and a valid signed annotated `v*` tag on that commit verified by `deploy/signing.py` | Stable updates fail closed without a signed tag |
+| `develop` | HTTPS origin allowlist and exact commit SHA | Development/testing only |
 
-No additional `beta`, `nightly`, or `edge` aliases. Release-channel selection
-(`stable` / `devs`) does not rename or create permanent Git branches.
+Verification of a signed tag:
 
-## Channel manifest (illustrative schema)
+1. Resolve the target channel head and exact commit with `git ls-remote`.
+2. Fetch the exact commit into root-owned staging under
+   `/var/lib/znertia/staging/<revision>`; never trust a user-writable checkout.
+3. Convert the pinned public key into an isolated temporary keyring.
+4. Read each `v*` annotated tag pointing at the exact commit.
+5. Verify the tag object signature with `gpgv` using only that isolated keyring.
+6. Accept the release only when signature verification reports a valid
+   fingerprint from the pinned key.
 
-The schema below is illustrative. Values are placeholders.
+The historical `stable` / `devs` signed channel-manifest names are not
+implemented; do not use or document them as available channels.
 
-```json
-{
-  "schema": 1,
-  "channel": "stable",
-  "version": "0.0.0-example",
-  "release_tag": "v0.0.0-example",
-  "created_at": "1970-01-01T00:00:00Z",
-  "minimum_debian": "13",
-  "architectures": ["amd64"],
-  "artifact": {
-    "url": "https://example.invalid/znertia-artifact.tar.zst",
-    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-    "size": 0
-  }
-}
-```
+## Stable promotion workflow
 
-## Trust and verification requirements (before public launch)
+Promotion is manual and only runs from `main`:
 
-Before any public install command is published, the bootstrap must:
+1. Complete development and testing on `develop`, including the QEMU update
+   lifecycle acceptance run in [`testing.md`](testing.md).
+2. With explicit owner approval, merge the tested `develop` commit into `main`.
+3. Configure the repository/environment secret
+   `ZNERTIA_RELEASE_SIGNING_KEY` (ASCII-armored private release key) and protect
+   the GitHub `release` environment as required.
+4. Run **Promote stable release** (`promote.yml`) from `main`, entering a
+   `MAJOR.MINOR.PATCH` version.
 
-1. Download channel metadata from an HTTPS allowlisted location.
-2. Verify a detached signature using a pinned public key.
-3. Validate channel name, supported OS/architecture, artifact URL allowlist, and size.
-4. Download the artifact.
-5. Verify SHA-256 checksum against signed metadata.
-6. Extract safely (no path traversal, no unsafe links/devices).
-7. Execute only after verification succeeds.
+The workflow then:
 
-No checksum-only trust model. No HTTP. No blind execution.
+1. Refuses any ref other than `refs/heads/main`, validates the version, and
+   verifies that the checked-out commit is the current `origin/main` head and
+   the tag does not already exist.
+2. Re-runs shell syntax, Python compilation, and the full unit test suite.
+3. Verifies the pinned public key has the expected fingerprint and contains no
+   private material.
+4. Imports the repository secret into an isolated temporary `GNUPGHOME` and
+   checks that its primary key fingerprint matches the pinned public key.
+5. Creates an annotated signed `v<version>` tag on the exact `main` commit,
+   verifies it with `deploy/signing.py` and the pinned public key, and pushes
+   only the tag.
+6. Checks out that tag in a privileged Debian 13 container, builds the hybrid
+   ISO, and verifies checksum, ISO structure, boot layout, and squashfs
+   contents.
+7. Re-verifies the ISO and checksum, creates an armored detached signature for
+   the `.sha256` file with the pinned key, verifies that signature with `gpgv`
+   and the pinned public key, and creates the GitHub release with the ISO,
+   checksum, checksum signature, and public key.
 
-## Private-source vs public-source decision
+The workflow never signs unsigned local changes and does not modify `main`.
+If any earlier commit on `main` lacks a signed tag, stable update checks fail
+closed rather than treating that commit as a release.
 
-The development repository is now public and follows Option B below. A separate signed stable artifact/release host remains a release-engineering decision; the historical options are retained for that decision.
+## Key custody and rotation
 
-### Option A: Keep source private, publish sanitized public artifacts
-**Pros:** tighter control over release payload; lower risk of accidental secret/history exposure.<br>
-**Cons:** lower transparency; harder for community to audit/build; more release-engineering responsibility.
-
-### Option B: Make source repository public
-**Pros:** transparency, community contributions, easier trust/auditing.<br>
-**Cons:** requires full history audit for secrets/sensitive material; support/issue volume expectations; requires cleaner public development hygiene.
-
-**Recommendation (current):** default to **Option A for the first public installer release** unless/until a full secret/history audit and repository sanitization review are completed. The repository currently contains internal development context and has not been audited for safe public-source publication.
-
-This is a recommendation, not an executed decision.
+- The private key is never committed, copied into an ISO, included in build
+  logs, or passed on a command line. The local copy lives outside the checkout
+  in a `0700` directory with file mode `0600`; CI receives it only through the
+  protected `ZNERTIA_RELEASE_SIGNING_KEY` secret. The CI copy must be an
+  ASCII-armored private key usable non-interactively (no passphrase prompt).
+- The public key and expected fingerprint live in the repository
+  (`deploy/keys/release-signing-key.asc` and `PINNED_RELEASE_FINGERPRINT` in the
+  promotion workflow). Both must match.
+- To rotate keys, generate a new signing key offline, commit only its public
+  key, update the pinned fingerprint in the workflow and documentation, update
+  the protected CI secret, and publish a release signed by the new key. Retire
+  and revoke a compromised key immediately and publish the replacement public
+  key and revocation notice in a new release; do not silently replace the
+  pinned key without a reviewed commit.
 
 ## Release checklist (minimum before public announcement)
 
-- [ ] Owner decision: public source vs private source + public artifacts
-- [ ] Secret/history audit completed
-- [ ] Public release host/repo created (if using artifacts model)
-- [ ] Signing key generated, stored, and rotation policy documented
-- [ ] Signed manifest format finalized and tested
-- [ ] CI builds/tests pass on clean environment
+- [ ] Owner approval to promote tested `develop` to `main`
+- [ ] QEMU update lifecycle acceptance passes: fresh ISO install, update,
+      package/runtime change, preserved user edit, interrupted-update recovery,
+      rollback, reboot verification, and second check up-to-date
+- [ ] `main` protected; only release tags signed by the pinned key are accepted
+- [ ] Signing secret stored in the protected `release` environment
+- [ ] Key custody, backup, and rotation policy confirmed by owner
 - [ ] Fresh Debian 13 VM acceptance passes
-- [ ] Install docs updated for real public flow
+- [ ] Install/release/update docs updated for the public flow
 - [ ] Release notes/changelog prepared
 - [ ] Security/support/contact paths verified
+- [ ] Secret/history audit completed before public source announcement
 
-See also: [`docs/public-launch-checklist.md`](public-launch-checklist.md).
+## Planned distribution artifacts
+
+If a separate public artifact host or signed channel manifest is introduced
+later, it must follow the same fail-closed rules: HTTPS only, allowlisted URLs,
+pinned-key signature verification, SHA-256 verification against signed metadata,
+safe archive extraction, and no execution before verification. No
+checksum-only trust model and no blind execution.
+
+See also: [`public-launch-checklist.md`](public-launch-checklist.md),
+[`deployment.md`](deployment.md), and [`testing.md`](testing.md).

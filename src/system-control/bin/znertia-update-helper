@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Installed entrypoint for the root-owned ZNERTIA update helper.
+
+The helper script must only run code from the root-owned installed source at
+/usr/share/znertia (never a user checkout or environment-provided path). It is
+invoked via pkexec/Polkit or a terminal sudo fallback and exposes fixed verbs
+only; see deploy/helper.py.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+INSTALLED_ROOT = Path("/usr/share/znertia")
+
+
+def _trusted_root() -> Path:
+    resolved = Path(__file__).resolve()
+    try:
+        candidate = resolved.parents[3]
+    except IndexError:
+        candidate = INSTALLED_ROOT
+    if (candidate / "deploy" / "helper.py").is_file():
+        return candidate
+    return INSTALLED_ROOT
+
+
+def main() -> int:
+    if os.geteuid() != 0:
+        print("znertia-update-helper must run as root via pkexec or sudo", file=sys.stderr)
+        return 77
+    root = _trusted_root()
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    try:
+        from deploy.helper import main as helper_main
+    except Exception as exc:  # noqa: BLE001 - concise error to caller
+        print(f"znertia-update-helper unavailable: {exc}", file=sys.stderr)
+        return 70
+    return helper_main()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

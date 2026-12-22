@@ -51,11 +51,59 @@ def write_target_file(
     return target
 
 
-def render_fstab(root_uuid: str, esp_uuid: str) -> str:
+BTRFS_ROOT_SUBVOLUME = "@"
+BTRFS_HOME_SUBVOLUME = "@home"
+BTRFS_SNAPSHOTS_SUBVOLUME = "@snapshots"
+BTRFS_SUBVOLUMES = (
+    BTRFS_ROOT_SUBVOLUME,
+    BTRFS_HOME_SUBVOLUME,
+    BTRFS_SNAPSHOTS_SUBVOLUME,
+)
+
+APT_SOURCES = """\
+# ZNERTIA Debian 13 (trixie) package sources.
+# Updated by the ZNERTIA update manager; user edits are preserved as overrides.
+deb https://deb.debian.org/debian trixie main contrib non-free-firmware
+deb https://deb.debian.org/debian trixie-updates main contrib non-free-firmware
+deb https://security.debian.org/debian-security trixie-security main contrib non-free-firmware
+deb https://deb.debian.org/debian trixie-backports main contrib non-free-firmware
+"""
+
+APT_PREFERENCES = """\
+# ZNERTIA APT preferences.
+# Backports are explicitly lower priority than stable/security; ZNERTIA only
+# targets trixie-backports for packages declared under [apt.backports].
+Package: *
+Pin: release a=trixie-backports
+Pin-Priority: 100
+"""
+
+
+def render_fstab(
+    root_uuid: str,
+    esp_uuid: str,
+    *,
+    root_subvolume: str = BTRFS_ROOT_SUBVOLUME,
+    home_subvolume: str = BTRFS_HOME_SUBVOLUME,
+    snapshots_subvolume: str = BTRFS_SNAPSHOTS_SUBVOLUME,
+) -> str:
+    """Render the installed system fstab for the named Btrfs layout.
+
+    The default subvolume is never changed: ``@`` is the active root, ``@home``
+    is a separate subvolume so root rollback cannot discard user data, and
+    ``@snapshots`` stores read-only root snapshots outside the rollback unit.
+    """
+
+    def options(subvolume: str, *, extra: tuple[str, ...] = ()) -> str:
+        values = (f"subvol={subvolume}", "noatime", "compress=zstd:3", *extra)
+        return ",".join(values)
+
     return (
         "# /etc/fstab - ZNERTIA installed system\n"
         "# <file system> <mount point> <type> <options> <dump> <pass>\n"
-        f"UUID={root_uuid} / ext4 errors=remount-ro 0 1\n"
+        f"UUID={root_uuid} / btrfs {options(root_subvolume, extra=('errors=remount-ro',))} 0 1\n"
+        f"UUID={root_uuid} /home btrfs {options(home_subvolume)} 0 2\n"
+        f"UUID={root_uuid} /.snapshots btrfs {options(snapshots_subvolume)} 0 2\n"
         f"UUID={esp_uuid} /boot/efi vfat umask=0077 0 1\n"
     )
 
@@ -251,6 +299,15 @@ def configure_target_system(
     root = Path(root)
     sanitize_live_user(root)
     write_target_file(root, "etc/fstab", render_fstab(root_uuid, esp_uuid))
+    write_target_file(root, "etc/apt/sources.list", APT_SOURCES)
+    write_target_file(
+        root, "etc/apt/preferences.d/znertia-backports", APT_PREFERENCES
+    )
+    sources_dir = root / "etc/apt/sources.list.d"
+    if sources_dir.is_dir():
+        for stale in sources_dir.iterdir():
+            if stale.is_file() or stale.is_symlink():
+                stale.unlink(missing_ok=True)
     write_target_file(root, "etc/hostname", plan.hostname + "\n")
     write_target_file(root, "etc/hosts", render_hosts(plan.hostname))
     write_target_file(root, "etc/default/grub", render_grub_defaults())
@@ -319,7 +376,8 @@ def configure_target_system(
         ("mnt", 0o755),
         ("media", 0o755),
         ("home", 0o755),
-        ("boot/efi", 0o755),
+        (".snapshots", 0o755),
+        ("boot/efi", 0o700),
     ):
         path = root / relative
         path.mkdir(parents=True, exist_ok=True)
@@ -331,7 +389,51 @@ def configure_target_system(
     return select_user_groups(root)
 
 
+def write_install_metadata(
+    root: Path,
+    *,
+    channel: str = "main",
+    revision: str = "",
+    source: str = "iso",
+    root_subvolume: str = BTRFS_ROOT_SUBVOLUME,
+    home_subvolume: str = BTRFS_HOME_SUBVOLUME,
+    snapshots_subvolume: str = BTRFS_SNAPSHOTS_SUBVOLUME,
+) -> Path:
+    """Record installed-system identity for the update helper.
+
+    This is installer-owned system state, not user configuration. The update
+    manager reads it to choose system phases; user update history is seeded
+    separately under the target user's XDG state directory.
+    """
+
+    import json
+
+    payload = {
+        "schema_version": 1,
+        "distribution": "trixie",
+        "channel": channel,
+        "installed_revision": revision.strip().lower(),
+        "source": source,
+        "filesystem": "btrfs",
+        "root_subvolume": root_subvolume,
+        "home_subvolume": home_subvolume,
+        "snapshots_subvolume": snapshots_subvolume,
+        "snapshots_path": "/.snapshots",
+    }
+    return write_target_file(
+        root,
+        "var/lib/znertia/install.json",
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
+    )
+
+
 __all__ = [
+    "APT_PREFERENCES",
+    "APT_SOURCES",
+    "BTRFS_HOME_SUBVOLUME",
+    "BTRFS_ROOT_SUBVOLUME",
+    "BTRFS_SNAPSHOTS_SUBVOLUME",
+    "BTRFS_SUBVOLUMES",
     "DEFAULT_USER_GROUPS",
     "LIVE_ONLY_PATHS",
     "configure_target_system",
@@ -346,5 +448,6 @@ __all__ = [
     "select_user_groups",
     "sanitize_live_user",
     "unit_file",
+    "write_install_metadata",
     "write_target_file",
 ]

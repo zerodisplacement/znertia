@@ -90,7 +90,7 @@ python3 -m installer --offline --payload-path /opt/znertia/payload --install --d
 ```
 
 **Limitations:** the installer erases the selected whole disk with a fixed GPT
-layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + ext4 root). Manual
+layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + Btrfs root (with @, @home, @snapshots subvolumes)). Manual
 partitioning, encryption, LVM/RAID, dual-boot preservation, and Secure Boot
 key signing are not implemented. Physical hardware acceptance remains pending.
 
@@ -156,11 +156,30 @@ Declared in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml), including:
 ### ZNERTIA-managed desktop files
 Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [`src/`](../src/).
 
+## System updates and rollback
+
+Installed ISO systems seed the privileged update helper, Polkit policy, system
+manifest baseline, and Btrfs root subvolumes (`@`, `@home`, `@snapshots`).
+**Walker → Updates** / `znertia-update` can check and apply verified updates:
+- `main` (default) requires a signed annotated `v*` release tag verified with
+  the pinned key in `/usr/share/znertia/deploy/keys/release-signing-key.asc`;
+- `develop` verifies the allowlisted HTTPS origin and exact commit.
+
+Updates run through phased helper transactions that install only newly declared
+Debian packages (no auto-removal or downgrades), preserve direct edits as
+overrides or stop with reported conflicts, run idempotent migrations, and
+recover interrupted transactions without claiming a failed update succeeded.
+`znertia-update --recover` retries recovery. On Btrfs installs,
+`znertia-update --rollback` schedules a boot rollback; success is reported only
+after the restored clone boots and passes verification. See
+[`deployment.md`](deployment.md), [`recovery.md`](recovery.md), and
+[`releases.md`](releases.md).
+
 ## Known limitations (current)
 
 - Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
 - Manual partitioning, encryption, LVM/RAID, dual-boot preservation, and Secure Boot key signing are not implemented; the installer uses a fixed automatic GPT layout.
-- Public release/bootstrap channel is **not published** (no signed public manifests/release host).
+- Public stable release/bootstrap channel is **not published** (signed `main` release-tag verification and promotion workflow exist, but no signed stable release has been approved or published, and the QEMU update/rollback acceptance run is pending on a new ISO).
 - Waybar network/Bluetooth actions use Debian's `nmtui` and `bluetoothctl`; `nmrs-tui` and `bluetui` are optional user-installed alternatives, not installer dependencies.
 - Debian package versions for some components may differ from the originally audited desktop versions.
 - `--resume` / `--repair` CLI commands are not implemented. Re-running the installer is the intended convergence path.

@@ -50,10 +50,14 @@ bootloader_installation = true
 user_account_creation = true
 offline_base_install = true
 secure_boot_signing = false
+system_update_manager = true
+btrfs_snapshots = true
+boot_integrated_rollback = true
+signed_stable_releases = true
 
 [limitations]
 items = [
-    "The installer erases the selected whole disk using a fixed GPT layout (1 MiB BIOS boot, 512 MiB EFI System FAT32, remaining ext4 root) after the exact ERASE <device> confirmation; manual/custom partitioning, encryption, LVM, RAID, and dual-boot preservation are not implemented.",
+    "The installer erases the selected whole disk using a fixed GPT layout (1 MiB BIOS boot, 512 MiB EFI System FAT32, remaining Btrfs root with @, @home, and @snapshots subvolumes) after the exact ERASE <device> confirmation; manual/custom partitioning, encryption, LVM, RAID, and dual-boot preservation are not implemented.",
     "UEFI boot is the supported installed boot path; a BIOS grub-install attempt is made when i386-pc GRUB modules are present but UEFI is the verified target.",
     "Secure Boot uses live-build best-effort shim/GRUB packages and Debian-signed GRUB/shim packages on the installed target; no ZNERTIA key signing is implemented.",
     "The build requires Debian 13 (trixie) amd64 with trixie-backports enabled and root (or sudo) for live-build.",

@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify a scheduled ZNERTIA rollback once boot has completed
+
+[Timer]
+OnBootSec=45s
+AccuracySec=5s
+Unit=znertia-rollback-verify.service
+
+[Install]
+WantedBy=timers.target

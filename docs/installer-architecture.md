@@ -13,12 +13,13 @@
 | Stage D - ZNERTIA deployment | Implemented (planning, conflicts, backups, rollback) |
 | Stage E - first-login/session preparation | Implemented (enable user units; graphical login config path exists in code) |
 | Stage F - validation and completion | Implemented (commands, plan, drift, theme validate) |
-| Public release channel and signing | Design only |
+| Public release channel and signing | Signed `main` release-tag verification and fail-closed promotion workflow implemented; no stable release published yet |
 | Graphical login (greetd + cage + gtkgreet) | Implemented; no autologin |
-| ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; CI ISO build/VM smoke verification; physical acceptance pending |
+| ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; baseline CI ISO build/VM smoke verified; Btrfs/update-support changes pending new ISO/QEMU acceptance; physical acceptance pending |
 | Offline payload mode (`--offline`, `--payload-path`) | Implemented and unit-tested |
 | Target-disk install (GPT, user, chroot deploy, GRUB UEFI) | Implemented and unit-tested; physical acceptance pending |
-| Disposable blank Debian 13 VM acceptance | Not performed |
+| Whole-distro update/rollback lifecycle in disposable QEMU VM | Implemented and unit-tested; QEMU acceptance pending on new ISO |
+| Disposable blank Debian 13 VM acceptance (Stage A-F) | Not performed |
 
 ## Entry point
 
@@ -93,7 +94,30 @@ deploy/
 ├── render.py               token resolution and template rendering
 ├── plan.py                 planning, conflicts, runtime wildcards
 ├── engine.py               atomic apply, backups, ownership state, rollback
-└── local.py                ~/.config/znertia/local.toml overrides
+├── local.py                ~/.config/znertia/local.toml overrides
+├── update.py               whole-distro update manager and helper orchestration
+├── transaction.py          phase-aware journal and recovery planning
+├── packages.py             declared-only APT/dpkg policy and reconciliation
+├── system_layer.py         system-manifest drift/conflict/override engine
+├── migrations.py           declarative versioned migrations with markers
+├── signing.py              pinned-key signed release tag verification
+├── fetch.py                verified exact-revision root staging
+├── snapshots.py            Btrfs snapshots and boot-verified rollback
+├── privileged.py           pkexec/sudo helper client and JSON boundary
+├── helper.py               fixed-verb privileged update helper implementation
+├── system-manifest.toml    root-owned system-layer file/tree declarations
+└── keys/release-signing-key.asc  pinned public release verification key
+
+system/
+├── polkit-1/actions/org.znertia.update.policy
+├── systemd/znertia-rollback-verify.service
+├── systemd/znertia-rollback-verify.timer
+├── apt/sources.list
+├── apt/preferences.d/znertia-backports
+└── znertia-update-policy.conf
+
+migrations/
+└── 0001-update-state-directories.toml
 ```
 
 ## Stage contract
@@ -246,20 +270,52 @@ Shadow wordmark and drives a separate privileged backend over stdin/stdout:
 - `installer/disk/cli.py` — root backend (`znertia-disk-install`), with the
   plan/password read from stdin and progress emitted as structured lines.
 - `installer/disk/install.py` — destructive stages: partition with
-  `wipefs`/`sgdisk`/`partprobe`, format FAT32 ESP and ext4 root, mount, copy
-  the live filesystem with `rsync`, write fstab/identity/locale/keymap and
-  account, bind-mount `/dev`, `/proc`, `/sys` and the offline payload, run the
-  existing target-user runtime+deploy stages and Stage E graphical-login
-  helper in a chroot, regenerate initramfs, install GRUB UEFI (normal,
-  no-NVRAM fallback, removable fallback, optional BIOS), run grub-mkconfig,
-  sync and unmount. Mounts are cleaned up on failure.
+  `wipefs`/`sgdisk`/`partprobe`, format FAT32 ESP and Btrfs root (with `@`,
+  `@home`, `@snapshots` subvolumes), mount each subvolume explicitly, copy the
+  live filesystem with `rsync`, write fstab/identity/locale/keymap and account,
+  bind-mount `/dev`, `/proc`, `/sys` and the offline payload, run the existing
+  target-user runtime+deploy stages and Stage E graphical-login helper in a
+  chroot, install update support files, regenerate initramfs, install GRUB UEFI
+  (normal, no-NVRAM fallback, removable fallback, optional BIOS), run
+  grub-mkconfig, sync and unmount. Mounts are cleaned up on failure.
 - `installer/disk/system_config.py` and `target_setup.py`/`target_system.py`
   — target root configuration and chroot deployment helpers.
+- `installer/disk/update_support.py` — applies `deploy/system-manifest.toml` to
+  the mounted target root (helper symlink, Polkit policy, rollback
+  service/timer, APT sources/policy, `/usr/share/znertia` tree) and seeds
+  `/var/lib/znertia/system-state.json` so later updates can distinguish user
+  edits from upstream changes. Only paths below the mounted target root are
+  touched.
 
 The backend refuses read-only, mounted, held, undersized, missing, or changed
 disks and invalid/missing confirmations before running any destructive
 command. Tests use injectable executors and synthetic sysfs/target trees; no
 test touches a real block device.
+
+## Update support and boot rollback installation
+
+The target-disk backend requires the update-support assets in the live source
+tree (`/usr/share/znertia`) and calls `install_update_support()` after the
+chrooted user deployment. This installs:
+
+- `/usr/libexec/znertia-update-helper` (symlink to the verified revision's
+  helper script);
+- `/usr/share/polkit-1/actions/org.znertia.update.policy`;
+- `/etc/systemd/system/znertia-rollback-verify.service` and
+  `znertia-rollback-verify.timer`;
+- `/etc/apt/sources.list`, `/etc/apt/preferences.d/znertia-backports`, and
+  `/etc/znertia/update-policy.conf`;
+- `/usr/share/znertia` (the versioned deployment/update source tree);
+- `/var/lib/znertia/system-state.json` baseline hashes and the initial
+  declarative migration state directories.
+
+The installed root uses Btrfs subvolumes `@`, `@home`, and `@snapshots`.
+Scheduled rollbacks clone a read-only snapshot into
+`@snapshots/znertia-rollback-<id>`, update the clone's fstab, add a GRUB entry,
+and enable `znertia-rollback-verify.timer`. On the next boot the timer runs the
+verification service after boot completion. Rollback success is only recorded
+after `verify-boot` confirms the running subvolume and healthy system state.
+See [`deployment.md`](deployment.md) and [`recovery.md`](recovery.md).
 
 ## Privilege model
 
@@ -269,7 +325,8 @@ root.
 | Operation | Identity | Mechanism |
 |---|---|---|
 | Preflight, prompts, release download | User | Normal process |
-| APT update/install and dpkg repair | Root | Narrow `sudo` argument vectors |
+| APT update/install and dpkg repair | Root | Narrow `sudo` argument vectors (installer) or fixed helper verbs |
+| Whole-distro update, snapshots, boot rollback | Root | `/usr/libexec/znertia-update-helper` via Polkit `pkexec` (or terminal `sudo` fallback) |
 | Backports source file | Root | `sudo install -m 0644` |
 | User config, runtimes, fonts, theme engine | Target user | User process |
 | User unit enablement | Target user | `systemctl --user` |

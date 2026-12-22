@@ -1,0 +1,11 @@
+[Unit]
+Description=Verify a scheduled ZNERTIA boot-integrated rollback
+ConditionPathExists=/var/lib/znertia/rollback-request.json
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/znertia-update-helper verify-boot
+RemainAfterExit=yes
+StandardOutput=journal
+StandardError=journal

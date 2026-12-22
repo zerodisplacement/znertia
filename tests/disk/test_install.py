@@ -184,6 +184,9 @@ class DiskInstallTests(unittest.TestCase):
         self.assertTrue(any(command[:3] == ("chroot", str(self.target), "useradd") for command in commands))
         self.assertTrue(any("--userspec=1000:1000" in command for command in commands))
         self.assertTrue(any("target_setup.py" in " ".join(command) for command in commands))
+        target_setup_cmd = next(command for command in commands if "target_setup.py" in " ".join(command))
+        self.assertIn("--channel", target_setup_cmd)
+        self.assertEqual(target_setup_cmd[target_setup_cmd.index("--channel") + 1], "main")
         self.assertTrue(any("target_system.py" in " ".join(command) for command in commands))
         self.assertTrue(any("grub-install" in command and "--target=x86_64-efi" in command for command in commands))
         self.assertTrue(any("--removable" in command for command in commands))
@@ -216,6 +219,7 @@ class DiskInstallTests(unittest.TestCase):
         # Target configuration files written.
         self.assertIn("UUID=ROOT-UUID / btrfs subvol=@,", (self.target / "etc/fstab").read_text())
         self.assertIn("UUID=ESP-UUID /boot/efi vfat", (self.target / "etc/fstab").read_text())
+        self.assertIn("nameserver 1.1.1.1", (self.target / "etc/resolv.conf").read_text())
         self.assertTrue((self.target / "etc/systemd/system/default.target").is_symlink())
         # Privileged update support installed into the target with seeded baseline.
         helper_link = self.target / "usr/libexec/znertia-update-helper"
@@ -247,6 +251,22 @@ class DiskInstallTests(unittest.TestCase):
             repr(self.plan),
         )
         del flat
+
+
+    def test_build_channel_marker_is_passed_to_target_and_install_metadata(self) -> None:
+        staged = self.source / "usr" / "share" / "znertia"
+        (staged / ".znertia-channel").write_text("develop\n", encoding="utf-8")
+        runner = RecordingRunner()
+        self.call(runner)
+        commands = [command for command, _ in runner.commands]
+        target_setup_cmd = next(command for command in commands if "target_setup.py" in " ".join(command))
+        self.assertEqual(target_setup_cmd[target_setup_cmd.index("--channel") + 1], "develop")
+        import json
+
+        metadata = json.loads(
+            (self.target / "var/lib/znertia/install.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(metadata["channel"], "develop")
 
     def test_confirmation_mismatch_fails_before_any_command(self) -> None:
         runner = RecordingRunner()

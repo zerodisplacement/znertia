@@ -27,7 +27,7 @@ SWAYOSD_SERVICE = REPO_ROOT / "src" / "systemd" / "user" / "swayosd-server.servi
 
 
 def load_engine(home: Path):
-    root = home / ".config" / "theme-system"
+    root = home / ".local" / "share" / "znertia" / "theme-system"
     shutil.copytree(
         THEME_ROOT,
         root,
@@ -157,7 +157,7 @@ class SwayOSDIntegrationContractTests(unittest.TestCase):
     def test_user_service_uses_graphical_env_wrapper(self) -> None:
         text = SWAYOSD_SERVICE.read_text(encoding="utf-8")
         self.assertIn(
-            "ExecStart=%h/.config/system-control/bin/graphical-env /usr/bin/swayosd-server",
+            "ExecStart=%h/.local/share/znertia/system-control/bin/graphical-env /usr/bin/swayosd-server",
             text,
         )
         self.assertIn("WantedBy=default.target", text)
@@ -174,11 +174,11 @@ class SwayOSDIntegrationContractTests(unittest.TestCase):
         style = by_live["~/.config/swayosd/style.css"]
         self.assertEqual(style["class"], "link")
         self.assertEqual(
-            style["target"], "~/.config/theme-system/generated/swayosd/style.css"
+            style["target"], "~/.local/share/znertia/theme-system/generated/swayosd/style.css"
         )
         self.assertEqual(
-            by_live["~/.config/systemd/user/swayosd-server.service"]["repo"],
-            "src/systemd/user/swayosd-server.service",
+            by_live["~/.config/systemd/user/*.service"]["repo"],
+            "src/systemd/user/",
         )
 
     def test_upstream_manifest_requires_swayosd(self) -> None:

@@ -68,6 +68,8 @@ class BuildScriptTests(unittest.TestCase):
             self.assertIn(expected, text)
         self.assertIn("znertia-amd64.hybrid.iso", text)
         self.assertIn("sha256sum", text)
+        self.assertIn(".znertia-channel", text)
+        self.assertIn("GITHUB_REF_NAME", text)
 
     def test_clean_removes_only_managed_external_directories(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

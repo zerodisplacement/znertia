@@ -15,6 +15,7 @@ from typing import Any
 LIVE_PREFIXES = ("~/", "/etc/")
 OWNERSHIP_CLASSES = {
     "source",
+    "default",
     "generated",
     "link",
     "state",
@@ -25,6 +26,7 @@ OWNERSHIP_CLASSES = {
 STRATEGIES = {
     "render-or-copy",
     "render-copy",
+    "render-copy-tree",
     "copy",
     "copy-tree",
     "regenerate",
@@ -250,9 +252,32 @@ def _parse_entry(index: int, raw: dict[str, Any]) -> PathEntry:
                 f"source entry {entry.live} repo path must start with src/: "
                 f"{entry.repo}"
             )
-        if entry.strategy not in {"copy", "copy-tree", "render-copy"}:
+        if entry.strategy not in {
+            "copy",
+            "copy-tree",
+            "render-copy",
+            "render-copy-tree",
+        }:
             raise ManifestError(
                 f"source entry {entry.live} has unsupported strategy "
+                f"'{entry.strategy}'"
+            )
+    if entry.cls == "default":
+        if not entry.repo:
+            raise ManifestError(f"default entry {entry.live} is missing 'repo'")
+        if not entry.repo.startswith("src/"):
+            raise ManifestError(
+                f"default entry {entry.live} repo path must start with src/: "
+                f"{entry.repo}"
+            )
+        if entry.strategy not in {
+            "copy",
+            "copy-tree",
+            "render-copy",
+            "render-copy-tree",
+        }:
+            raise ManifestError(
+                f"default entry {entry.live} has unsupported strategy "
                 f"'{entry.strategy}'"
             )
     if entry.cls == "generated":

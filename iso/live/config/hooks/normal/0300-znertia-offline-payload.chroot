@@ -182,4 +182,57 @@ print(
 )
 PY
 
+# Extract the bundled Nerd Fonts into the system font tree as well as the
+# per-user payload. The installer TUI foot and the system greeter run outside
+# the live user's font cache, so a failed or not-yet-finished user setup must
+# never change the wordmark/UI font metrics. The installed target copies
+# /usr/share/fonts and therefore keeps the same deterministic fonts.
+SYSTEM_FONTS=/usr/share/fonts/truetype/znertia
+mkdir -p "$SYSTEM_FONTS"
+python3 - "$MANIFEST" "$RUNTIME_ROOT" "$SYSTEM_FONTS" <<'PY'
+import pathlib
+import sys
+import tarfile
+import tomllib
+
+manifest, runtime_root, destination = sys.argv[1:4]
+with open(manifest, "rb") as handle:
+    data = tomllib.load(handle)
+dest = pathlib.Path(destination)
+count = 0
+for entry in data.get("font", []):
+    name = entry.get("archive") or ""
+    if not name:
+        url = entry.get("url") or ""
+        name = url.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1]
+    archive = pathlib.Path(runtime_root) / name
+    if not archive.is_file():
+        raise SystemExit(f"znertia-payload: missing font archive for {entry.get('name')}: {archive}")
+    with tarfile.open(archive) as tar:
+        for member in tar.getmembers():
+            if not member.isfile():
+                continue
+            suffix = pathlib.PurePosixPath(member.name).suffix.lower()
+            if suffix not in {".ttf", ".otf"}:
+                continue
+            relative = pathlib.PurePosixPath(member.name)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise SystemExit(f"znertia-payload: unsafe font member path: {member.name}")
+            target = dest.joinpath(*relative.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source = tar.extractfile(member)
+            if source is None:
+                continue
+            with source, target.open("wb") as out:
+                out.write(source.read())
+            target.chmod(0o644)
+            count += 1
+if count == 0:
+    raise SystemExit("znertia-payload: no system font files were extracted")
+print(f"znertia-payload: installed {count} system font file(s) at {dest}")
+PY
+if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -f >/dev/null 2>&1 || true
+fi
+
 echo "znertia-payload: flat repository ready at $REPO_ROOT"

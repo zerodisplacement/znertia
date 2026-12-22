@@ -18,7 +18,7 @@ No palette schema change was needed. Both themes keep the original 19 semantic c
 ## Directory layout
 
 ```text
-~/.config/theme-system/
+~/.local/share/znertia/theme-system/
 ├── themes/
 │   ├── nord/
 │   │   ├── colors.toml
@@ -139,9 +139,9 @@ BATTERY ICON        power profile menu (Walker menus:control-power-profiles)
 ESCAPE (launcher)   System Control Center; otherwise passed through normally
 ```
 
-The battery icon opens a compact Walker menu for **Performance**, **Balanced** and **Power Saver** with text aligned to the left. It is intentionally not listed in `System Control`. The menu delegates to `~/.config/system-control/bin/power-profile`, which drives `power-profiles-daemon`; the active profile is marked by its async status. The picker does not change the theme palette.
+The battery icon opens a compact Walker menu for **Performance**, **Balanced** and **Power Saver** with text aligned to the left. It is intentionally not listed in `System Control`. The menu delegates to `~/.local/share/znertia/system-control/bin/power-profile`, which drives `power-profiles-daemon`; the active profile is marked by its async status. The picker does not change the theme palette.
 
-The theme selector is a native Elephant menu displayed by Walker. `bin/theme-selector` remains as a compatibility wrapper and delegates to `~/.config/system-control/bin/open-theme-selector`; it no longer invokes Wofi. The active theme is marked `active` by a read-only status command, Enter applies the highlighted theme, and Escape closes without applying anything.
+The theme selector is a native Elephant menu displayed by Walker. `bin/theme-selector` remains as a compatibility wrapper and delegates to `~/.local/share/znertia/system-control/bin/open-theme-selector`; it no longer invokes Wofi. The active theme is marked `active` by a read-only status command, Enter applies the highlighted theme, and Escape closes without applying anything.
 
 The typography selector lives at `Walker → System Control → Style → Font`. Its Elephant menu is generated from `fonts/fonts.toml`, and selection delegates to `control-center-action font:<id>` → `theme-engine.py font-set <id>`. The menu contains no font configuration of its own.
 
@@ -152,23 +152,23 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 ## Engine commands
 
 ```bash
-~/.config/theme-system/bin/theme-engine.py validate
-~/.config/theme-system/bin/theme-engine.py dry-run nord
-~/.config/theme-system/bin/theme-engine.py dry-run everforest
-~/.config/theme-system/bin/theme-engine.py current
-~/.config/theme-system/bin/theme-engine.py set nord
-~/.config/theme-system/bin/theme-engine.py set everforest
-~/.config/theme-system/bin/theme-engine.py prepare everforest  # render only, no state change
-~/.config/theme-system/bin/theme-engine.py rollback           # undo the last apply
-~/.config/theme-system/bin/theme-engine.py font-list          # registered font ids/labels
-~/.config/theme-system/bin/theme-engine.py font-current      # active font id
-~/.config/theme-system/bin/theme-engine.py font-status caskaydia-cove
-~/.config/theme-system/bin/theme-engine.py font-status jetbrains-mono
-~/.config/theme-system/bin/theme-engine.py font-set caskaydia-cove
-~/.config/theme-system/bin/theme-engine.py font-set jetbrains-mono
-~/.config/theme-system/bin/theme-engine.py wallpapers              # list curated images (* = choice)
-~/.config/theme-system/bin/theme-engine.py wallpaper-current       # resolved active image
-~/.config/theme-system/bin/theme-engine.py wallpaper-set nord Lake.png
+~/.local/share/znertia/theme-system/bin/theme-engine.py validate
+~/.local/share/znertia/theme-system/bin/theme-engine.py dry-run nord
+~/.local/share/znertia/theme-system/bin/theme-engine.py dry-run everforest
+~/.local/share/znertia/theme-system/bin/theme-engine.py current
+~/.local/share/znertia/theme-system/bin/theme-engine.py set nord
+~/.local/share/znertia/theme-system/bin/theme-engine.py set everforest
+~/.local/share/znertia/theme-system/bin/theme-engine.py prepare everforest  # render only, no state change
+~/.local/share/znertia/theme-system/bin/theme-engine.py rollback           # undo the last apply
+~/.local/share/znertia/theme-system/bin/theme-engine.py font-list          # registered font ids/labels
+~/.local/share/znertia/theme-system/bin/theme-engine.py font-current      # active font id
+~/.local/share/znertia/theme-system/bin/theme-engine.py font-status caskaydia-cove
+~/.local/share/znertia/theme-system/bin/theme-engine.py font-status jetbrains-mono
+~/.local/share/znertia/theme-system/bin/theme-engine.py font-set caskaydia-cove
+~/.local/share/znertia/theme-system/bin/theme-engine.py font-set jetbrains-mono
+~/.local/share/znertia/theme-system/bin/theme-engine.py wallpapers              # list curated images (* = choice)
+~/.local/share/znertia/theme-system/bin/theme-engine.py wallpaper-current       # resolved active image
+~/.local/share/znertia/theme-system/bin/theme-engine.py wallpaper-set nord Lake.png
 ```
 
 `set` uses an explicit allowlist, validates TOML/schema/hex values, renders all templates, rejects unresolved placeholders, writes generated files atomically, creates a timestamped backup, installs live links, applies settings, reloads supported apps, and saves state. If any step fails, it restores the backup and refreshes apps best-effort.
@@ -241,7 +241,7 @@ Pre-runtime snapshots:
 ### Undo the last apply
 
 ```bash
-~/.config/theme-system/bin/theme-engine.py rollback
+~/.local/share/znertia/theme-system/bin/theme-engine.py rollback
 ```
 
 ### Return to either theme at any time
@@ -254,12 +254,12 @@ Run these from a Hyprland session:
 
 ```bash
 # Undo every recorded apply, newest first.
-while ~/.config/theme-system/bin/theme-engine.py current >/dev/null 2>&1; do
-    ~/.config/theme-system/bin/theme-engine.py rollback
+while ~/.local/share/znertia/theme-system/bin/theme-engine.py current >/dev/null 2>&1; do
+    ~/.local/share/znertia/theme-system/bin/theme-engine.py rollback
 done
 
 # Restore the pre-runtime live snapshot (adjust timestamp if needed).
-SNAP="$HOME/.config/theme-system/backups/pre-runtime-apply-20261122-162813"
+SNAP="$HOME/.local/state/znertia/theme/backups/pre-runtime-apply-20261122-162813"
 cp -a "$SNAP/files/hyprland.conf" "$HOME/.config/hypr/hyprland.conf"
 cp -a "$SNAP/files/waybar-style.css" "$HOME/.config/waybar/style.css"
 cp -a "$SNAP/files/wofi-style.css" "$HOME/.config/wofi/style.css"
@@ -277,7 +277,7 @@ pkill -x waybar
 setsid waybar >/dev/null 2>&1 &
 
 # Remove the project.
-rm -rf "$HOME/.config/theme-system"
+rm -rf "{{CORE_HOME}}/theme-system"
 ```
 
 No other application configuration needs restoration. Do not use the older `hyprland.conf.bak.*` files; they belong to unrelated earlier changes.

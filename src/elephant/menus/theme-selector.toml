@@ -1,28 +1,28 @@
 name = "theme-selector"
 name_pretty = "Theme"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 parent = "control-style"
 fixed_order = true
 hide_from_providerlist = false
 search_name = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Nord"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["nord", "blue", "mountains"]
-async = "$HOME/.config/system-control/bin/control-center-status theme nord"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status theme nord"
 value = "theme:nord"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action theme:nord"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action theme:nord"
 
 [[entries]]
 text = "Everforest"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["everforest", "green", "silent hill"]
-async = "$HOME/.config/system-control/bin/control-center-status theme everforest"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status theme everforest"
 value = "theme:everforest"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action theme:everforest"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action theme:everforest"

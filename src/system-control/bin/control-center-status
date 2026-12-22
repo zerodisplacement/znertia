@@ -17,8 +17,9 @@ current_theme() {
 }
 
 wallpaper_for() {
-    sed -n 's/^wallpaper = "\(.*\)"$/\1/p' \
-        "$THEME_SYSTEM_ROOT/themes/$1/colors.toml" 2>/dev/null || true
+    palette="$THEME_CONFIG_ROOT/themes/$1/colors.toml"
+    [ -f "$palette" ] || palette="$THEME_SYSTEM_ROOT/themes/$1/colors.toml"
+    sed -n 's/^wallpaper = "\(.*\)"$/\1/p' "$palette" 2>/dev/null || true
 }
 
 case "${1:-}" in
@@ -79,7 +80,7 @@ case "${1:-}" in
         name=${3:-}
         label=$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).stem.replace("-"," ").replace("_"," ").strip())' "$name" 2>/dev/null || printf '%s' "$name")
         selected=$(sed -n "s/.*\"$id\"[[:space:]]*:[[:space:]]*\"wallpapers\/\(.*\)\".*/\1/p" \
-            "$THEME_SYSTEM_ROOT/state/wallpapers.json" 2>/dev/null || true)
+            "$THEME_STATE_ROOT/wallpapers.json" 2>/dev/null || true)
         if [ -z "$selected" ]; then
             selected=$(basename "$(wallpaper_for "$id")" 2>/dev/null || true)
         fi
@@ -97,16 +98,17 @@ case "${1:-}" in
         ;;
     theme-state)
         current=$(current_theme)
-        wallpaper=$(python3 -c '
-import json, os, pathlib
-p = pathlib.Path(os.environ.get("HOME", "")) / ".config/theme-system/state/wallpaper.json"
+        wallpaper=$(python3 - "$THEME_STATE_ROOT/wallpaper.json" <<'PYEOF' 2>/dev/null || printf 'unknown'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
 try:
     data = json.loads(p.read_text(encoding="utf-8"))
     image = data.get("image") or data.get("path", "")
     print(pathlib.Path(str(image)).name or "unknown")
 except Exception:
     print("unknown")
-' 2>/dev/null || printf 'unknown')
+PYEOF
+)
         printf 'Theme: %s | Wallpaper: %s\n' "${current:-unknown}" "$wallpaper"
         ;;
     lock)

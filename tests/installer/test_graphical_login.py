@@ -29,14 +29,17 @@ class Workspace:
         self.root = root
         self.home = root / "home"
         self.home.mkdir(parents=True)
-        theme = self.home / ".config/theme-system"
-        (theme / "state").mkdir(parents=True)
-        (theme / "fonts").mkdir(parents=True)
+        theme = self.home / ".local/share/znertia/theme-system"
+        user_theme = self.home / ".config/theme-system"
+        state = self.home / ".local/state/znertia/theme/state"
+        state.mkdir(parents=True)
+        (user_theme / "fonts").mkdir(parents=True)
+        (user_theme / "themes/everforest").mkdir(parents=True)
         (theme / "generated/greetd").mkdir(parents=True)
         (theme / "generated/wallpaper").mkdir(parents=True)
         (theme / "themes/everforest").mkdir(parents=True)
         (theme / "themes/everforest/wallpapers").mkdir(parents=True)
-        (theme / "fonts/fonts.toml").write_text(
+        (user_theme / "fonts/fonts.toml").write_text(
             "[meta]\ndefault = \"caskaydia-cove\"\n\n"
             "[fonts.caskaydia-cove]\n"
             "label = \"CaskaydiaCove Nerd Font\"\n"
@@ -54,7 +57,7 @@ class Workspace:
             "size = 11\n",
             encoding="utf-8",
         )
-        (theme / "themes/everforest/colors.toml").write_text(
+        (user_theme / "themes/everforest/colors.toml").write_text(
             "[metadata]\n"
             "id = \"everforest\"\n"
             "name = \"Everforest\"\n"
@@ -79,8 +82,8 @@ class Workspace:
             "primary = \"#343F44\"\nsecondary = \"#3D484D\"\nelevated = \"#4F585E\"\n",
             encoding="utf-8",
         )
-        (theme / "state/current-theme").write_text("everforest\n", encoding="utf-8")
-        (theme / "state/font").write_text("caskaydia-cove\n", encoding="utf-8")
+        (state / "current-theme").write_text("everforest\n", encoding="utf-8")
+        (state / "font").write_text("caskaydia-cove\n", encoding="utf-8")
         (theme / "generated/greetd/gtkgreet.css").write_text(
             "/* generated */\n#input-field { color: #D3C6AA; }\n", encoding="utf-8"
         )
@@ -361,7 +364,7 @@ class GraphicalLoginTests(unittest.TestCase):
     def test_installs_wordmark_and_references_it_from_css(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Workspace(Path(tmp))
-            (workspace.home / ".config/theme-system/generated/greetd/gtkgreet.css").unlink()
+            (workspace.home / ".local/share/znertia/theme-system/generated/greetd/gtkgreet.css").unlink()
             runner = FakeRunner(handler_factory())
             report = run_login(workspace, runner)
             self.assertTrue(report.applied, report.warnings)
@@ -375,7 +378,7 @@ class GraphicalLoginTests(unittest.TestCase):
     def test_missing_generated_css_renders_repo_template_from_palette(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Workspace(Path(tmp))
-            (workspace.home / ".config/theme-system/generated/greetd/gtkgreet.css").unlink()
+            (workspace.home / ".local/share/znertia/theme-system/generated/greetd/gtkgreet.css").unlink()
             runner = FakeRunner(handler_factory())
             report = run_login(workspace, runner)
             self.assertTrue(report.applied, report.warnings)
@@ -394,8 +397,8 @@ class GraphicalLoginTests(unittest.TestCase):
     def test_missing_generated_css_follows_active_jetbrains_font(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Workspace(Path(tmp))
-            (workspace.home / ".config/theme-system/generated/greetd/gtkgreet.css").unlink()
-            (workspace.home / ".config/theme-system/state/font").write_text(
+            (workspace.home / ".local/share/znertia/theme-system/generated/greetd/gtkgreet.css").unlink()
+            (workspace.home / ".local/state/znertia/theme/state/font").write_text(
                 "jetbrains-mono\n", encoding="utf-8"
             )
             runner = FakeRunner(handler_factory())
@@ -411,8 +414,8 @@ class GraphicalLoginTests(unittest.TestCase):
     def test_builtin_fallback_css_follows_active_jetbrains_font(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             workspace = Workspace(Path(tmp))
-            (workspace.home / ".config/theme-system/generated/greetd/gtkgreet.css").unlink()
-            (workspace.home / ".config/theme-system/state/font").write_text(
+            (workspace.home / ".local/share/znertia/theme-system/generated/greetd/gtkgreet.css").unlink()
+            (workspace.home / ".local/state/znertia/theme/state/font").write_text(
                 "jetbrains-mono\n", encoding="utf-8"
             )
             runner = FakeRunner(handler_factory())

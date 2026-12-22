@@ -3,11 +3,16 @@
 
 # Match znertia_config_core.config_home_dir for the valid-XDG case. Invalid
 # values are rejected by ZNERTIA's Python consumers; unset/empty uses ~/.config.
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
-SYSTEM_CONTROL_ROOT="$CONFIG_HOME/system-control"
-THEME_SYSTEM_ROOT="$CONFIG_HOME/theme-system"
+CORE_HOME="$DATA_HOME/znertia"
+SYSTEM_CONTROL_ROOT="$CORE_HOME/system-control"
+THEME_SYSTEM_ROOT="$CORE_HOME/theme-system"
+THEME_CONFIG_ROOT="$CONFIG_HOME/theme-system"
+THEME_STATE_ROOT="$STATE_HOME/znertia/theme/state"
 THEME_ENGINE="$THEME_SYSTEM_ROOT/bin/theme-engine.py"
-ACTION_LOG="$HOME/.local/state/system-control/actions.log"
+ACTION_LOG="$STATE_HOME/system-control/actions.log"
 WALKER_STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/system-control-walker"
 WALKER_MODE_FILE="$WALKER_STATE_DIR/mode"
 WALKER_LAUNCH_TOKEN_FILE="$WALKER_STATE_DIR/launcher-token"

@@ -41,6 +41,15 @@ done
 
 export WAYLAND_DISPLAY="$display"
 
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$XDG_RUNTIME_DIR/hypr" ]; then
+    for candidate in "$XDG_RUNTIME_DIR"/hypr/*; do
+        [ -d "$candidate" ] || continue
+        HYPRLAND_INSTANCE_SIGNATURE=${candidate##*/}
+        export HYPRLAND_INSTANCE_SIGNATURE
+        break
+    done
+fi
+
 if [ -n "${DISPLAY:-}" ]; then
     case "$DISPLAY" in
         :[0-9]*)

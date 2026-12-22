@@ -30,7 +30,7 @@ MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
 MENUS_ROOT = REPO_ROOT / "src" / "elephant" / "menus"
 CONFIG_TOOL = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-config"
 
-LIVE_INPUT = Path("znertia/config/hyprland/input.conf")
+LIVE_INPUT = Path("hypr/input.conf")
 
 
 def load_config_tool():
@@ -122,7 +122,7 @@ class InputConfigurationTests(unittest.TestCase):
     def test_canonical_entrypoint_sources_the_input_module(self) -> None:
         entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
         self.assertIn(
-            "source = {{CONFIG_HOME}}/znertia/config/hyprland/input.conf",
+            "source = {{CONFIG_HOME}}/hypr/input.conf",
             entrypoint,
         )
         self.assertTrue(INPUT_CONF.is_file())
@@ -281,7 +281,7 @@ class InputDeploymentTests(unittest.TestCase):
             self.assertEqual(rendered[("input", "repeat_rate")], "40")
             self.assertEqual(rendered[("input", "repeat_delay")], "300")
 
-    def test_unowned_user_input_file_is_a_conflict(self) -> None:
+    def test_unowned_user_input_file_is_preserved(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             live = home / ".config" / LIVE_INPUT
@@ -289,11 +289,11 @@ class InputDeploymentTests(unittest.TestCase):
             live.write_text("# user custom input\n", encoding="utf-8")
             plan = self._plan(home)
             operation = next(op for op in plan.operations if op.live == live)
-            self.assertIs(operation.action, Action.CONFLICT)
-            self.assertIn("unowned", operation.reason)
-            self.assertIn(operation, plan.conflicts)
+            self.assertIs(operation.action, Action.SKIP)
+            self.assertIn("preserved", operation.reason)
+            self.assertFalse(plan.fatal)
 
-    def test_owned_input_file_is_updated_instead_of_conflicting(self) -> None:
+    def test_existing_input_file_is_preserved(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             live = home / ".config" / LIVE_INPUT
@@ -301,7 +301,8 @@ class InputDeploymentTests(unittest.TestCase):
             live.write_text("# previous managed input\n", encoding="utf-8")
             plan = self._plan(home, owned=True)
             operation = next(op for op in plan.operations if op.live == live)
-            self.assertIs(operation.action, Action.UPDATE)
+            self.assertIs(operation.action, Action.SKIP)
+            self.assertIn("preserved", operation.reason)
             self.assertFalse(plan.fatal)
 
     def test_input_deployment_can_be_rolled_back(self) -> None:

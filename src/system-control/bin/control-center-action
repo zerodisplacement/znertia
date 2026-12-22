@@ -69,7 +69,7 @@ case "$action" in
         exec "$SCRIPT_DIR/open-launcher"
         ;;
     install-packages)
-        launcher="$HOME/.config/znertia-installer/bin/znertia-installer-window"
+        launcher="$HOME/.local/share/znertia/znertia-installer/bin/znertia-installer-window"
         if [ ! -x "$launcher" ]; then
             log_action "software installer unavailable: $launcher"
             exit 0
@@ -96,8 +96,8 @@ case "$action" in
             exit 0
         fi
         log_action "wifi: launch $wifi_tui"
-        exec foot --app-id=nmrs-tui-float --window-size-pixels=960x605 \
-            -o colors-dark.alpha=0.75 -e "$wifi_tui" </dev/null
+        exec "$SCRIPT_DIR/foot-float" --app-id=nmrs-tui-float \
+            --window-size-pixels=960x605 -e "$wifi_tui" </dev/null
         ;;
     bluetooth)
         close_walker
@@ -111,13 +111,13 @@ case "$action" in
         fi
         if command_in_path bluetui; then
             log_action 'bluetooth: launch bluetui'
-            exec foot --app-id=bluetui-float --window-size-pixels=960x605 \
-                -o colors-dark.alpha=0.75 -e bluetui </dev/null
+            exec "$SCRIPT_DIR/foot-float" --app-id=bluetui-float \
+                --window-size-pixels=960x605 -e bluetui </dev/null
         fi
         if command_in_path bluetoothctl; then
             log_action 'bluetooth: launch bluetoothctl'
-            exec foot --app-id=bluetui-float --window-size-pixels=960x605 \
-                -o colors-dark.alpha=0.75 -e bluetoothctl </dev/null
+            exec "$SCRIPT_DIR/foot-float" --app-id=bluetui-float \
+                --window-size-pixels=960x605 -e bluetoothctl </dev/null
         fi
         log_action 'bluetooth unavailable: bluetui and bluetoothctl missing'
         ;;
@@ -212,11 +212,15 @@ case "$action" in
         fi
         ;;
     config:hyprland)
-        open_text_file "$CONFIG_HOME/znertia/config/hyprland/hyprland.conf"
+        open_text_file "$CONFIG_HOME/hypr/hyprland.conf"
         ;;
     config:theme)
         current=$("$THEME_ENGINE" current 2>/dev/null || printf 'nord')
-        open_text_file "$THEME_SYSTEM_ROOT/themes/$current/colors.toml"
+        if [ -f "$THEME_CONFIG_ROOT/themes/$current/colors.toml" ]; then
+            open_text_file "$THEME_CONFIG_ROOT/themes/$current/colors.toml"
+        else
+            open_text_file "$THEME_SYSTEM_ROOT/themes/$current/colors.toml"
+        fi
         ;;
     config:walker)
         open_text_file "$CONFIG_HOME/walker/config.toml"

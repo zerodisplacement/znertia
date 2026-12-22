@@ -95,16 +95,16 @@ class RepositoryManifestPlanTests(unittest.TestCase):
 
     def test_theme_engine_and_wrappers_are_declared(self) -> None:
         lives = {str(op.live) for op in self.plan.operations}
-        self.assertIn(str(self.home / ".config/theme-system/bin/theme-engine.py"), lives)
+        self.assertIn(str(self.home / ".local/share/znertia/theme-system/bin/theme-engine.py"), lives)
         self.assertIn(str(self.home / ".local/bin/walker"), lives)
         self.assertIn(str(self.home / ".local/bin/elephant"), lives)
         self.assertIn(str(self.home / ".local/bin/satty"), lives)
         self.assertIn(str(self.home / ".local/bin/bluetui"), lives)
         self.assertIn(str(self.home / ".local/bin/nmrs-tui"), lives)
-        self.assertIn(str(self.home / ".config/system-control/bin/open-launcher"), lives)
-        self.assertIn(str(self.home / ".config/system-control/bin/open-bluetui"), lives)
-        self.assertIn(str(self.home / ".config/system-control/bin/open-updates"), lives)
-        self.assertIn(str(self.home / ".config/znertia-installer/bin/znertia-installer-window"), lives)
+        self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-launcher"), lives)
+        self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-bluetui"), lives)
+        self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-updates"), lives)
+        self.assertIn(str(self.home / ".local/share/znertia/znertia-installer/bin/znertia-installer-window"), lives)
         self.assertIn(str(self.home / ".config/fastfetch/config.jsonc"), lives)
         self.assertIn(str(self.home / ".config/btop/btop.conf"), lives)
         self.assertIn(str(self.home / ".config/environment.d/10-editor.conf"), lives)

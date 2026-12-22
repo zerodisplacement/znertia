@@ -26,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--theme", default="nord")
     parser.add_argument("--locale", default="en_US.UTF-8")
     parser.add_argument("--keyboard-layout", default="us")
-    parser.add_argument("--channel", default="main", choices=("main", "develop"))
+    parser.add_argument("--channel", default=None, choices=("main", "develop"))
     args = parser.parse_args(argv)
 
     repo_root = Path(args.repo_root)
@@ -35,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
 
+    from installer.disk.system_config import read_build_channel
     from installer.lib.log import Logger
     from installer.lib.payload import inspect_payload
     from installer.lib.runner import Runner
@@ -63,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         stdout=sys.stdout,
         stderr=sys.stderr,
     )
+    channel = args.channel or read_build_channel(repo_root)
     try:
         status = inspect_payload(payload, repo_root)
         if not status.ready:
@@ -90,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         seeded = _seed_update_state(
             state_dir=state_dir,
             repo_root=repo_root,
-            channel=args.channel,
+            channel=channel,
         )
         summary = {
             "update_state_seeded": seeded,
@@ -119,7 +121,7 @@ def _seed_update_state(*, state_dir: Path, repo_root: Path, channel: str) -> boo
 
     ``last_successful_update`` stays empty: the initial installation is a
     baseline, not an update. A verified revision from the ISO build checkout
-    (if present) becomes the installed revision for the default stable
+    (if present) becomes the installed revision for the build's update
     channel; otherwise the first check resolves the remote revision and a
     subsequent apply records it.
     """

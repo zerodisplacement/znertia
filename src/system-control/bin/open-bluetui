@@ -3,6 +3,8 @@
 # bluetui exits immediately with ENXIO if bluetoothd is not active, so start it on demand.
 set -eu
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
 if ! systemctl is-active --quiet bluetooth; then
     systemctl start bluetooth >/dev/null 2>&1 || true
 fi
@@ -26,5 +28,5 @@ if [ -z "$bluetui_bin" ]; then
     exit 1
 fi
 
-exec foot --app-id=bluetui-float --window-size-pixels=960x605 \
-    -o colors-dark.alpha=0.75 -e "$bluetui_bin"
+exec "$SCRIPT_DIR/foot-float" --app-id=bluetui-float \
+    --window-size-pixels=960x605 -e "$bluetui_bin"

@@ -9,10 +9,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEPLOY_MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
 UPSTREAM_MANIFEST = REPO_ROOT / "bootstrap" / "upstream.toml"
 
-OWNERSHIP_CLASSES = {"source", "generated", "link", "state", "runtime", "local", "ignore"}
+OWNERSHIP_CLASSES = {"source", "default", "generated", "link", "state", "runtime", "local", "ignore"}
 STRATEGIES = {
     "render-or-copy",
     "render-copy",
+    "render-copy-tree",
     "copy",
     "copy-tree",
     "regenerate",

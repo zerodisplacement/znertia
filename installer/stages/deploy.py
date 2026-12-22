@@ -25,7 +25,6 @@ from deploy.engine import (
 )
 from deploy.local import LocalProfileError, load_local_tokens
 from deploy.manifest import ManifestError, PathEntry, load_manifest
-from deploy.overlay import Overlay, OverlayError, load_strategy_map
 from deploy.plan import Plan, PlanConflict, Planner
 from deploy.render import TokenError, build_tokens
 
@@ -165,44 +164,6 @@ def _tokens(
         raise IntegrityError(str(exc)) from exc
 
 
-def build_overlay(
-    *,
-    repo_root: Path,
-    home: Path,
-    config_home: Path | None = None,
-    env: Mapping[str, str] | None = None,
-) -> Overlay:
-    """Build the user-override composer for the deployed config tree.
-
-    The policy comes from the versioned Setup index in the release, not from
-    the live copy, so an upgrade can never be steered by stale live metadata.
-    ``config_home`` defaults to the shared XDG resolver; no legacy ``~/.config``
-    location is checked or migrated.  Explicitly supplied ``config_home`` and
-    ``env`` are honoured without reading the process environment.
-    """
-
-    if config_home is None:
-        active = dict(os.environ) if env is None else env
-        config_home = _config_home(active, home)
-    index_path = repo_root / "src" / "znertia" / "config" / "index.json"
-    if not index_path.is_file():
-        # Releases that predate the Setup index have no overridable files.
-        # Treating a missing index as an empty policy keeps upgrades from
-        # older releases working while the index is still the single source
-        # of truth whenever it is present.
-        strategies = {}
-    else:
-        try:
-            strategies = load_strategy_map(index_path)
-        except OverlayError as exc:
-            raise IntegrityError(str(exc)) from exc
-    return Overlay(
-        config_home=config_home,
-        overrides_root=config_home / "znertia" / "overrides",
-        strategies=strategies,
-    )
-
-
 def plan_deploy(
     *,
     repo_root: Path,
@@ -242,11 +203,6 @@ def plan_deploy(
         owned_files=owned_files,
         owned_links=owned_links,
         force=force,
-        overlay=build_overlay(
-            repo_root=repo_root,
-            home=home,
-            config_home=Path(tokens["CONFIG_HOME"]),
-        ),
     )
     return planner.plan(), tokens
 
@@ -335,7 +291,6 @@ def deploy_exit_code(report: DeployReport) -> int:
 __all__ = [
     "DeployReport",
     "ThemeEngineGenerator",
-    "build_overlay",
     "deploy_exit_code",
     "deploy_paths",
     "local_profile_path",

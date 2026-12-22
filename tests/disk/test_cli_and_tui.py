@@ -169,6 +169,11 @@ class TuiPureFunctionTests(unittest.TestCase):
         lines = load_wordmark(120)
         self.assertTrue(lines)
         self.assertLessEqual(max(len(line) for line in lines), 120)
+        self.assertEqual(
+            len({len(line) for line in lines}),
+            1,
+            "all wordmark rows must have equal cell width so centering stays aligned",
+        )
         narrow = load_wordmark(5)
         self.assertEqual(narrow, ["ZNERTIA"])
 

@@ -20,7 +20,10 @@ def enable_user_units(home: Path) -> list[str]:
     if not unit_dir.is_dir():
         return enabled
     for unit in sorted(unit_dir.glob("*.service")):
-        parser = configparser.ConfigParser(interpolation=None)
+        # systemd permits repeated list-valued keys such as multiple
+        # Environment= lines; configparser's strict mode rejects them, which
+        # silently skipped znertia-first-login.service during target setup.
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
         try:
             parser.read(unit, encoding="utf-8")
         except (configparser.Error, OSError):

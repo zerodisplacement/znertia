@@ -327,6 +327,24 @@ if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --is-inside-w
         printf '%s\n' "$BUILT_REVISION" > "$STAGED_SOURCE/.znertia-revision"
     fi
 fi
+
+# Record the update channel this ISO was built from so the installed system's
+# update manager tracks the matching remote branch (develop builds seeded
+# against develop rather than the older stable main branch, and vice versa).
+BUILT_CHANNEL=""
+case "${GITHUB_REF_NAME:-}" in
+    main|develop) BUILT_CHANNEL="$GITHUB_REF_NAME" ;;
+esac
+if [ -z "$BUILT_CHANNEL" ] && command -v git >/dev/null 2>&1 && \
+    git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    BUILT_BRANCH=$(git -C "$REPO_ROOT" symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+    case "$BUILT_BRANCH" in
+        main|develop) BUILT_CHANNEL="$BUILT_BRANCH" ;;
+    esac
+fi
+if [ -n "$BUILT_CHANNEL" ]; then
+    printf '%s\n' "$BUILT_CHANNEL" > "$STAGED_SOURCE/.znertia-channel"
+fi
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
     if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         SOURCE_DATE_EPOCH=$(git -C "$REPO_ROOT" log -1 --format=%ct 2>/dev/null || true)

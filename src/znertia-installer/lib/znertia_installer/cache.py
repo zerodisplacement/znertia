@@ -11,7 +11,7 @@ import time
 from typing import Any
 
 HOME = pathlib.Path.home()
-CONFIG_DIR = HOME / ".config" / "znertia-installer"
+DATA_DIR = pathlib.Path(os.environ.get("XDG_DATA_HOME", HOME / ".local" / "share")) / "znertia" / "znertia-installer"
 CACHE_DIR = pathlib.Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "znertia-installer"
 STATE_DIR = pathlib.Path(os.environ.get("XDG_STATE_HOME", HOME / ".local" / "state")) / "znertia-installer"
 LOG_PATH = STATE_DIR / "installer.log"

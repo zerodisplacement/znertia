@@ -4,11 +4,11 @@
 # no menu file edits are needed when wallpapers are added, removed or renamed.
 name = "theme-system-wallpapers"
 name_pretty = "Wallpapers"
-icon = "{{home}}/.config/theme-system/generated/icons/current/menu.wallpaper.png"
+icon = "{{core}}/theme-system/generated/icons/current/menu.wallpaper.png"
 parent = "control-style"
 fixed_order = true
 hide_from_providerlist = false
 search_name = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{core}}/system-control/bin/control-center-action %VALUE%"
 
 {{ wallpaper.menu-entries }}

@@ -31,7 +31,7 @@ MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
 MENUS_ROOT = REPO_ROOT / "src" / "elephant" / "menus"
 CONFIG_TOOL = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-config"
 
-LIVE_MONITORS = Path("znertia/config/hyprland/monitors.conf")
+LIVE_MONITORS = Path("hypr/monitors.conf")
 
 ACTIVE_RULE_RE = re.compile(r"^\s*monitor\s*=\s*(.+?)\s*$")
 EXAMPLE_RULE_RE = re.compile(r"^#\s(monitor\s*=\s*.+?)\s*$")
@@ -121,7 +121,7 @@ class MonitorConfigurationTests(unittest.TestCase):
     def test_canonical_entrypoint_sources_the_monitor_module(self) -> None:
         entrypoint = ENTRYPOINT.read_text(encoding="utf-8")
         self.assertIn(
-            "source = {{CONFIG_HOME}}/znertia/config/hyprland/monitors.conf",
+            "source = {{CONFIG_HOME}}/hypr/monitors.conf",
             entrypoint,
         )
         self.assertTrue(MONITORS_CONF.is_file())
@@ -329,7 +329,7 @@ class MonitorDeploymentTests(unittest.TestCase):
             self.assertEqual(first_op.content, second_op.content)
             self.assertEqual(first_op.sha256, second_op.sha256)
 
-    def test_unowned_user_monitor_file_is_a_conflict(self) -> None:
+    def test_unowned_user_monitor_file_is_preserved(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             live = home / ".config" / LIVE_MONITORS
@@ -338,12 +338,12 @@ class MonitorDeploymentTests(unittest.TestCase):
             live.write_text(user_rules, encoding="utf-8")
             plan = self._plan(home)
             operation = next(op for op in plan.operations if op.live == live)
-            self.assertIs(operation.action, Action.CONFLICT)
-            self.assertIn("unowned", operation.reason)
-            self.assertIn(operation, plan.conflicts)
+            self.assertIs(operation.action, Action.SKIP)
+            self.assertIn("preserved", operation.reason)
+            self.assertFalse(plan.fatal)
             self.assertEqual(live.read_text(encoding="utf-8"), user_rules)
 
-    def test_owned_monitor_file_is_updated_instead_of_conflicting(self) -> None:
+    def test_existing_monitor_file_is_preserved(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             live = home / ".config" / LIVE_MONITORS
@@ -351,7 +351,8 @@ class MonitorDeploymentTests(unittest.TestCase):
             live.write_text("monitor = , preferred, auto, 1\n", encoding="utf-8")
             plan = self._plan(home, owned=True)
             operation = next(op for op in plan.operations if op.live == live)
-            self.assertIs(operation.action, Action.UPDATE)
+            self.assertIs(operation.action, Action.SKIP)
+            self.assertIn("preserved", operation.reason)
             self.assertFalse(plan.fatal)
 
     def test_monitor_deployment_backs_up_and_can_be_rolled_back(self) -> None:

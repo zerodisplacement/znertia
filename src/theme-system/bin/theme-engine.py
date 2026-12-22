@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight runtime theme engine for ~/.config/theme-system.
+"""Lightweight runtime theme engine for ~/.local/share/znertia/theme-system.
 
 Source of truth: themes/<id>/colors.toml + fonts/fonts.toml + templates/**.
 Derived output: generated/**. Generated files are never edited by hand.
@@ -24,14 +24,21 @@ import tomllib
 from typing import Any
 
 HOME = pathlib.Path.home()
-ROOT = HOME / ".config" / "theme-system"
+DATA_HOME = pathlib.Path(os.environ.get("XDG_DATA_HOME") or (HOME / ".local" / "share"))
+STATE_HOME = pathlib.Path(os.environ.get("XDG_STATE_HOME") or (HOME / ".local" / "state"))
+CONFIG_HOME = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+CORE_ROOT = DATA_HOME / "znertia"
+ROOT = CORE_ROOT / "theme-system"
+USER_ROOT = CONFIG_HOME / "theme-system"
 THEMES_ROOT = ROOT / "themes"
+USER_THEMES_ROOT = USER_ROOT / "themes"
 FONTS_ROOT = ROOT / "fonts"
 FONT_REGISTRY = FONTS_ROOT / "fonts.toml"
+USER_FONT_REGISTRY = USER_ROOT / "fonts" / "fonts.toml"
 TEMPLATES_ROOT = ROOT / "templates"
 GENERATED_ROOT = ROOT / "generated"
-BACKUPS_ROOT = ROOT / "backups"
-STATE_ROOT = ROOT / "state"
+BACKUPS_ROOT = STATE_HOME / "znertia" / "theme" / "backups"
+STATE_ROOT = STATE_HOME / "znertia" / "theme" / "state"
 STATE_CURRENT = STATE_ROOT / "current-theme"
 STATE_FONT = STATE_ROOT / "font"
 STATE_LAST_APPLY = STATE_ROOT / "last-apply.json"
@@ -103,14 +110,10 @@ LIVE_SYMLINKS: dict[pathlib.Path, pathlib.Path] = {
     HOME / ".config/gtk-3.0/gtk.css": GENERATED_ROOT / "gtk/gtk-3.css",
     HOME / ".config/gtk-4.0/gtk.css": GENERATED_ROOT / "gtk/gtk-4.css",
     HOME / ".config/gtk-3.0/settings.ini": GENERATED_ROOT / "gtk/settings.ini",
+    HOME / ".config/gtk-4.0/settings.ini": GENERATED_ROOT / "gtk/settings.ini",
     HOME / ".config/btop/themes/theme-system.theme": GENERATED_ROOT / "btop/theme.theme",
     HOME / ".config/nvim/colors/theme-system.lua": GENERATED_ROOT / "nvim/theme-system.lua",
 }
-
-HYPR_CONFIG = HOME / ".config/hypr/hyprland.conf"
-HYPRLAND_INCLUDE = f"source = {GENERATED_ROOT}/hyprland/colors.conf"
-MARKER_BEGIN = "# BEGIN theme-system managed colours"
-MARKER_END = "# END theme-system managed colours"
 
 GSETTINGS_INTERFACE_THEME = ("org.gnome.desktop.interface", "gtk-theme")
 GSETTINGS_COLOR_SCHEME = ("org.gnome.desktop.interface", "color-scheme")
@@ -356,40 +359,45 @@ def read_theme_id() -> str | None:
     return value or None
 
 
+def font_registry_path() -> pathlib.Path:
+    return USER_FONT_REGISTRY if USER_FONT_REGISTRY.is_file() else FONT_REGISTRY
+
+
 def load_font_registry() -> dict[str, Any]:
     """Load and validate the single authoritative font registry."""
-    if not FONT_REGISTRY.is_file():
-        raise ThemeError(f"font registry not found: {FONT_REGISTRY}")
+    path = font_registry_path()
+    if not path.is_file():
+        raise ThemeError(f"font registry not found: {path}")
     try:
-        with FONT_REGISTRY.open("rb") as fh:
+        with path.open("rb") as fh:
             doc = tomllib.load(fh)
     except tomllib.TOMLDecodeError as exc:
-        raise ThemeError(f"invalid TOML in {FONT_REGISTRY}: {exc}") from exc
+        raise ThemeError(f"invalid TOML in {path}: {exc}") from exc
 
     meta = doc.get("meta")
     fonts = doc.get("fonts")
     if not isinstance(meta, dict) or not isinstance(fonts, dict) or not fonts:
-        raise ThemeError(f"{FONT_REGISTRY}: expected [meta] and a non-empty [fonts] table")
+        raise ThemeError(f"{path}: expected [meta] and a non-empty [fonts] table")
     if meta.get("schema") != 1:
-        raise ThemeError(f"{FONT_REGISTRY}: unsupported registry schema {meta.get('schema')!r}")
+        raise ThemeError(f"{path}: unsupported registry schema {meta.get('schema')!r}")
 
     required = {"label", "family", "mono", "css", "mono_css", "size"}
     for font_id, entry in fonts.items():
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", font_id):
-            raise ThemeError(f"{FONT_REGISTRY}: invalid font id {font_id!r}")
+            raise ThemeError(f"{path}: invalid font id {font_id!r}")
         if not isinstance(entry, dict) or required - set(entry):
             missing = sorted(required - set(entry)) if isinstance(entry, dict) else sorted(required)
-            raise ThemeError(f"{FONT_REGISTRY}: font '{font_id}' missing keys: {', '.join(missing)}")
+            raise ThemeError(f"{path}: font '{font_id}' missing keys: {', '.join(missing)}")
         for key in ("label", "family", "mono", "css", "mono_css"):
             if not isinstance(entry[key], str) or not entry[key].strip():
-                raise ThemeError(f"{FONT_REGISTRY}: font '{font_id}'.{key} must be a non-empty string")
+                raise ThemeError(f"{path}: font '{font_id}'.{key} must be a non-empty string")
         size = entry["size"]
         if isinstance(size, bool) or not isinstance(size, int) or size < 6 or size > 72:
-            raise ThemeError(f"{FONT_REGISTRY}: font '{font_id}'.size must be an integer 6..72")
+            raise ThemeError(f"{path}: font '{font_id}'.size must be an integer 6..72")
 
     default = meta.get("default")
     if default not in fonts:
-        raise ThemeError(f"{FONT_REGISTRY}: meta.default '{default}' is not a registered font")
+        raise ThemeError(f"{path}: meta.default '{default}' is not a registered font")
     return doc
 
 
@@ -435,11 +443,11 @@ def font_menu_entries(registry: dict[str, Any]) -> str:
             f"text = {label}\n"
             f"icon = {json.dumps(str(icon))}\n"
             f"keywords = {json.dumps(['font', 'typography', font_id])}\n"
-            "async = \"$HOME/.config/system-control/bin/control-center-status "
+            "async = \"$HOME/.local/share/znertia/system-control/bin/control-center-status "
             f"font {font_id}\"\n"
             f"value = \"font:{font_id}\"\n"
             "\n[entries.actions]\n"
-            "\"menus:default\" = \"$HOME/.config/system-control/bin/control-center-action "
+            "\"menus:default\" = \"$HOME/.local/share/znertia/system-control/bin/control-center-action "
             f"font:{font_id}\"\n"
         )
     return "\n".join(blocks)
@@ -473,16 +481,15 @@ def read_wallpaper_state() -> dict[str, Any]:
 
 
 def wallpaper_dir(theme: str) -> pathlib.Path:
-    """The one canonical folder of images owned by a theme."""
+    """Core folder of curated wallpaper images for a theme."""
     return THEMES_ROOT / theme / "wallpapers"
 
 
-def resolve_wallpaper_value(theme: str, value: str) -> pathlib.Path:
-    """Resolve a wallpaper reference to a real file inside the theme folder.
+def user_wallpaper_dir(theme: str) -> pathlib.Path:
+    return USER_THEMES_ROOT / theme / "wallpapers"
 
-    Absolute paths remain accepted only for rollback compatibility with old
-    backups; new metadata is theme-relative.
-    """
+def resolve_wallpaper_value(theme: str, value: str) -> pathlib.Path:
+    """Resolve a theme-relative wallpaper against user and core theme trees."""
     if theme not in ALLOWED_THEMES:
         raise ThemeError(
             f"unknown theme '{theme}'. Allowed themes: {', '.join(ALLOWED_THEMES)}"
@@ -492,25 +499,26 @@ def resolve_wallpaper_value(theme: str, value: str) -> pathlib.Path:
         if not candidate.is_file():
             raise ThemeError(f"wallpaper does not exist: {candidate}")
         return candidate
-    root = wallpaper_dir(theme).resolve()
-    resolved = (THEMES_ROOT / theme / value).resolve()
-    if resolved.parent != root or not resolved.is_file():
-        raise ThemeError(
-            f"{theme}: wallpaper must name a file directly in {root}: {value!r}"
-        )
-    return resolved
-
-
-def list_wallpapers(theme: str) -> list[str]:
-    folder = wallpaper_dir(theme)
-    if not folder.is_dir():
-        return []
-    return sorted(
-        path.name
-        for path in folder.iterdir()
-        if path.is_file() and not path.name.startswith(".")
+    name = candidate.name
+    if str(candidate) not in {name, f"wallpapers/{name}"}:
+        raise ThemeError(f"{theme}: wallpaper must name a file in wallpapers/: {value!r}")
+    for root in (user_wallpaper_dir(theme), wallpaper_dir(theme)):
+        resolved = (root / name).resolve()
+        if resolved.parent == root.resolve() and resolved.is_file():
+            return resolved
+    raise ThemeError(
+        f"{theme}: wallpaper must name a file directly in {wallpaper_dir(theme)}: {value!r}"
     )
 
+def list_wallpapers(theme: str) -> list[str]:
+    names: set[str] = set()
+    for folder in (wallpaper_dir(theme), user_wallpaper_dir(theme)):
+        if not folder.is_dir():
+            continue
+        names.update(
+            path.name for path in folder.iterdir() if path.is_file() and not path.name.startswith(".")
+        )
+    return sorted(names)
 
 def read_wallpaper_selections() -> dict[str, str]:
     """Per-theme wallpaper choice, defaulting to each theme's metadata."""
@@ -555,11 +563,11 @@ def wallpaper_menu_entries(theme: str) -> str:
             f"text = {json.dumps(label)}\n"
             f"icon = {json.dumps(str(icon))}\n"
             f"keywords = {json.dumps(['wallpaper', 'background', theme, name])}\n"
-            "async = \"$HOME/.config/system-control/bin/control-center-status "
+            "async = \"$HOME/.local/share/znertia/system-control/bin/control-center-status "
             f"wallpaper-entry {theme} {name}\"\n"
             f"value = {json.dumps(value)}\n"
             "\n[entries.actions]\n"
-            "\"menus:default\" = \"$HOME/.config/system-control/bin/control-center-action "
+            "\"menus:default\" = \"$HOME/.local/share/znertia/system-control/bin/control-center-action "
             f"{value}\"\n"
         )
     return "\n".join(blocks)
@@ -570,7 +578,8 @@ def load_palette(theme: str) -> dict[str, Any]:
         raise ThemeError(
             f"unknown theme '{theme}'. Allowed themes: {', '.join(ALLOWED_THEMES)}"
         )
-    path = THEMES_ROOT / theme / "colors.toml"
+    user_path = USER_THEMES_ROOT / theme / "colors.toml"
+    path = user_path if user_path.is_file() else THEMES_ROOT / theme / "colors.toml"
     if not path.is_file():
         raise ThemeError(f"palette not found: {path}")
     try:
@@ -954,6 +963,7 @@ def render_all(theme: str, font_id: str | None = None) -> dict[str, str]:
         # Portable generated configuration still needs absolute paths for
         # applications that do not expand shell variables.
         "home": str(HOME),
+        "core": str(CORE_ROOT),
         # Stable path: wallpaper swaps flip this symlink, so Hyprlock's config
         # never changes and a theme switch writes one less generated file.
         "wallpaper.path": str(WALLPAPER_LINK),
@@ -1044,26 +1054,6 @@ def install_symlinks() -> None:
         atomic_symlink(live, target)
 
 
-def append_hyprland_include() -> None:
-    if not HYPR_CONFIG.is_file():
-        raise ThemeError(f"Hyprland config not found: {HYPR_CONFIG}")
-    text = HYPR_CONFIG.read_text(encoding="utf-8")
-    if MARKER_BEGIN in text or MARKER_END in text:
-        if HYPRLAND_INCLUDE in text:
-            return
-        raise ThemeError(
-            "Hyprland already contains a theme-system marker but not the expected source line"
-        )
-    if HYPRLAND_INCLUDE in text:
-        return
-    block = (
-        "\n# BEGIN theme-system managed colours\n"
-        f"{HYPRLAND_INCLUDE}\n"
-        "# END theme-system managed colours\n"
-    )
-    atomic_write(HYPR_CONFIG, text.rstrip("\n") + "\n" + block)
-
-
 def get_gsetting(schema: str, key: str) -> str:
     value = run(["gsettings", "get", schema, key]).stdout.strip()
     if len(value) >= 2 and value[0] == value[-1] == "'":
@@ -1114,7 +1104,6 @@ def unique_backup_dir() -> pathlib.Path:
 def create_backup(previous_theme: str | None, *, fast_icons: bool = False) -> dict[str, Any]:
     backup_dir = unique_backup_dir()
     paths = [
-        HYPR_CONFIG,
         STATE_CURRENT,
         STATE_FONT,
         STATE_LAST_APPLY,
@@ -1405,7 +1394,7 @@ def restart_waybar() -> None:
         raise ThemeError("no Wayland display available for waybar")
 
     waybar = shutil.which("waybar") or "waybar"
-    graphical_env = HOME / ".config/system-control/bin/graphical-env"
+    graphical_env = CORE_ROOT / "system-control" / "bin" / "graphical-env"
     command = [waybar]
     if graphical_env.is_file() and os.access(graphical_env, os.X_OK):
         command = [str(graphical_env), waybar]
@@ -1595,7 +1584,6 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
         changed = write_changed(rendered)
         render_icons(theme, fast=True)
         install_symlinks()
-        append_hyprland_include()
         apply_interface_settings()
         wallpaper = apply_wallpaper(theme, current_wallpaper)
         active_wallpaper = wallpaper
@@ -1627,7 +1615,6 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
                 else None
             ),
             "live_symlinks": sorted(str(path) for path in LIVE_SYMLINKS),
-            "hyprland_include": HYPRLAND_INCLUDE,
             "gsettings": {
                 f"{schema} {key}": get_gsetting(schema, key)
                 for schema, key in GSETTINGS_SPECS

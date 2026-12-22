@@ -24,6 +24,7 @@ from .system_config import (
     BTRFS_ROOT_SUBVOLUME,
     BTRFS_SNAPSHOTS_SUBVOLUME,
     configure_target_system,
+    read_build_channel,
     write_install_metadata,
 )
 
@@ -604,6 +605,9 @@ def _perform_install(
     )
 
     user_env = _chroot_env(target_user_home, plan.username, uid)
+    update_channel = read_build_channel(
+        Path(source_root) / "usr" / "share" / "znertia"
+    )
     target_setup = [
         "chroot",
         f"--userspec={uid}:{gid}",
@@ -625,6 +629,8 @@ def _perform_install(
         plan.locale,
         "--keyboard-layout",
         plan.keyboard_layout,
+        "--channel",
+        update_channel,
     ]
     executor.run(
         target_setup,
@@ -679,7 +685,7 @@ def _perform_install(
             installed_revision = candidate.lower()
     write_install_metadata(
         target_root,
-        channel="main",
+        channel=update_channel,
         revision=installed_revision,
     )
 

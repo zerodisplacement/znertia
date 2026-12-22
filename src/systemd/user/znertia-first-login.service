@@ -1,17 +1,18 @@
 [Unit]
 Description=ZNERTIA first-login desktop initialization
 After=graphical-session.target
-StartLimitIntervalSec=60
-StartLimitBurst=5
+StartLimitIntervalSec=600
+StartLimitBurst=10
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+TimeoutStartSec=180
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=ZNERTIA_THEME=nord
-ExecStart=%h/.config/system-control/bin/znertia-first-login
+ExecStart=%h/.local/share/znertia/system-control/bin/znertia-first-login
 Restart=on-failure
-RestartSec=2s
+RestartSec=5s
 
 [Install]
 WantedBy=default.target

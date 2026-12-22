@@ -21,6 +21,7 @@ KNOWN_TOKENS = (
     "HOME",
     "CONFIG_HOME",
     "DATA_HOME",
+    "CORE_HOME",
     "STATE_HOME",
     "CACHE_HOME",
     "RUNTIME_DIR",
@@ -106,6 +107,7 @@ def build_tokens(
 
     config_home = config_home_dir(active, home=home)
     data_home = _xdg(active, "XDG_DATA_HOME", home / ".local" / "share")
+    core_home = data_home / "znertia"
     state_home = _xdg(active, "XDG_STATE_HOME", home / ".local" / "state")
     cache_home = _xdg(active, "XDG_CACHE_HOME", home / ".cache")
 
@@ -113,6 +115,7 @@ def build_tokens(
         "HOME": str(home),
         "CONFIG_HOME": str(config_home),
         "DATA_HOME": str(data_home),
+        "CORE_HOME": str(core_home),
         "STATE_HOME": str(state_home),
         "CACHE_HOME": str(cache_home),
         "RUNTIME_DIR": active.get("XDG_RUNTIME_DIR")

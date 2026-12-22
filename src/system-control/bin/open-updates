@@ -3,7 +3,8 @@
 # Floating window: 960x605 at 0.75 opacity (see the znertia-update windowrule
 # in hyprland/windowrules.conf). Colours are intentionally not overridden
 # here: Foot inherits the active theme-system palette (nord / everforest),
-# regenerated whenever the theme switches.
+# regenerated whenever the theme switches. foot-float selects the alpha
+# section matching the installed Foot dialect.
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -14,6 +15,5 @@ if ! command -v foot >/dev/null 2>&1; then
     exit 1
 fi
 
-exec foot -a znertia-update --window-size-pixels=960x605 \
-    -o colors-dark.alpha=0.75 \
+exec "$SCRIPT_DIR/foot-float" -a znertia-update --window-size-pixels=960x605 \
     -e "$UPDATE_TUI"

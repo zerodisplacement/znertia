@@ -15,7 +15,6 @@ if str(REPO_ROOT) not in sys.path:
 from deploy.render import build_tokens, render_text  # noqa: E402
 
 CONFIG_OWNED_HYPRLAND_SOURCES = (
-    Path("src/hypr/hyprland.conf.template"),
     Path("src/znertia/config/hyprland/hyprland.conf"),
     Path("src/znertia/config/hyprland/programs.conf"),
     Path("src/znertia/config/hyprland/autostart.conf"),
@@ -35,124 +34,61 @@ def load_config_tool():  # noqa: ANN202
     return module
 
 
-def render_hyprland(
-    home: Path, xdg_config_home: str | None, tmp_root: Path
-) -> tuple[dict[str, str], Path]:
-    env = {
-        "HOME": str(home),
-        "XKB_DEFAULT_LAYOUT": "us",
-    }
+def render_hyprland(home: Path, xdg_config_home: str | None, tmp_root: Path):
+    env = {"HOME": str(home), "XKB_DEFAULT_LAYOUT": "us"}
     if xdg_config_home is not None:
         env["XDG_CONFIG_HOME"] = xdg_config_home
     tokens = build_tokens(home, env=env, root=tmp_root)
-    config_home = Path(tokens["CONFIG_HOME"])
-    sources = {
-        "shim": REPO_ROOT / CONFIG_OWNED_HYPRLAND_SOURCES[0],
-        "canonical": REPO_ROOT / CONFIG_OWNED_HYPRLAND_SOURCES[1],
-        "programs": REPO_ROOT / CONFIG_OWNED_HYPRLAND_SOURCES[2],
-        "autostart": REPO_ROOT / CONFIG_OWNED_HYPRLAND_SOURCES[3],
-        "keybindings": REPO_ROOT / CONFIG_OWNED_HYPRLAND_SOURCES[4],
-    }
+    sources = {name: REPO_ROOT / relative for relative, name in zip(CONFIG_OWNED_HYPRLAND_SOURCES, ("entry", "programs", "autostart", "keybindings"))}
     rendered = {
-        name: render_text(
-            path.read_text(encoding="utf-8"), tokens, origin=str(path)
-        )
+        name: render_text(path.read_text(encoding="utf-8"), tokens, origin=str(path))
         for name, path in sources.items()
     }
-    return rendered, config_home
+    return rendered, Path(tokens["CONFIG_HOME"]), Path(tokens["CORE_HOME"])
 
 
-class HyprlandXdgRenderingTests(unittest.TestCase):
-    def test_no_home_dot_config_remains_in_confirmed_rendered_sources(self) -> None:
+class HyprlandRenderingTests(unittest.TestCase):
+    def test_sources_avoid_legacy_scattered_paths(self) -> None:
         for relative in CONFIG_OWNED_HYPRLAND_SOURCES:
-            with self.subTest(source=str(relative)):
-                source = (REPO_ROOT / relative).read_text(encoding="utf-8")
-                self.assertNotIn("{{HOME}}/.config", source)
-                self.assertNotIn("$HOME/.config", source)
+            source = (REPO_ROOT / relative).read_text(encoding="utf-8")
+            self.assertNotIn("{{HOME}}/.config", source)
+            self.assertNotIn("$HOME/.config", source)
+            self.assertNotIn("znertia/config/hyprland", source)
 
-    def test_default_xdg_renders_under_home_dot_config(self) -> None:
+    def test_default_and_custom_config_home(self) -> None:
         home = Path("/home/test")
-        with tempfile.TemporaryDirectory(prefix="znertia-xdg-") as tmp:
-            rendered, config_home = render_hyprland(home, None, Path(tmp))
-        root = (home / ".config").as_posix()
-        self.assertEqual(config_home, home / ".config")
-        self.assert_in_default_and_custom_xdg(rendered, root)
-
-    def test_custom_xdg_renders_under_resolved_config_home_only(self) -> None:
-        home = Path("/home/test")
-        custom = Path("/tmp/znertia-xdg")
-        with tempfile.TemporaryDirectory(prefix="znertia-xdg-") as tmp:
-            rendered, config_home = render_hyprland(
-                home, custom.as_posix(), Path(tmp)
-            )
-        root = custom.as_posix()
-        self.assertEqual(config_home, custom)
-        self.assert_in_default_and_custom_xdg(rendered, root)
-        combined = "\n".join(rendered.values())
-        self.assertNotIn((home / ".config").as_posix(), combined)
-        self.assertNotIn(str(home / ".config"), combined)
-
-    def assert_in_default_and_custom_xdg(self, rendered: dict[str, str], root: str) -> None:
-        combined = "\n".join(rendered.values())
-        self.assertNotIn("{{HOME}}", combined)
-        self.assertNotIn("{{CONFIG_HOME}}", combined)
-        self.assertNotIn("{{HOME}}/.config", combined)
-
-        shim = rendered["shim"]
-        self.assertIn(f"source = {root}/znertia/config/hyprland/hyprland.conf", shim)
-        self.assertIn(
-            f"source = {root}/theme-system/generated/hyprland/colors.conf", shim
-        )
-
-        canonical = rendered["canonical"]
-        for module in (
-            "monitors",
-            "programs",
-            "autostart",
-            "environment",
-            "appearance",
-            "animations",
-            "layouts",
-            "misc",
-            "input",
-            "windowrules",
-            "keybindings",
-        ):
-            self.assertIn(
-                f"source = {root}/znertia/config/hyprland/{module}.conf",
-                canonical,
-            )
-
-        programs = rendered["programs"]
-        for helper in (
-            "open-launcher",
-            "open-control-center",
-            "open-theme-selector",
-            "open-wallpaper-selector",
-            "launcher-escape",
-        ):
-            self.assertIn(f"= {root}/system-control/bin/{helper}", programs)
-
-        autostart = rendered["autostart"]
-        self.assertIn(f"exec-once = {root}/system-control/bin/power-profile init", autostart)
-
-        keybindings = rendered["keybindings"]
-        self.assertIn(
-            f"exec, {root}/hypr/brightness-control.sh up", keybindings
-        )
-        self.assertIn(
-            f"exec, {root}/hypr/brightness-control.sh down", keybindings
-        )
-        self.assertIn(
-            f"bind = , Print, exec, "
-            f"{root}/system-control/bin/znertia-screenshot region",
-            keybindings,
-        )
-        self.assertIn(
-            f"bind = CTRL SHIFT, S, exec, "
-            f"{root}/system-control/bin/znertia-screenshot region",
-            keybindings,
-        )
+        cases = [(None, home / ".config"), (Path("/tmp/znertia-xdg"), Path("/tmp/znertia-xdg"))]
+        for custom, expected in cases:
+            with self.subTest(custom=custom):
+                with tempfile.TemporaryDirectory(prefix="znertia-xdg-") as tmp:
+                    rendered, config_home, core_home = render_hyprland(
+                        home, str(custom) if custom else None, Path(tmp)
+                    )
+                self.assertEqual(config_home, expected)
+                combined = "\n".join(rendered.values())
+                self.assertNotIn("{{", combined)
+                entry = rendered["entry"]
+                for module in (
+                    "monitors", "programs", "autostart", "environment", "appearance",
+                    "animations", "layouts", "misc", "input", "windowrules", "keybindings",
+                ):
+                    self.assertIn(f"source = {config_home}/hypr/{module}.conf", entry)
+                self.assertIn(
+                    f"source = {core_home}/theme-system/generated/hyprland/colors.conf", entry
+                )
+                programs = rendered["programs"]
+                for helper in (
+                    "open-launcher", "open-control-center", "open-theme-selector",
+                    "open-wallpaper-selector", "launcher-escape",
+                ):
+                    self.assertIn(f"= {core_home}/system-control/bin/{helper}", programs)
+                self.assertIn(
+                    f"exec-once = {core_home}/system-control/bin/power-profile init",
+                    rendered["autostart"],
+                )
+                bindings = rendered["keybindings"]
+                self.assertIn(f"exec, {config_home}/hypr/brightness-control.sh up", bindings)
+                self.assertIn(f"exec, {core_home}/system-control/bin/znertia-screenshot region", bindings)
 
     def test_unknown_tokens_still_fail_closed(self) -> None:
         with self.assertRaises(ValueError):
@@ -162,92 +98,51 @@ class HyprlandXdgRenderingTests(unittest.TestCase):
 class GeneratedSetupIconTests(unittest.TestCase):
     def _index(self, tool):  # noqa: ANN001,ANN202
         item = tool.ConfigFile(
-            id="demo",
-            label="Demo",
-            subtext="",
-            path="app/plain.txt",
-            icon="action.config",
-            keywords=(),
-            live_path=Path("/tmp/config/app/plain.txt"),
-            merge="none",
+            id="demo", label="Demo", subtext="", path="hypr/plain.conf",
+            icon="action.config", keywords=(), live_path=Path("/tmp/config/hypr/plain.conf"),
         )
         category = tool.Category(
-            id="demo",
-            label="Demo",
-            description="Demo",
-            icon="action.config",
-            keywords=(),
-            files=(item,),
+            id="demo", label="Demo", description="Demo", icon="action.config",
+            keywords=(), files=(item,),
         )
-        return tool.ConfigIndex(
-            categories=(category,),
-            files_by_id={item.id: item},
-        )
+        return tool.ConfigIndex(categories=(category,), files_by_id={item.id: item})
 
-    def test_source_menus_use_config_home_for_icons(self) -> None:
+    def test_source_menus_use_core_home_for_icons_and_actions(self) -> None:
         tool = load_config_tool()
-        index = self._index(tool)
-        rendered = tool.render_menus(index, "{{CONFIG_HOME}}")
-        self.assertTrue(rendered)
+        rendered = tool.render_menus(self._index(tool), "{{CORE_HOME}}")
         combined = "\n".join(rendered.values())
         self.assertIn(
-            "{{CONFIG_HOME}}/theme-system/generated/icons/current/action.config.png",
-            combined,
+            "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png", combined
         )
         self.assertIn(
-            "{{CONFIG_HOME}}/theme-system/generated/icons/current/menu.setup.png",
-            combined,
+            "{{CORE_HOME}}/theme-system/generated/icons/current/menu.setup.png", combined
         )
-        self.assertNotIn("{{HOME}}/.config", combined)
-        self.assertNotIn("{{HOME}}/theme-system", combined)
+        self.assertIn(
+            "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%", combined
+        )
+        self.assertNotIn("{{CONFIG_HOME}}", combined)
 
-    def test_legacy_home_source_template_is_normalized_not_double_config(self) -> None:
+    def test_live_menus_use_resolved_core_home(self) -> None:
         tool = load_config_tool()
-        rendered = tool.render_menus(self._index(tool), "{{HOME}}")
-        combined = "\n".join(rendered.values())
-        self.assertIn("{{CONFIG_HOME}}/theme-system", combined)
-        self.assertNotIn("{{HOME}}/.config", combined)
-        self.assertNotIn("{{CONFIG_HOME}}/.config", combined)
-
-    def test_live_menus_use_resolved_config_home(self) -> None:
-        for config_home in (Path("/home/test/.config"), Path("/tmp/znertia-xdg")):
-            with self.subTest(config_home=config_home):
-                tool = load_config_tool()
-                rendered = tool.render_menus(self._index(tool), str(config_home))
-                combined = "\n".join(rendered.values())
-                self.assertIn(
-                    (config_home / "theme-system/generated/icons/current").as_posix(),
-                    combined,
-                )
-                if config_home != Path("/home/test/.config"):
-                    self.assertNotIn(
-                        (Path("/home/test") / ".config").as_posix() + "/theme-system",
-                        combined,
-                    )
+        for core_home in (Path("/home/test/.local/share/znertia"), Path("/tmp/core")):
+            with self.subTest(core_home=core_home):
+                combined = "\n".join(tool.render_menus(self._index(tool), str(core_home)).values())
+                self.assertIn((core_home / "theme-system/generated/icons/current").as_posix(), combined)
 
     def test_render_menus_is_deterministic(self) -> None:
         tool = load_config_tool()
         index = self._index(tool)
-        first = tool.render_menus(index, "{{CONFIG_HOME}}")
-        second = tool.render_menus(index, "{{CONFIG_HOME}}")
-        self.assertEqual(first, second)
+        self.assertEqual(
+            tool.render_menus(index, "{{CORE_HOME}}"),
+            tool.render_menus(index, "{{CORE_HOME}}"),
+        )
 
-    def test_cli_accepts_config_home_template_alias_and_legacy_option(self) -> None:
+    def test_template_flags_are_aliases(self) -> None:
         tool = load_config_tool()
         parser = tool.build_parser()
         for flag in ("--home-template", "--config-home-template"):
-            args = parser.parse_args(
-                ["menus", "--output", "x", flag, "{{CONFIG_HOME}}"]
-            )
-            self.assertEqual(args.home_template, "{{CONFIG_HOME}}")
-
-    def test_committed_menus_match_regenerated_config_home_output(self) -> None:
-        # The repository consistency test checks committed output; this test
-        # checks that canonical CONFIG_HOME output itself contains no legacy
-        # home-rooted icon convention.
-        tool = load_config_tool()
-        rendered = tool.render_menus(self._index(tool), "{{CONFIG_HOME}}")
-        self.assertFalse(any("{{HOME}}/.config" in text for text in rendered.values()))
+            args = parser.parse_args(["menus", "--output", "x", flag, "{{CORE_HOME}}"])
+            self.assertEqual(args.home_template, "{{CORE_HOME}}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Launch Foot with the 0.75 translucent floating-window alpha.
+#
+# Debian 13 ships foot 1.21, whose colour section is [colors]; newer Foot
+# releases (seen in development checkouts) renamed it to [colors-dark]. Foot
+# treats an -o override for an unknown section as a fatal configuration error
+# (exit 230), so the override must match the generated theme-system foot.ini
+# dialect rather than assuming one Foot release.
+set -eu
+
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+foot_ini="$config_home/foot/foot.ini"
+alpha_override="colors.alpha=0.75"
+if [ -f "$foot_ini" ] && grep -q '^\[colors-dark\]' "$foot_ini" 2>/dev/null; then
+    alpha_override="colors-dark.alpha=0.75"
+fi
+
+exec foot -o "$alpha_override" "$@"

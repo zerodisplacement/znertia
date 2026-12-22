@@ -117,10 +117,10 @@ class PlannerTests(unittest.TestCase):
             link_live.mkdir()
             directory_plan = plan_fixture(repo, home, manifest, force=True)
             link = next(op for op in directory_plan.operations if op.live == link_live)
-            self.assertIs(link.action, Action.CONFLICT)
-            self.assertIn("directory", link.reason)
+            self.assertIs(link.action, Action.SKIP)
+            self.assertIn("user-owned directory preserved", link.reason)
 
-    def test_unowned_symlink_is_a_conflict(self) -> None:
+    def test_unowned_user_symlink_is_preserved(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo, home, manifest = make_fixture(Path(tmp))
             target = home / ".config/elsewhere"
@@ -130,8 +130,10 @@ class PlannerTests(unittest.TestCase):
             live.parent.mkdir(parents=True)
             live.symlink_to(target)
             plan = plan_fixture(repo, home, manifest)
-            conflict = next(op for op in plan.conflicts if op.live == live)
-            self.assertIn("unowned symlink", conflict.reason)
+            operation = next(op for op in plan.operations if op.live == live)
+            self.assertIs(operation.action, Action.SKIP)
+            self.assertIn("user-owned symlink preserved", operation.reason)
+            self.assertFalse(plan.fatal)
 
     def test_owned_symlink_is_repaired(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

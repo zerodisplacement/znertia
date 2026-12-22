@@ -12,7 +12,7 @@ SERVICE = REPO_ROOT / "src" / "theme-system" / "bin" / "theme-wallpaper-service"
 
 
 def make_graphical_env(home: Path) -> Path:
-    helper = home / ".config" / "system-control" / "bin" / "graphical-env"
+    helper = home / ".local" / "share" / "znertia" / "system-control" / "bin" / "graphical-env"
     helper.parent.mkdir(parents=True)
     helper.write_text(
         "#!/bin/sh\n"
@@ -35,7 +35,7 @@ def make_wallpaper(home: Path) -> Path:
     )
     image.parent.mkdir(parents=True)
     image.write_bytes(b"wallpaper")
-    link = home / ".config" / "theme-system" / "generated" / "wallpaper" / "current"
+    link = home / ".local" / "share" / "znertia" / "theme-system" / "generated" / "wallpaper" / "current"
     link.parent.mkdir(parents=True)
     link.symlink_to(image)
     return link
@@ -63,7 +63,7 @@ class WallpaperServiceTests(unittest.TestCase):
             result = run_service(home)
 
             self.assertEqual(result.returncode, 0, result.stderr)
-            state_path = home / ".config/theme-system/state/wallpaper.json"
+            state_path = home / ".local/state/znertia/theme/state/wallpaper.json"
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(state["path"], str(link))
             self.assertEqual(state["image"], "wallpapers/Mountains.jpeg")
@@ -79,7 +79,7 @@ class WallpaperServiceTests(unittest.TestCase):
             home = Path(tmp)
             make_graphical_env(home)
             link = make_wallpaper(home)
-            state_path = home / ".config/theme-system/state/wallpaper.json"
+            state_path = home / ".local/state/znertia/theme/state/wallpaper.json"
             state_path.parent.mkdir(parents=True)
             state_path.write_text(
                 json.dumps(

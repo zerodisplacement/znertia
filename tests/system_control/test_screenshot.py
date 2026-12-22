@@ -602,7 +602,7 @@ class ScreenshotIntegrationTests(unittest.TestCase):
             root = Path(tmp)
             home = root / "home"
             config = root / "config"
-            bin_dir = config / "system-control" / "bin"
+            bin_dir = config / ".." / "share" / "znertia" / "system-control" / "bin"
             home.mkdir()
             bin_dir.mkdir(parents=True)
             shutil.copy2(ACTION, bin_dir / "control-center-action")
@@ -644,7 +644,7 @@ printf '%s\\n' "$*" >"$HOME/dispatched"
             root = Path(tmp)
             home = root / "home"
             config = root / "config"
-            bin_dir = config / "system-control" / "bin"
+            bin_dir = config / ".." / "share" / "znertia" / "system-control" / "bin"
             fake_bin = root / "bin"
             home.mkdir()
             bin_dir.mkdir(parents=True)
@@ -737,7 +737,7 @@ exit 0
                 self.assertEqual(entry["value"], value)
                 self.assertEqual(
                     entry["actions"]["menus:default"],
-                    "$HOME/.config/system-control/bin/control-center-action "
+                    "{{CORE_HOME}}/system-control/bin/control-center-action "
                     + value,
                 )
                 self.assertNotIn("submenu", entry)
@@ -772,7 +772,7 @@ exit 0
                 self.assertEqual(entry["value"], value)
                 self.assertEqual(
                     entry["actions"]["menus:default"],
-                    "$HOME/.config/system-control/bin/control-center-action "
+                    "{{CORE_HOME}}/system-control/bin/control-center-action "
                     + action_suffix,
                 )
                 self.assertNotIn("async", entry)
@@ -817,15 +817,15 @@ exit 0
     def test_keybindings_use_the_unified_command(self) -> None:
         text = KEYBINDINGS.read_text(encoding="utf-8")
         self.assertIn(
-            "bind = , Print, exec, {{CONFIG_HOME}}/system-control/bin/znertia-screenshot region",
+            "bind = , Print, exec, {{CORE_HOME}}/system-control/bin/znertia-screenshot region",
             text,
         )
         self.assertIn(
-            "bind = SHIFT, Print, exec, {{CONFIG_HOME}}/system-control/bin/znertia-screenshot full",
+            "bind = SHIFT, Print, exec, {{CORE_HOME}}/system-control/bin/znertia-screenshot full",
             text,
         )
         self.assertIn(
-            "bind = CTRL SHIFT, S, exec, {{CONFIG_HOME}}/system-control/bin/znertia-screenshot region",
+            "bind = CTRL SHIFT, S, exec, {{CORE_HOME}}/system-control/bin/znertia-screenshot region",
             text,
         )
         self.assertNotIn("grim", text)

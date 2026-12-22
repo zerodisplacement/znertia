@@ -1,28 +1,28 @@
 name = "control-style"
 name_pretty = "Style"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.style.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.style.png"
 parent = "control-center"
 fixed_order = true
 hide_from_providerlist = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Themes"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["theme", "palette", "nord", "everforest"]
 submenu = "theme-selector"
 value = "theme-selector"
 
 [[entries]]
 text = "Font"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.font.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.font.png"
 keywords = ["font", "typography", "nerd", "caskaydia"]
 submenu = "font-selector"
 value = "font-selector"
 
 [[entries]]
 text = "Wallpapers"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.wallpaper.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.wallpaper.png"
 keywords = ["wallpaper", "background", "image"]
 submenu = "theme-system-wallpapers"
 value = "theme-system-wallpapers"

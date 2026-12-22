@@ -1,37 +1,37 @@
 name = "control-power-profiles"
 name_pretty = "Power Profile"
 description = "Choose how the system balances performance and battery life"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.power.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.power.png"
 fixed_order = true
 hide_from_providerlist = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Performance"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/power.performance.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/power.performance.png"
 keywords = ["performance", "speed", "boost", "heavy", "turbo", "gaming"]
-async = "$HOME/.config/system-control/bin/control-center-status power-profile performance"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status power-profile performance"
 value = "power-profile:performance"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action power-profile:performance"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action power-profile:performance"
 
 [[entries]]
 text = "Balanced"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/power.balanced.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/power.balanced.png"
 keywords = ["balanced", "normal", "default", "everyday"]
-async = "$HOME/.config/system-control/bin/control-center-status power-profile balanced"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status power-profile balanced"
 value = "power-profile:balanced"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action power-profile:balanced"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action power-profile:balanced"
 
 [[entries]]
 text = "Power Saver"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/power.power-saver.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/power.power-saver.png"
 keywords = ["power", "saver", "battery", "efficiency", "low"]
-async = "$HOME/.config/system-control/bin/control-center-status power-profile power-saver"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status power-profile power-saver"
 value = "power-profile:power-saver"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action power-profile:power-saver"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action power-profile:power-saver"

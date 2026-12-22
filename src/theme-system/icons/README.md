@@ -8,7 +8,7 @@ colour. It is **not** an application-icon provider: Walker's native
 ## Architecture
 
 ```text
-~/.config/theme-system/icons/
+~/.local/share/znertia/theme-system/icons/
 ├── README.md                     this document
 ├── LICENSES/
 │   ├── lucide-ISC.txt            upstream Lucide notice (verbatim)
@@ -29,7 +29,7 @@ colour. It is **not** an application-icon provider: Walker's native
 │   └── icon_renderer.py          library used by iconctl and theme-engine.py
 └── backups/<timestamp>/          original Elephant menus before rewriting
 
-~/.config/theme-system/generated/icons/
+~/.local/share/znertia/theme-system/generated/icons/
 ├── nord/<semantic-id>.png
 ├── everforest/<semantic-id>.png
 ├── manifest.json                 digests per theme
@@ -119,13 +119,13 @@ All control-center menus consume the same registry through `menu-map.toml`.
 
 ```sh
 # Absolute path to the active theme's icon:
-~/.config/theme-system/icons/adapters/utilities/icon-path menu.apps
+~/.local/share/znertia/theme-system/icons/adapters/utilities/icon-path menu.apps
 
 # State-aware resolution:
-~/.config/theme-system/icons/bin/iconctl resolve waybar.network --state wifi
+~/.local/share/znertia/theme-system/icons/bin/iconctl resolve waybar.network --state wifi
 
 # Waybar image-module adapter output (path, optional tooltip):
-~/.config/theme-system/icons/adapters/waybar/waybar-icon battery
+~/.local/share/znertia/theme-system/icons/adapters/waybar/waybar-icon battery
 ```
 
 Record a new semantic ID in the registry, then call `iconctl resolve <id>`.
@@ -156,12 +156,12 @@ use `foreground`/status roles to match the bar text language.
 ## Validation
 
 ```sh
-~/.config/theme-system/icons/bin/iconctl validate --generated
-~/.config/theme-system/bin/theme-engine.py validate
+~/.local/share/znertia/theme-system/icons/bin/iconctl validate --generated
+~/.local/share/znertia/theme-system/bin/theme-engine.py validate
 
 # Waybar renders image modules:
 timeout 12s waybar -c ~/.config/waybar/config.jsonc \
-  -s ~/.config/theme-system/generated/waybar/style.css -l debug
+  -s ~/.local/share/znertia/theme-system/generated/waybar/style.css -l debug
 
 # Walker custom menus return the new paths:
 elephant query --json 'menus:control-center;;10'

@@ -28,7 +28,7 @@
     "format": "󰰶",
     "tooltip": true,
     "tooltip-format": "Application launcher (Super + Space)\nRight-click: terminal",
-    "on-click": "{{HOME}}/.config/system-control/bin/open-control-center",
+    "on-click": "{{CORE_HOME}}/system-control/bin/open-control-center",
     "on-click-right": "foot"
   },
 
@@ -87,7 +87,7 @@
     "interval": 5,
     "format": "{}",
     "tooltip": true,
-    "on-click": "foot --app-id=nmrs-tui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e {{HOME}}/.local/bin/nmrs-tui"
+    "on-click": "{{CORE_HOME}}/system-control/bin/foot-float --app-id=nmrs-tui-float --window-size-pixels=960x605 -e {{HOME}}/.local/bin/nmrs-tui"
   },
 
   "bluetooth": {
@@ -99,7 +99,7 @@
     "tooltip": true,
     "tooltip-format": "Bluetooth: {controller_alias}",
     "tooltip-format-connected": "Bluetooth: {controller_alias}\n{device_enumerate}",
-    "on-click": "{{HOME}}/.config/system-control/bin/open-bluetui"
+    "on-click": "{{CORE_HOME}}/system-control/bin/open-bluetui"
   },
 
   "custom/audio": {
@@ -119,7 +119,7 @@
     "format": "󰍛",
     "tooltip": true,
     "tooltip-format": "CPU: {usage}%",
-    "on-click": "env LANG={{LOCALE}} LC_ALL={{LOCALE}} foot --app-id=btop-float --window-size-pixels=960x605 -e btop"
+    "on-click": "env LANG={{LOCALE}} LC_ALL={{LOCALE}} {{CORE_HOME}}/system-control/bin/foot-float --app-id=btop-float --window-size-pixels=960x605 -e btop"
   },
 
   "battery": {
@@ -131,6 +131,6 @@
     "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
     "tooltip": true,
     "tooltip-format": "Battery: {capacity}% {timeTo}",
-    "on-click": "{{HOME}}/.config/system-control/bin/open-power-profiles"
+    "on-click": "{{CORE_HOME}}/system-control/bin/open-power-profiles"
   }
 }

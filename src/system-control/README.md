@@ -8,10 +8,10 @@ This directory is the user-scoped control-center layer for the Zero Displacement
 ~/.config/walker/config.toml                 Walker's own config
 ~/.config/walker/themes/theme-system/        palette-derived CSS (theme-system symlink)
 ~/.config/elephant/menus/*.toml              native Elephant/Walker menu definitions
-~/.config/system-control/bin/                small interface/action scripts
-~/.config/theme-system/templates/walker/     CSS template rendered by theme-engine.py
-~/.config/theme-system/icons/                Lucide registry + menu icon adapters
-~/.config/theme-system/generated/icons/     palette-tinted icons (`current` symlink)
+~/.local/share/znertia/system-control/bin/                small interface/action scripts
+~/.local/share/znertia/theme-system/templates/walker/     CSS template rendered by theme-engine.py
+~/.local/share/znertia/theme-system/icons/                Lucide registry + menu icon adapters
+~/.local/share/znertia/theme-system/generated/icons/     palette-tinted icons (`current` symlink)
 ```
 
 Architecture:
@@ -19,8 +19,8 @@ Architecture:
 - **Interface:** Walker config + native Elephant TOML menus.
 - **Navigation:** Elephant `submenu`/`parent` fields, not a custom UI or daemon. Style's Themes, Font and Wallpapers entries all use this native parent chain.
 - **Actions:** small POSIX scripts in `bin/`; no arbitrary command execution from menu data.
-- **Theme & typography:** `~/.config/theme-system/bin/theme-engine.py` remains authoritative; fonts come from `~/.config/theme-system/fonts/fonts.toml`.
-- **Icons:** custom-menu icon fields resolve through `~/.config/theme-system/icons/registry/icons.toml`. The native `desktopapplications` provider and its artwork are not modified.
+- **Theme & typography:** `~/.local/share/znertia/theme-system/bin/theme-engine.py` remains authoritative; fonts come from `~/.local/share/znertia/theme-system/fonts/fonts.toml`.
+- **Icons:** custom-menu icon fields resolve through `~/.local/share/znertia/theme-system/icons/registry/icons.toml`. The native `desktopapplications` provider and its artwork are not modified.
 
 ## Keybindings
 
@@ -47,7 +47,7 @@ Escape closes the top-level menu without activating anything. Inside a submenu, 
 - **Power profiles** — Performance / Balanced / Power Saver, backed by `power-profiles-daemon`; reachable only from the Waybar battery icon.
 - **Style** — theme selector; Font selector (generated from the central font registry); active-theme wallpaper selector using theme-owned images.
 - **Packages** — ZNERTIA Software TUI backed by APT and Flatpak; separate from ZNERTIA source updates.
-- **Setup** — configuration categories generated from the validated index at `~/.config/znertia/config/index.json`; selecting a file opens its editable path in the terminal editor. Overridable files open a user-owned override under `~/.config/znertia/overrides/` (seeded once when missing); managed files open their live path. System information remains under **About**.
+- **Setup** — configuration categories generated from the validated index at `~/.local/share/znertia/config/index.json`; selecting a file opens its editable path in the terminal editor. Overridable files open a user-owned override under `~/.config/znertia/overrides/` (seeded once when missing); managed files open their live path. System information remains under **About**.
 - **Updates** — verified incremental ZNERTIA updates; see below.
 - **Learn** — local guides and upstream documentation.
 - **About** — desktop identity, theme/wallpaper state, fastfetch.
@@ -92,7 +92,7 @@ Hyprland's `PATH` was extended in `hyprland.conf` with `~/.local/bin` and the ex
 
 ## Font selector
 
-`Style → Font` opens Walker's native `menus:font-selector` Elephant menu. Entries are generated from `~/.config/theme-system/fonts/fonts.toml` into a symlinked TOML at `~/.config/elephant/menus/font-selector.toml`; the menu holds no font configuration itself. The registered families today are **CaskaydiaCove Nerd Font** (`caskaydia-cove`, default) and **JetBrainsMono Nerd Font** (`jetbrains-mono`). Selecting an entry calls `control-center-action font:<id>` → `theme-engine.py font-set <id>`, which re-renders all managed configs, updates GTK gsettings fonts, reloads Mako, restarts SwayOSD and Walker, and restarts Waybar in an independent transient user unit so its Pango font map sees newly installed font bundles. Foot and GTK user CSS apply to new processes only. The generated greeter stylesheet also follows the active font; rerun the login stage to refresh the system-owned copy under `/etc/greetd`. Elephant loads static TOML menus once at service startup, so after changing the entries in `font-selector.toml` (for example a newly registered font), run `systemctl --user restart elephant.service` once; selecting between existing entries needs no restart. `font:<id>` actions are generated from registered ids only, and the runner validates the id against the registry before applying, so menu data cannot inject arbitrary fonts or commands.
+`Style → Font` opens Walker's native `menus:font-selector` Elephant menu. Entries are generated from `~/.local/share/znertia/theme-system/fonts/fonts.toml` into a symlinked TOML at `~/.config/elephant/menus/font-selector.toml`; the menu holds no font configuration itself. The registered families today are **CaskaydiaCove Nerd Font** (`caskaydia-cove`, default) and **JetBrainsMono Nerd Font** (`jetbrains-mono`). Selecting an entry calls `control-center-action font:<id>` → `theme-engine.py font-set <id>`, which re-renders all managed configs, updates GTK gsettings fonts, reloads Mako, restarts SwayOSD and Walker, and restarts Waybar in an independent transient user unit so its Pango font map sees newly installed font bundles. Foot and GTK user CSS apply to new processes only. The generated greeter stylesheet also follows the active font; rerun the login stage to refresh the system-owned copy under `/etc/greetd`. Elephant loads static TOML menus once at service startup, so after changing the entries in `font-selector.toml` (for example a newly registered font), run `systemctl --user restart elephant.service` once; selecting between existing entries needs no restart. `font:<id>` actions are generated from registered ids only, and the runner validates the id against the registry before applying, so menu data cannot inject arbitrary fonts or commands.
 
 ## Night Light
 

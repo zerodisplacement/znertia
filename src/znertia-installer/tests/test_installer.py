@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+from pathlib import Path
 import tomllib
 import unittest
 from unittest.mock import patch
@@ -509,7 +510,8 @@ class FakeThemeEngine:
         return self.active
 
     def load_palette(self, theme_id: str) -> dict:
-        path = theme.THEME_ROOT / "themes" / theme_id / "colors.toml"
+        repo = Path(__file__).resolve().parents[3]
+        path = repo / "src" / "theme-system" / "themes" / theme_id / "colors.toml"
         return tomllib.loads(path.read_text(encoding="utf-8"))
 
 

@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 
 from deploy.manifest import Manifest, load_manifest
-from deploy.overlay import Overlay
 from deploy.plan import Planner
 from deploy.render import build_tokens
 
@@ -37,6 +36,11 @@ deploy = "render-or-copy"
 description = "generated"
 versioned = false
 deploy = "regenerate"
+
+[classes.default]
+description = "default"
+versioned = false
+deploy = "seed-if-missing"
 
 [classes.link]
 description = "link"
@@ -201,7 +205,6 @@ def plan_fixture(
     owned_files: dict[str, str] | None = None,
     owned_links: dict[str, str] | None = None,
     force: bool = False,
-    overlay: Overlay | None = None,
 ):
     return Planner(
         manifest,
@@ -212,7 +215,6 @@ def plan_fixture(
         owned_links=owned_links,
         force=force,
         root=home,
-        overlay=overlay,
     ).plan()
 
 

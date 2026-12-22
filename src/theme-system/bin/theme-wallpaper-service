@@ -5,9 +5,12 @@
 
 set -eu
 
-STATE="$HOME/.config/theme-system/state/wallpaper.json"
-STABLE_LINK="$HOME/.config/theme-system/generated/wallpaper/current"
-GRAPHICAL_ENV="$HOME/.config/system-control/bin/graphical-env"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+CORE_HOME="$DATA_HOME/znertia"
+STATE="$STATE_HOME/znertia/theme/state/wallpaper.json"
+STABLE_LINK="$CORE_HOME/theme-system/generated/wallpaper/current"
+GRAPHICAL_ENV="$CORE_HOME/system-control/bin/graphical-env"
 
 path=$(python3 - "$STATE" "$STABLE_LINK" <<'PY'
 import json

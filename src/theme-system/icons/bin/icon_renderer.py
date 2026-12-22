@@ -30,16 +30,21 @@ import xml.etree.ElementTree as ET
 from typing import Any
 
 HOME = pathlib.Path.home()
-THEME_ROOT = HOME / ".config" / "theme-system"
+DATA_HOME = pathlib.Path(os.environ.get("XDG_DATA_HOME") or (HOME / ".local" / "share"))
+STATE_HOME = pathlib.Path(os.environ.get("XDG_STATE_HOME") or (HOME / ".local" / "state"))
+CONFIG_HOME = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+CORE_ROOT = DATA_HOME / "znertia"
+THEME_ROOT = CORE_ROOT / "theme-system"
+USER_THEME_ROOT = CONFIG_HOME / "theme-system"
 ICON_ROOT = THEME_ROOT / "icons"
 REGISTRY_FILE = ICON_ROOT / "registry" / "icons.toml"
 MENU_MAP_FILE = ICON_ROOT / "adapters" / "walker" / "menu-map.toml"
 ASSET_ROOT = ICON_ROOT / "assets" / "lucide"
 GENERATED_ROOT = THEME_ROOT / "generated" / "icons"
 CURRENT_LINK = GENERATED_ROOT / "current"
-ELEPHANT_MENUS = HOME / ".config" / "elephant" / "menus"
-BACKUP_ROOT = ICON_ROOT / "backups"
-NETWORK_SCRIPT = HOME / ".config" / "waybar" / "scripts" / "network-status.sh"
+ELEPHANT_MENUS = CONFIG_HOME / "elephant" / "menus"
+BACKUP_ROOT = STATE_HOME / "znertia" / "theme" / "backups"
+NETWORK_SCRIPT = CONFIG_HOME / "waybar" / "scripts" / "network-status.sh"
 HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 ICON_LINE_RE = re.compile(r'^(\s*icon\s*=\s*)(["\'])(.*?)\2(.*?)(\r?\n?)$')
 TEXT_LINE_RE = re.compile(r'^\s*text\s*=\s*["\'](.*?)["\']')
@@ -78,7 +83,9 @@ def load_registry() -> dict[str, Any]:
 def load_palette(theme: str) -> dict[str, dict[str, str]]:
     if theme not in {"nord", "everforest"}:
         raise IconError(f"unknown theme '{theme}' (expected nord or everforest)")
-    doc = _toml(THEME_ROOT / "themes" / theme / "colors.toml")
+    user_path = USER_THEME_ROOT / "themes" / theme / "colors.toml"
+    path = user_path if user_path.is_file() else THEME_ROOT / "themes" / theme / "colors.toml"
+    doc = _toml(path)
     palette = doc.get("palette")
     if not isinstance(palette, dict):
         raise IconError(f"{theme}: missing [palette]")
@@ -259,7 +266,7 @@ def current_theme() -> str | None:
         target = CURRENT_LINK.resolve().name
         if target in {"nord", "everforest"}:
             return target
-    state_file = THEME_ROOT / "state" / "current-theme"
+    state_file = STATE_HOME / "znertia" / "theme" / "state" / "current-theme"
     if state_file.is_file():
         value = state_file.read_text(encoding="utf-8").strip()
         if value in {"nord", "everforest"}:
@@ -507,39 +514,27 @@ def _rewrite_menu(
 
 
 def apply_menus(*, check: bool = False) -> list[pathlib.Path]:
+    """Validate menu icon ownership.
+
+    Elephant menus live in the user's ~/.config and are seeded once from the
+    ZNERTIA defaults; they already reference the stable generated-icons
+    ``current`` path. Rendering therefore never rewrites user configuration.
+    """
     registry = load_registry()
     aliases = registry.get("aliases", {})
     mapping = _toml(MENU_MAP_FILE)
     changed: list[pathlib.Path] = []
-    backup_dir: pathlib.Path | None = None
-
     for spec in mapping.get("menus", []):
         path = ELEPHANT_MENUS / spec["file"]
+        if not path.is_file():
+            raise IconError(f"menu map references missing menu: {path}")
         original = path.read_text(encoding="utf-8")
         rewritten, count = _rewrite_menu(original, spec, aliases, check=check)
         if count == 0:
             raise IconError(f"{path}: no icon fields were rewritten")
-        if check:
-            if rewritten != original:
-                changed.append(path)
-            continue
-        if rewritten == original:
-            continue
-        if backup_dir is None:
-            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-            backup_dir = BACKUP_ROOT / stamp
-            suffix = 1
-            while backup_dir.exists():
-                backup_dir = BACKUP_ROOT / f"{stamp}-{suffix}"
-                suffix += 1
-            backup_dir.mkdir(parents=True)
-        backup = backup_dir / spec["file"]
-        backup.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, backup)
-        atomic_write_text(path, rewritten)
-        changed.append(path)
+        if check and rewritten != original:
+            changed.append(path)
     return changed
-
 
 def _run_network_icon() -> tuple[str, str]:
     if not NETWORK_SCRIPT.is_file():

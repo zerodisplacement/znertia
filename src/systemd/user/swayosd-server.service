@@ -5,7 +5,7 @@ After=graphical-session.target
 [Service]
 Type=simple
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/.config/system-control/bin/graphical-env /usr/bin/swayosd-server
+ExecStart=%h/.local/share/znertia/system-control/bin/graphical-env /usr/bin/swayosd-server
 Restart=on-failure
 RestartSec=2s
 

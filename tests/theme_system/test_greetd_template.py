@@ -13,7 +13,7 @@ THEME_ROOT = REPO_ROOT / "src" / "theme-system"
 
 
 def load_engine(home: Path):
-    root = home / ".config" / "theme-system"
+    root = home / ".local" / "share" / "znertia" / "theme-system"
     shutil.copytree(
         THEME_ROOT,
         root,

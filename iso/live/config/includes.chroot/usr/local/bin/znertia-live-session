@@ -9,8 +9,8 @@ set -eu
 
 HOME="${HOME:-/home/znertia}"
 DEPLOYED_SHIM="$HOME/.config/hypr/hyprland.conf"
-DEPLOYED_TREE="$HOME/.config/znertia/config/hyprland/hyprland.conf"
-DEPLOYED_THEME="$HOME/.config/theme-system/generated/hyprland/colors.conf"
+DEPLOYED_TREE="$HOME/.config/hypr/programs.conf"
+DEPLOYED_THEME="$HOME/.local/share/znertia/theme-system/generated/hyprland/colors.conf"
 FALLBACK="/usr/share/znertia-live/hyprland-fallback.conf"
 
 if [ -f "$DEPLOYED_SHIM" ] && [ -f "$DEPLOYED_TREE" ] && [ -f "$DEPLOYED_THEME" ]; then

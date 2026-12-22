@@ -5,7 +5,7 @@
 # visible through the terminal at 75% opacity.
 set -eu
 
-installer="$HOME/.config/znertia-installer/bin/znertia-installer"
+installer="$HOME/.local/share/znertia/znertia-installer/bin/znertia-installer"
 if [ ! -x "$installer" ]; then
     printf 'znertia-installer: launcher not found: %s\n' "$installer" >&2
     exit 1
@@ -41,10 +41,18 @@ print(f"{window_width}x{window_height}")
 PY
 )
 
+# Debian 13 foot 1.21 uses [colors]; newer foot uses [colors-dark]. An
+# override for the wrong section fails at startup, so match the config.
+foot_ini="${XDG_CONFIG_HOME:-$HOME/.config}/foot/foot.ini"
+alpha_override="colors.alpha=0.75"
+if [ -f "$foot_ini" ] && grep -q '^\[colors-dark\]' "$foot_ini" 2>/dev/null; then
+    alpha_override="colors-dark.alpha=0.75"
+fi
+
 if command -v foot >/dev/null 2>&1; then
     exec foot \
         -a znertia-installer \
-        -o 'colors-dark.alpha=0.75' \
+        -o "$alpha_override" \
         -T 'ZNERTIA Software' \
         -w "$geometry" \
         -e "$installer" "$@"

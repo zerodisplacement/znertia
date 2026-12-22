@@ -10,7 +10,7 @@ user. The interface itself never runs as root and never asks for a password.
 ## Launch
 
 ```sh
-~/.config/znertia-installer/bin/znertia-installer
+~/.local/share/znertia/znertia-installer/bin/znertia-installer
 ```
 
 Options:
@@ -99,7 +99,8 @@ count and offers the matching primary action.
 
 The System Control Center launches the installer through
 `bin/znertia-installer-window`. It opens a small Foot window sized from the
-focused monitor, centred as a floating window, with `colors-dark.alpha=0.75`
+focused monitor, centred as a floating window, with the Foot config's matching
+`colors.alpha=0.75` (foot 1.21) or `colors-dark.alpha=0.75` (modern foot)
 so the themed desktop remains visible. Hyprland matches the `znertia-installer`
 app-id to keep that window floating and centred; running `bin/znertia-installer`
 directly still uses the current terminal.
@@ -107,8 +108,8 @@ directly still uses the current terminal.
 ## Theme synchronization
 
 The installer is a palette consumer of the existing theme system. On launch it
-reads `~/.config/theme-system/state/current-theme` through the theme engine at
-`~/.config/theme-system/bin/theme-engine.py` and maps that theme's
+reads `~/.local/state/znertia/theme/state/current-theme` through the theme engine at
+`~/.local/share/znertia/theme-system/bin/theme-engine.py` and maps that theme's
 `themes/<id>/colors.toml` semantic palette onto every curses pair: background,
 foreground, panels, selection, search, details, borders, action bar and modals.
 
@@ -248,9 +249,9 @@ TTL (APT: 6 h, Flatpak catalogue: 24 h, AppStream: source mtime).
 Remove the component directory and its runtime files:
 
 ```sh
-rm -rf ~/.config/znertia-installer ~/.cache/znertia-installer ~/.local/state/znertia-installer
+rm -rf ~/.local/share/znertia/znertia-installer ~/.cache/znertia-installer ~/.local/state/znertia-installer
 ```
 
 To restore the previous placeholder menu action, revert the two edited lines
 in `~/.config/elephant/menus/control-install.toml` and the
-`install-packages` case in `~/.config/system-control/bin/control-center-action`.
+`install-packages` case in `~/.local/share/znertia/system-control/bin/control-center-action`.

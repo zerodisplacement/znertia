@@ -277,7 +277,12 @@ class TargetOption:
 
 
 def load_wordmark(max_width: int, *, repo_root: Path = REPO_ROOT) -> list[str]:
-    """Return a centeredable wordmark that fits within ``max_width``."""
+    """Return a centeredable wordmark that fits within ``max_width``.
+
+    Every line is padded to the block width so callers centering each line
+    individually keep the columns aligned even when the terminal width has an
+    odd number of columns (the ANSI Shadow source has a shorter first row).
+    """
 
     for relative in (
         Path("src/branding/znertia-wordmark.txt"),
@@ -290,8 +295,10 @@ def load_wordmark(max_width: int, *, repo_root: Path = REPO_ROOT) -> list[str]:
         lines = [line.rstrip("\n") for line in text.splitlines()]
         while lines and not lines[-1].strip():
             lines.pop()
-        if lines and max(len(line) for line in lines) <= max_width:
-            return lines
+        if lines:
+            width = max(len(line) for line in lines)
+            if width <= max_width:
+                return [line.ljust(width) for line in lines]
     return ["ZNERTIA"]
 
 

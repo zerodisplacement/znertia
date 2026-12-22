@@ -1,7 +1,7 @@
 """Palette binding from the existing theme system into curses.
 
 The installer does not own a theme. It reads the active theme through the
-theme engine in ``~/.config/theme-system/bin/theme-engine.py`` and maps that
+theme engine in ``~/.local/share/znertia/theme-system/bin/theme-engine.py`` and maps that
 semantic palette onto the curses colour pairs used by the TUI.
 
 Fallback order:
@@ -17,11 +17,15 @@ from __future__ import annotations
 
 import curses
 import importlib.util
+import os
 import pathlib
 from typing import Any
 
 HOME = pathlib.Path.home()
-THEME_ROOT = HOME / ".config" / "theme-system"
+DATA_HOME = pathlib.Path(os.environ.get("XDG_DATA_HOME") or (HOME / ".local" / "share"))
+CONFIG_HOME = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+THEME_ROOT = DATA_HOME / "znertia" / "theme-system"
+USER_THEME_ROOT = CONFIG_HOME / "theme-system"
 THEME_ENGINE = THEME_ROOT / "bin" / "theme-engine.py"
 
 PAIR_IDS: dict[str, int] = {
@@ -231,7 +235,7 @@ def _snapshot() -> tuple[tuple, dict[str, Any], str, str]:
         roles = _roles_from_palette(doc["palette"])
         roles["transparent"] = -1
         name = str(doc.get("metadata", {}).get("name", theme_id))
-        sig = ("theme-system", theme_id, _file_signature(THEME_ROOT / "themes" / theme_id / "colors.toml"))
+        sig = ("theme-system", theme_id, _file_signature((USER_THEME_ROOT / "themes" / theme_id / "colors.toml" if (USER_THEME_ROOT / "themes" / theme_id / "colors.toml").is_file() else THEME_ROOT / "themes" / theme_id / "colors.toml")))
         return sig, roles, name, "theme-system"
     except Exception:
         pass
@@ -245,7 +249,7 @@ def _snapshot() -> tuple[tuple, dict[str, Any], str, str]:
             sig = (
                 "theme-system-fallback",
                 theme_id,
-                _file_signature(THEME_ROOT / "themes" / theme_id / "colors.toml"),
+                _file_signature((USER_THEME_ROOT / "themes" / theme_id / "colors.toml" if (USER_THEME_ROOT / "themes" / theme_id / "colors.toml").is_file() else THEME_ROOT / "themes" / theme_id / "colors.toml")),
             )
             return sig, roles, f"{name} (fallback)", "fallback"
         except Exception:

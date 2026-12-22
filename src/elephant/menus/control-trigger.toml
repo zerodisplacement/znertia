@@ -1,52 +1,52 @@
 name = "control-trigger"
 name_pretty = "Trigger"
 description = "Display and capture shortcuts"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.trigger.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.trigger.png"
 parent = "control-center"
 fixed_order = true
 hide_from_providerlist = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Wi-Fi"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.wifi.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.wifi.png"
 keywords = ["wifi", "wi-fi", "network", "nmrs", "nmrs-tui", "nmtui", "internet"]
 value = "wifi"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action wifi"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action wifi"
 
 [[entries]]
 text = "Bluetooth"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.bluetooth.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.bluetooth.png"
 keywords = ["bluetooth", "bluez", "bluetui", "devices", "pair"]
 value = "bluetooth"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action bluetooth"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action bluetooth"
 
 [[entries]]
 text = "Audio"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.audio.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.audio.png"
 keywords = ["audio", "sound", "volume", "mixer", "pipewire", "pavucontrol"]
 value = "audio"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action audio"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action audio"
 
 [[entries]]
 text = "Night Light"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.night-light.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.night-light.png"
 keywords = ["night", "light", "blue", "warm", "toggle", "temperature", "hyprsunset"]
-async = "$HOME/.config/system-control/bin/control-center-status nightlight"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status nightlight"
 value = "nightlight-toggle"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action nightlight-toggle"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action nightlight-toggle"
 
 [[entries]]
 text = "Screenshot"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.screenshot.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.screenshot.png"
 keywords = ["screenshot", "capture", "grim", "region", "window", "annotate", "satty", "screen"]
 submenu = "control-screenshot"
 value = "control-screenshot"

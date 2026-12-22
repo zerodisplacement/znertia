@@ -311,7 +311,7 @@ class UpdateEngineTests(unittest.TestCase):
         target = self.advance_remote_app()
         unrelated = self.home / ".config" / "znertia-update-test-unrelated.txt"
         _write(unrelated, "keep me\n")
-        override = self.home / ".config" / "znertia" / "overrides" / "hyprland" / "input.conf"
+        override = self.home / ".config" / "hypr" / "input.conf"
         _write(override, "# user override\n")
         override_snapshot = override.read_bytes()
 

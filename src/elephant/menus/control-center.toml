@@ -4,61 +4,61 @@
 name = "control-center"
 name_pretty = "System Control"
 description = "Keyboard-driven desktop control center"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.png"
 fixed_order = true
 search_name = true
 
 [[entries]]
 text = "Apps"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.apps.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.apps.png"
 keywords = ["applications", "launcher", "run"]
-actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-action launcher" }
+actions = { "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action launcher" }
 
 [[entries]]
 text = "Trigger"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.trigger.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.trigger.png"
 keywords = ["night", "light", "screenshot", "capture", "annotate"]
 submenu = "control-trigger"
 value = "control-trigger"
 
 [[entries]]
 text = "Style"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.style.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.style.png"
 keywords = ["theme", "wallpaper", "appearance", "nord", "everforest"]
 submenu = "control-style"
 value = "control-style"
 
 [[entries]]
 text = "Packages"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.package.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.package.png"
 keywords = ["packages", "apt", "flatpak", "install", "remove", "uninstall", "software", "znertia"]
-actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-action install-packages" }
+actions = { "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action install-packages" }
 value = "install-packages"
 
 [[entries]]
 text = "Updates"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.update.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.update.png"
 keywords = ["upgrade", "update", "updates", "packages", "system"]
-actions = { "menus:default" = "$HOME/.config/system-control/bin/open-updates" }
+actions = { "menus:default" = "{{CORE_HOME}}/system-control/bin/open-updates" }
 value = "updates"
 
 [[entries]]
 text = "Setup"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.setup.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.setup.png"
 keywords = ["setup", "config", "configuration", "edit", "files"]
 submenu = "control-setup"
 value = "control-setup"
 
 [[entries]]
 text = "About"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.about.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.about.png"
 keywords = ["version", "info", "system", "debian", "fastfetch"]
-actions = { "menus:default" = "$HOME/.config/system-control/bin/control-center-action system-info" }
+actions = { "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action system-info" }
 value = "system-info"
 
 [[entries]]
 text = "System"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.power.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.power.png"
 keywords = ["power", "lock", "session", "reboot"]
 submenu = "control-system"
 value = "control-system"

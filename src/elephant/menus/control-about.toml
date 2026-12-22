@@ -1,34 +1,34 @@
 name = "control-about"
 name_pretty = "About"
 description = "Desktop project and system information"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.about.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.about.png"
 parent = "control-center"
 fixed_order = true
 hide_from_providerlist = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "About this desktop"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.about.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.about.png"
 keywords = ["about", "desktop", "project"]
-async = "$HOME/.config/system-control/bin/control-center-status about"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status about"
 value = "noop"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action noop"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action noop"
 
 [[entries]]
 text = "Theme and wallpaper state"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.theme.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["theme", "wallpaper", "state"]
-async = "$HOME/.config/system-control/bin/control-center-status theme-state"
+async = "{{CORE_HOME}}/system-control/bin/control-center-status theme-state"
 value = "noop"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action noop"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action noop"
 
 [[entries]]
 text = "System information"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.info.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.info.png"
 keywords = ["system", "info", "hardware"]
 value = "system-info"

@@ -157,7 +157,7 @@ def _now() -> str:
 
 
 def _phase(operation: Operation) -> int:
-    if operation.entry.cls == "source":
+    if operation.entry.cls in {"source", "default"}:
         return 0
     if operation.action is Action.GENERATE:
         return 1
@@ -224,7 +224,7 @@ class DeployEngine:
             if operation.entry.cls == "link" and operation.target is not None:
                 problems.extend(self._verify_link(operation))
                 continue
-            if operation.entry.cls == "source":
+            if operation.entry.cls in {"source", "default"}:
                 problems.extend(self._verify_file(operation))
                 continue
         problems.extend(self._verify_no_staging(plan))

@@ -83,15 +83,15 @@ class FirstLoginRunTests(unittest.TestCase):
             encoding="utf-8",
         )
         xdg.chmod(0o755)
-        engine = self.config / "theme-system" / "bin" / "theme-engine.py"
-        engine.parent.mkdir(parents=True)
-        engine.write_text(
+        core_engine = self.home / ".local" / "share" / "znertia" / "theme-system" / "bin" / "theme-engine.py"
+        core_engine.parent.mkdir(parents=True)
+        core_engine.write_text(
             "#!/usr/bin/env python3\n"
             "import os\n"
             "from pathlib import Path\n"
             "with open(os.environ['FIRST_LOGIN_CALLS'], 'a', encoding='utf-8') as handle:\n"
             "    handle.write('theme-engine ' + ' '.join(os.sys.argv[1:]) + '\\n')\n"
-            "state = Path(os.environ['XDG_CONFIG_HOME']) / 'theme-system' / 'state'\n"
+            "state = Path(os.environ['XDG_STATE_HOME']) / 'znertia' / 'theme' / 'state'\n"
             "state.mkdir(parents=True, exist_ok=True)\n"
             "(state / 'current-theme').write_text('nord\\n', encoding='utf-8')\n",
             encoding="utf-8",
@@ -146,7 +146,7 @@ class FirstLoginRunTests(unittest.TestCase):
         )
 
     def test_existing_theme_is_never_replaced(self) -> None:
-        state = self.config / "theme-system" / "state"
+        state = self.state / "znertia" / "theme" / "state"
         state.mkdir(parents=True)
         (state / "current-theme").write_text("everforest\n", encoding="utf-8")
 
@@ -168,9 +168,11 @@ class InstallerBaselineTests(unittest.TestCase):
             "evince",
             "file-roller",
             "firefox-esr",
-            "gnome-software",
+            "libgdk-pixbuf2.0-bin",
+            "librsvg2-common",
             "imv",
             "shared-mime-info",
+            "wpasupplicant",
             "xdg-user-dirs",
             "xdg-utils",
         ):
@@ -183,7 +185,6 @@ class InstallerBaselineTests(unittest.TestCase):
             "file-roller",
             "firefox-esr",
             "gnome-calculator",
-            "gnome-software",
             "imv",
             "iotas",
             "nmrs-tui",
@@ -195,26 +196,54 @@ class InstallerBaselineTests(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertIn(command, commands)
+        self.assertNotIn("gnome-software", packages)
+        self.assertNotIn("gnome-software", commands)
+        desktopapps = (REPO_ROOT / "src" / "elephant" / "desktopapplications.toml").read_text()
+        self.assertIn("'^btop$'", desktopapps)
+        self.assertIn("'^vim$'", desktopapps)
 
     def test_first_login_service_is_deployed_and_enabled(self) -> None:
         text = SERVICE.read_text(encoding="utf-8")
         self.assertIn("Type=oneshot", text)
         self.assertIn("WantedBy=default.target", text)
-        self.assertIn("ExecStart=%h/.config/system-control/bin/znertia-first-login", text)
+        self.assertIn("ExecStart=%h/.local/share/znertia/system-control/bin/znertia-first-login", text)
+        self.assertIn("TimeoutStartSec=180", text)
+        self.assertIn("StartLimitBurst=10", text)
         with MANIFEST.open("rb") as handle:
             manifest = tomllib.load(handle)
         self.assertTrue(
             any(
-                entry.get("repo") == "src/systemd/user/znertia-first-login.service"
-                and entry.get("live") == "~/.config/systemd/user/znertia-first-login.service"
+                entry.get("repo") == "src/systemd/user/"
+                and entry.get("live") == "~/.config/systemd/user/*.service"
                 for entry in manifest["paths"]
             )
         )
 
+
+    def test_enable_user_units_accepts_multiple_systemd_environment_lines(self) -> None:
+        from installer.lib.user_units import enable_user_units
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            unit_dir = home / ".config/systemd/user"
+            unit_dir.mkdir(parents=True)
+            (unit_dir / "znertia-first-login.service").write_text(
+                "[Unit]\nDescription=first login\n[Service]\nType=oneshot\n"
+                "Environment=PATH=/usr/bin:/bin\n"
+                "Environment=ZNERTIA_THEME=nord\n"
+                "ExecStart=/bin/true\n[Install]\nWantedBy=default.target\n",
+                encoding="utf-8",
+            )
+            enabled = enable_user_units(home)
+            self.assertEqual(enabled, ["znertia-first-login.service"])
+            link = unit_dir / "default.target.wants/znertia-first-login.service"
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(link.resolve(), (unit_dir / "znertia-first-login.service").resolve())
+
     def test_waybar_and_packages_use_installed_commands(self) -> None:
         waybar = (REPO_ROOT / "src" / "waybar" / "config.jsonc.template").read_text()
         self.assertIn("{{HOME}}/.local/bin/nmrs-tui", waybar)
-        self.assertIn("{{HOME}}/.config/system-control/bin/open-bluetui", waybar)
+        self.assertIn("{{CORE_HOME}}/system-control/bin/open-bluetui", waybar)
         self.assertNotIn(".cargo/bin/nmrs-tui", waybar)
         self.assertNotIn("-e nmtui", waybar)
         self.assertNotIn("-e bluetoothctl", waybar)

@@ -1,44 +1,44 @@
 name = "control-system"
 name_pretty = "System"
 description = "Session and power actions"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.system.power.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.power.png"
 parent = "control-center"
 fixed_order = true
 hide_from_providerlist = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Lock"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.lock.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.lock.png"
 keywords = ["lock", "session", "security"]
 value = "lock"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action lock"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action lock"
 
 [[entries]]
 text = "Sleep"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.suspend.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.suspend.png"
 keywords = ["sleep", "suspend", "power"]
 value = "power:suspend"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action --confirm power:suspend"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action --confirm power:suspend"
 
 [[entries]]
 text = "Restart"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.restart.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.restart.png"
 keywords = ["reboot", "restart", "power"]
 value = "power:restart"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action --confirm power:restart"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action --confirm power:restart"
 
 [[entries]]
 text = "Shutdown"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/action.shutdown.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.shutdown.png"
 keywords = ["poweroff", "shutdown", "power"]
 value = "power:shutdown"
 
 [entries.actions]
-"menus:default" = "$HOME/.config/system-control/bin/control-center-action --confirm power:shutdown"
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action --confirm power:shutdown"

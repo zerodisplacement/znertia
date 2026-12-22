@@ -9,11 +9,13 @@ from installer.disk.plan import InstallPlan, confirmation_phrase
 from installer.disk.devices import DiskInfo
 from installer.disk.system_config import (
     configure_target_system,
+    read_build_channel,
     render_fstab,
     render_grub_defaults,
     render_hosts,
     render_keyboard,
     render_locale_gen,
+    render_resolv_conf,
 )
 
 
@@ -48,6 +50,16 @@ class SystemConfigTests(unittest.TestCase):
         self.assertIn("UUID=root-uuid /.snapshots btrfs subvol=@snapshots,", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("UUID=esp-uuid /boot/efi vfat", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("127.0.1.1\tznertia-test", render_hosts("znertia-test"))
+        resolv = render_resolv_conf()
+        self.assertIn("nameserver 1.1.1.1", resolv)
+        self.assertIn("NetworkManager", resolv)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.assertEqual(read_build_channel(repo), "main")
+            (repo / ".znertia-channel").write_text("develop\n", encoding="utf-8")
+            self.assertEqual(read_build_channel(repo), "develop")
+            (repo / ".znertia-channel").write_text("bogus\n", encoding="utf-8")
+            self.assertEqual(read_build_channel(repo, default="develop"), "develop")
         self.assertIn('GRUB_DISTRIBUTOR="ZNERTIA"', render_grub_defaults())
         self.assertIn("quiet splash", render_grub_defaults())
         self.assertIn('XKBLAYOUT="de"', render_keyboard("de"))
@@ -92,6 +104,7 @@ class SystemConfigTests(unittest.TestCase):
             self.assertIn("UUID=root-uuid / btrfs subvol=@,", (root / "etc/fstab").read_text())
             self.assertEqual((root / "etc/hostname").read_text().strip(), "znertia-test")
             self.assertIn("127.0.1.1\tznertia-test", (root / "etc/hosts").read_text())
+            self.assertIn("nameserver 1.1.1.1", (root / "etc/resolv.conf").read_text())
             self.assertEqual((root / "etc/default/keyboard").read_text().splitlines()[1], 'XKBLAYOUT="us"')
             self.assertIn("LANG=en_US.UTF-8", (root / "etc/default/locale").read_text())
             self.assertEqual(os.readlink(root / "etc/localtime"), "/usr/share/zoneinfo/Etc/UTC")

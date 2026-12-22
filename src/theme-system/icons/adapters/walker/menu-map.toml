@@ -250,22 +250,6 @@ text = "Font registry"
 icon = "menu.font"
 
 [[menus]]
-file = "control-setup-system-control.toml"
-icon = "action.config"
-
-[[menus.entries]]
-text = "Action dispatcher"
-icon = "action.config"
-
-[[menus.entries]]
-text = "Shared helpers"
-icon = "action.config"
-
-[[menus.entries]]
-text = "Configuration index tool"
-icon = "action.config"
-
-[[menus]]
 file = "control-install.toml"
 icon = "menu.install"
 

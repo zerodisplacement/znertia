@@ -1,21 +1,22 @@
 # ZNERTIA deployment manifest
 #
-# This file describes the intended source-to-live mapping and the ownership
-# policy for each component. It does not copy, deploy, or modify anything.
-# Paths use "~" for the deploying user's home directory. Runtime paths are
-# rendered to absolute paths at deploy time where the target format requires it.
+# Two ownership worlds:
+#   * ~/.local/share/znertia/  ZNERTIA core and rendered defaults, updated by
+#                              deployments and the update manager.
+#   * ~/.config/               User-owned configuration, seeded once from the
+#                              defaults when missing and never overwritten.
 #
-# schema_version is intentionally simple so the first deployment tool can
-# consume it without a third-party TOML dependency.
+# Generated theme output lives under ~/.local/share/znertia/theme-system/generated
+# and is linked into ~/.config for the applications that expect fixed paths.
 
 schema_version = 1
-manifest_version = "0.1.0"
+manifest_version = "0.2.0"
 project = "znertia"
 description = "Source-of-truth and deployment contract for the ZNERTIA desktop"
 
 [policy]
 source_root = "src"
-generated_root = "~/.config/theme-system/generated"
+generated_root = "~/.local/share/znertia/theme-system/generated"
 state_root = "~/.local/state"
 runtime_root = "~/.local/share"
 backup_before_write = true
@@ -26,418 +27,125 @@ atomic_writes = true
 allow_root_tui = false
 
 [classes.source]
-description = "Hand-maintained ZNERTIA code or configuration"
+description = "Versioned ZNERTIA core, scripts, templates, and default assets under ~/.local/share/znertia"
 versioned = true
 deploy = "render-or-copy"
-preserve_user_patch = true
+
+[classes.default]
+description = "User-owned configuration in ~/.config; seeded from defaults only when missing and never overwritten"
+versioned = false
+deploy = "seed-if-missing"
 
 [classes.generated]
 description = "Derived output owned by a generator"
 versioned = false
 deploy = "regenerate"
-editable = false
 
 [classes.link]
 description = "Live symlink into generated output"
 versioned = false
 deploy = "symlink-after-target-verification"
-editable = false
 
 [classes.state]
 description = "Active choices, logs, caches, and runtime state"
 versioned = false
 deploy = "preserve"
-editable = true
 
 [classes.runtime]
 description = "Upstream binaries, fonts, provider libraries, staged runtimes"
 versioned = false
 deploy = "fetch-with-checksum"
-editable = false
 
 [classes.local]
 description = "Machine-specific overrides and user overlays"
 versioned = false
 deploy = "preserve-and-merge"
-editable = true
 
 [classes.ignore]
 description = "Unrelated user data or out-of-scope system configuration"
 versioned = false
 deploy = "never-touch"
-editable = false
 
-# --- Hyprland ---------------------------------------------------------------
-
-[[paths]]
-component = "hypr"
-live = "~/.config/hypr/hyprland.conf"
-repo = "src/hypr/hyprland.conf.template"
-class = "source"
-strategy = "render-copy"
-notes = "Stable Hyprland entrypoint shim; sources the canonical modular tree and keeps the theme-system marker block intact."
-
-[[paths]]
-component = "hypr"
-live = "~/.config/hypr/brightness-control.sh"
-repo = "src/hypr/brightness-control.sh"
-class = "source"
-strategy = "render-copy"
-notes = "Template the backlight device; do not assume a specific hardware device on every host."
-
-[[paths]]
-component = "znertia"
-live = "~/.config/znertia/config/index.json"
-repo = "src/znertia/config/index.json"
-class = "source"
-strategy = "copy"
-notes = "Validated Setup metadata; menu values carry IDs, never paths."
-
-[[paths]]
-component = "znertia"
-live = "~/.config/znertia/config/hyprland/*.conf"
-repo = "src/znertia/config/hyprland/"
-class = "source"
-strategy = "render-copy"
-notes = "Canonical modular Hyprland configuration. The live ~/.config/hypr/hyprland.conf shim sources hyprland.conf in this tree."
-
-[[paths]]
-component = "hypr"
-live = "~/.config/hypr/hyprlock.conf"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/hyprlock/hyprlock.conf.template"
-target = "~/.config/theme-system/generated/hyprlock/hyprlock.conf"
-
-# --- Waybar -----------------------------------------------------------------
-
-[[paths]]
-component = "waybar"
-live = "~/.config/waybar/config.jsonc"
-repo = "src/waybar/config.jsonc.template"
-class = "source"
-strategy = "render-copy"
-notes = "Preserve module order, labels, click actions, and scroll actions."
-
-[[paths]]
-component = "waybar"
-live = "~/.config/waybar/scripts/network-status.sh"
-repo = "src/waybar/scripts/network-status.sh"
-class = "source"
-strategy = "copy"
-
-[[paths]]
-component = "waybar"
-live = "~/.config/waybar/scripts/audio-status.sh"
-repo = "src/waybar/scripts/audio-status.sh"
-class = "source"
-strategy = "copy"
-
-
-[[paths]]
-component = "waybar"
-live = "~/.config/waybar/style.css"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/waybar/style.css.template"
-target = "~/.config/theme-system/generated/waybar/style.css"
-
-[[paths]]
-component = "swayosd"
-live = "~/.config/swayosd/config.toml"
-repo = "src/swayosd/config.toml"
-class = "source"
-strategy = "copy"
-notes = "SwayOSD server settings: 100% max volume, percentage labels, and bottom placement."
-
-[[paths]]
-component = "swayosd"
-live = "~/.config/swayosd/style.css"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/swayosd/style.css.template"
-target = "~/.config/theme-system/generated/swayosd/style.css"
-
-[[paths]]
-component = "waybar"
-live = "~/.config/waybar/backup/"
-class = "state"
-strategy = "preserve"
-notes = "Historical rollback reference; never deploy or commit."
-
-[[paths]]
-component = "waybar"
-live = "~/.config/waybar/test-results/"
-class = "state"
-strategy = "preserve"
-notes = "Historical validation logs; never deploy or commit."
-
-# --- Walker -----------------------------------------------------------------
-
-[[paths]]
-component = "walker"
-live = "~/.config/walker/config.toml"
-repo = "src/walker/config.toml"
-class = "source"
-strategy = "copy"
-
-[[paths]]
-component = "walker"
-live = "~/.config/walker/themes/theme-system/style.css"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/walker/style.css.template"
-target = "~/.config/theme-system/generated/walker/style.css"
-
-# --- Elephant ---------------------------------------------------------------
-
-[[paths]]
-component = "elephant"
-live = "~/.config/elephant/desktopapplications.toml"
-repo = "src/elephant/desktopapplications.toml"
-class = "source"
-strategy = "copy"
-
-[[paths]]
-component = "elephant"
-live = "~/.config/elephant/menus/control-*.toml"
-repo = "src/elephant/menus/"
-class = "source"
-strategy = "render-copy"
-notes = "Handwritten menus plus deterministic Setup menus generated from the canonical index. Render absolute icon/action roots; preserve keywords and submenu wiring."
-
-[[paths]]
-component = "elephant"
-live = "~/.config/elephant/menus/theme-selector.toml"
-repo = "src/elephant/menus/theme-selector.toml"
-class = "source"
-strategy = "render-copy"
-notes = "Handwritten theme menu; icon paths render from the deploying home."
-
-[[paths]]
-component = "elephant"
-live = "~/.config/elephant/menus/font-selector.toml"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/elephant/font-selector.toml.template"
-target = "~/.config/theme-system/generated/elephant/font-selector.toml"
-
-[[paths]]
-component = "elephant"
-live = "~/.config/elephant/menus/theme-system-wallpapers.toml"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/elephant/wallpaper-selector.toml.template"
-target = "~/.config/theme-system/generated/elephant/wallpaper-selector.toml"
-
-[[paths]]
-component = "elephant"
-live = "~/.config/elephant/providers/*.so"
-class = "runtime"
-strategy = "fetch-with-checksum"
-notes = "Walker/Elephant provider libraries are third-party runtime artifacts."
-
-# --- System Control ---------------------------------------------------------
+# --- ZNERTIA core (~/.local/share/znertia) ----------------------------------
 
 [[paths]]
 component = "system-control"
-live = "~/.config/system-control/"
+live = "~/.local/share/znertia/system-control/"
 repo = "src/system-control/"
 class = "source"
 strategy = "copy-tree"
-notes = "POSIX shell scripts and shared library; exclude action logs."
-
-[[paths]]
-component = "system-control"
-live = "~/.local/state/system-control/actions.log"
-class = "state"
-strategy = "preserve"
-notes = "Runtime action log; never commit."
-
-# --- Theme system -----------------------------------------------------------
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/bin/"
+live = "~/.local/share/znertia/theme-system/bin/"
 repo = "src/theme-system/bin/"
 class = "source"
 strategy = "copy-tree"
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/themes/"
+live = "~/.local/share/znertia/theme-system/themes/"
 repo = "src/theme-system/themes/"
 class = "source"
 strategy = "copy-tree"
-notes = "Colours, metadata, and ZNERTIA-owned wallpapers only."
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/templates/"
+live = "~/.local/share/znertia/theme-system/templates/"
 repo = "src/theme-system/templates/"
 class = "source"
 strategy = "copy-tree"
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/fonts/fonts.toml"
+live = "~/.local/share/znertia/theme-system/fonts/fonts.toml"
 repo = "src/theme-system/fonts/fonts.toml"
 class = "source"
 strategy = "copy"
-notes = "Font registry metadata only; font binaries are runtime artifacts."
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/icons/"
+live = "~/.local/share/znertia/theme-system/icons/"
 repo = "src/theme-system/icons/"
 class = "source"
 strategy = "copy-tree"
-notes = "Lucide/Feather assets plus registry, adapters, and icon renderer."
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/generated/"
+live = "~/.local/share/znertia/theme-system/generated/"
 class = "generated"
 strategy = "regenerate"
 generated_by = "src/theme-system/bin/theme-engine.py"
-notes = "Disposable output; create before repairing dependent symlinks."
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/state/"
+live = "~/.local/state/znertia/theme/state/"
 class = "state"
 strategy = "preserve"
-notes = "Active theme, font, wallpaper, last-apply, and per-theme choices."
 
 [[paths]]
 component = "theme-system"
-live = "~/.config/theme-system/backups/"
+live = "~/.local/state/znertia/theme/backups/"
 class = "state"
 strategy = "preserve"
-notes = "Rollback reference; never deploy or commit."
 
 [[paths]]
-component = "theme-system"
-live = "~/.config/theme-system/generated/wallpaper/current"
-class = "link"
-strategy = "symlink"
-target = "active theme wallpaper"
-notes = "Owned by theme-engine; do not replace with a repository symlink."
-
-# --- Generated application integrations -------------------------------------
-
-[[paths]]
-component = "foot"
-live = "~/.config/foot/foot.ini"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/foot/foot.ini.template"
-target = "~/.config/theme-system/generated/foot/foot.ini"
-
-[[paths]]
-component = "mako"
-live = "~/.config/mako/config"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/mako/config.template"
-target = "~/.config/theme-system/generated/mako/config"
-
-[[paths]]
-component = "gtk"
-live = "~/.config/gtk-3.0/gtk.css"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/gtk/gtk-3.css.template"
-target = "~/.config/theme-system/generated/gtk/gtk-3.css"
-
-[[paths]]
-component = "gtk"
-live = "~/.config/gtk-3.0/settings.ini"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/gtk/settings.ini.template"
-target = "~/.config/theme-system/generated/gtk/settings.ini"
-
-[[paths]]
-component = "gtk"
-live = "~/.config/gtk-4.0/gtk.css"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/gtk/gtk-4.css.template"
-target = "~/.config/theme-system/generated/gtk/gtk-4.css"
-
-[[paths]]
-component = "nvim"
-live = "~/.config/nvim/colors/theme-system.lua"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/nvim/theme-system.lua.template"
-target = "~/.config/theme-system/generated/nvim/theme-system.lua"
-
-[[paths]]
-component = "nvim"
-live = "~/.config/nvim/lua/plugins/theme-system.lua"
-repo = "src/nvim/lua/plugins/theme-system.lua"
+component = "znertia"
+live = "~/.local/share/znertia/config/index.json"
+repo = "src/znertia/config/index.json"
 class = "source"
 strategy = "copy"
-notes = "Only the ZNERTIA theme integration is owned; the rest of LazyVim is user/upstream."
-
-[[paths]]
-component = "fastfetch"
-live = "~/.config/fastfetch/config.jsonc"
-repo = "src/fastfetch/config.jsonc"
-class = "source"
-strategy = "copy"
-notes = "ZNERTIA fastfetch dashboard layout, palette keys, and system modules."
-
-[[paths]]
-component = "environment"
-live = "~/.config/environment.d/10-editor.conf"
-repo = "src/environment.d/10-editor.conf"
-class = "source"
-strategy = "copy"
-notes = "Session-wide default editor used by Terminal apps and Walker."
-
-[[paths]]
-component = "btop"
-live = "~/.config/btop/btop.conf"
-repo = "src/btop/btop.conf"
-class = "source"
-strategy = "copy"
-notes = "Btop configuration; selects the generated theme-system theme and layout."
-
-[[paths]]
-component = "btop"
-live = "~/.config/btop/themes/theme-system.theme"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/btop/theme.theme.template"
-target = "~/.config/theme-system/generated/btop/theme.theme"
-
-[[paths]]
-component = "wofi"
-live = "~/.config/wofi/style.css"
-class = "link"
-strategy = "symlink"
-generated_from = "src/theme-system/templates/wofi/style.css.template"
-target = "~/.config/theme-system/generated/wofi/style.css"
-notes = "Legacy compatibility only; no separate source ownership."
-
-# --- Installer --------------------------------------------------------------
-#
-# --- ZNERTIA Software package manager TUI -----------------------------------
 
 [[paths]]
 component = "znertia-installer"
-live = "~/.config/znertia-installer/"
+live = "~/.local/share/znertia/znertia-installer/"
 repo = "src/znertia-installer/"
 class = "source"
 strategy = "copy-tree"
-notes = "ZNERTIA Software package manager TUI (APT + Flatpak); source, launchers, and tests."
 
 [[paths]]
 component = "znertia-installer"
-live = "~/.config/znertia-installer/.backups/"
+live = "~/.local/state/znertia/znertia-installer/"
 class = "state"
 strategy = "preserve"
 
@@ -447,48 +155,297 @@ live = "~/.cache/znertia-installer/"
 class = "state"
 strategy = "preserve"
 
-[[paths]]
-component = "znertia-installer"
-live = "~/.local/state/znertia-installer/installer.log"
-class = "state"
-strategy = "preserve"
-
-# --- User services ----------------------------------------------------------
+# --- Executable wrappers (runtime stays in ~/.local/share; entrypoints in ~/.local/bin)
 
 [[paths]]
-component = "systemd-user"
-live = "~/.config/systemd/user/elephant.service"
-repo = "src/systemd/user/elephant.service"
+component = "wrappers"
+live = "~/.local/share/znertia/bin/walker"
+repo = "src/bin/walker.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/elephant"
+repo = "src/bin/elephant.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/satty"
+repo = "src/bin/satty.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/bluetui"
+repo = "src/bin/bluetui.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/nmrs-tui"
+repo = "src/bin/nmrs-tui.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/walker"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/walker"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/elephant"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/elephant"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/satty"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/satty"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/bluetui"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/bluetui"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/nmrs-tui"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/nmrs-tui"
+
+# --- Core defaults (rendered, under ~/.local/share/znertia/defaults) --------
+
+[[paths]]
+component = "defaults-hypr"
+live = "~/.local/share/znertia/defaults/hypr/*.conf"
+repo = "src/znertia/config/hyprland/"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "defaults-hypr"
+live = "~/.local/share/znertia/defaults/hypr/brightness-control.sh"
+repo = "src/hypr/brightness-control.sh"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "defaults-waybar"
+live = "~/.local/share/znertia/defaults/waybar/config.jsonc"
+repo = "src/waybar/config.jsonc.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "defaults-waybar"
+live = "~/.local/share/znertia/defaults/waybar/scripts/network-status.sh"
+repo = "src/waybar/scripts/network-status.sh"
 class = "source"
 strategy = "copy"
-notes = "Enablement symlinks are generated by systemctl, not committed."
 
 [[paths]]
-component = "systemd-user"
-live = "~/.config/systemd/user/walker.service"
-repo = "src/systemd/user/walker.service"
+component = "defaults-waybar"
+live = "~/.local/share/znertia/defaults/waybar/scripts/audio-status.sh"
+repo = "src/waybar/scripts/audio-status.sh"
 class = "source"
 strategy = "copy"
 
 [[paths]]
-component = "systemd-user"
-live = "~/.config/systemd/user/theme-wallpaper.service"
-repo = "src/systemd/user/theme-wallpaper.service"
+component = "defaults-walker"
+live = "~/.local/share/znertia/defaults/walker/config.toml"
+repo = "src/walker/config.toml"
 class = "source"
 strategy = "copy"
 
 [[paths]]
-component = "systemd-user"
-live = "~/.config/systemd/user/znertia-first-login.service"
-repo = "src/systemd/user/znertia-first-login.service"
+component = "defaults-elephant"
+live = "~/.local/share/znertia/defaults/elephant/desktopapplications.toml"
+repo = "src/elephant/desktopapplications.toml"
 class = "source"
 strategy = "copy"
 
 [[paths]]
-component = "systemd-user"
-live = "~/.config/systemd/user/swayosd-server.service"
-repo = "src/systemd/user/swayosd-server.service"
+component = "defaults-elephant"
+live = "~/.local/share/znertia/defaults/elephant/menus/*.toml"
+repo = "src/elephant/menus/"
 class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "defaults-fastfetch"
+live = "~/.local/share/znertia/defaults/fastfetch/config.jsonc"
+repo = "src/fastfetch/config.jsonc"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "defaults-btop"
+live = "~/.local/share/znertia/defaults/btop/btop.conf"
+repo = "src/btop/btop.conf"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "defaults-swayosd"
+live = "~/.local/share/znertia/defaults/swayosd/config.toml"
+repo = "src/swayosd/config.toml"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "defaults-environment"
+live = "~/.local/share/znertia/defaults/environment.d/10-editor.conf"
+repo = "src/environment.d/10-editor.conf"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "defaults-nvim"
+live = "~/.local/share/znertia/defaults/nvim/lua/plugins/theme-system.lua"
+repo = "src/nvim/lua/plugins/theme-system.lua"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "defaults-systemd"
+live = "~/.local/share/znertia/defaults/systemd/user/"
+repo = "src/systemd/user/"
+class = "source"
+strategy = "copy-tree"
+
+# --- User-owned configuration (~/.config), seeded only when missing ---------
+
+[[paths]]
+component = "config-hypr"
+live = "~/.config/hypr/*.conf"
+repo = "src/znertia/config/hyprland/"
+class = "default"
+strategy = "render-copy"
+
+[[paths]]
+component = "config-hypr"
+live = "~/.config/hypr/brightness-control.sh"
+repo = "src/hypr/brightness-control.sh"
+class = "default"
+strategy = "render-copy"
+
+[[paths]]
+component = "config-waybar"
+live = "~/.config/waybar/config.jsonc"
+repo = "src/waybar/config.jsonc.template"
+class = "default"
+strategy = "render-copy"
+
+[[paths]]
+component = "config-waybar"
+live = "~/.config/waybar/scripts/network-status.sh"
+repo = "src/waybar/scripts/network-status.sh"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-waybar"
+live = "~/.config/waybar/scripts/audio-status.sh"
+repo = "src/waybar/scripts/audio-status.sh"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-walker"
+live = "~/.config/walker/config.toml"
+repo = "src/walker/config.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-elephant"
+live = "~/.config/elephant/desktopapplications.toml"
+repo = "src/elephant/desktopapplications.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-elephant"
+live = "~/.config/elephant/menus/*.toml"
+repo = "src/elephant/menus/"
+class = "default"
+strategy = "render-copy"
+
+[[paths]]
+component = "config-fastfetch"
+live = "~/.config/fastfetch/config.jsonc"
+repo = "src/fastfetch/config.jsonc"
+class = "default"
+strategy = "render-copy"
+
+[[paths]]
+component = "config-btop"
+live = "~/.config/btop/btop.conf"
+repo = "src/btop/btop.conf"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-swayosd"
+live = "~/.config/swayosd/config.toml"
+repo = "src/swayosd/config.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-environment"
+live = "~/.config/environment.d/10-editor.conf"
+repo = "src/environment.d/10-editor.conf"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-nvim"
+live = "~/.config/nvim/lua/plugins/theme-system.lua"
+repo = "src/nvim/lua/plugins/theme-system.lua"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-theme"
+live = "~/.config/theme-system/fonts/fonts.toml"
+repo = "src/theme-system/fonts/fonts.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-theme"
+live = "~/.config/theme-system/themes/nord/colors.toml"
+repo = "src/theme-system/themes/nord/colors.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-theme"
+live = "~/.config/theme-system/themes/everforest/colors.toml"
+repo = "src/theme-system/themes/everforest/colors.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-systemd"
+live = "~/.config/systemd/user/*.service"
+repo = "src/systemd/user/"
+class = "default"
 strategy = "copy"
 
 [[paths]]
@@ -496,50 +453,145 @@ component = "systemd-user"
 live = "~/.config/systemd/user/*.wants/"
 class = "generated"
 strategy = "systemctl-enable"
-notes = "Created by systemctl --user enable; never version."
 
-# --- Launcher wrappers ------------------------------------------------------
-#
-# Waybar, foot, mako, swaybg, and Neovim come from Debian packages on a clean
-# system. Only the user-local Walker/Elephant runtimes need wrappers so the
-# versioned runtime directories stay replaceable.
+# --- Theme-generated links into ~/.config -----------------------------------
 
 [[paths]]
-component = "wrappers"
-live = "~/.local/bin/walker"
-repo = "src/bin/walker.template"
-class = "source"
-strategy = "render-copy"
+component = "hypr"
+live = "~/.config/hypr/hyprlock.conf"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/hyprlock/hyprlock.conf.template"
+target = "~/.local/share/znertia/theme-system/generated/hyprlock/hyprlock.conf"
 
 [[paths]]
-component = "wrappers"
-live = "~/.local/bin/elephant"
-repo = "src/bin/elephant.template"
-class = "source"
-strategy = "render-copy"
+component = "waybar"
+live = "~/.config/waybar/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/waybar/style.css.template"
+target = "~/.local/share/znertia/theme-system/generated/waybar/style.css"
 
 [[paths]]
-component = "wrappers"
-live = "~/.local/bin/satty"
-repo = "src/bin/satty.template"
-class = "source"
-strategy = "render-copy"
+component = "swayosd"
+live = "~/.config/swayosd/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/swayosd/style.css.template"
+target = "~/.local/share/znertia/theme-system/generated/swayosd/style.css"
 
 [[paths]]
-component = "wrappers"
-live = "~/.local/bin/bluetui"
-repo = "src/bin/bluetui.template"
-class = "source"
-strategy = "render-copy"
+component = "walker"
+live = "~/.config/walker/themes/theme-system/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/walker/style.css.template"
+target = "~/.local/share/znertia/theme-system/generated/walker/style.css"
 
 [[paths]]
-component = "wrappers"
-live = "~/.local/bin/nmrs-tui"
-repo = "src/bin/nmrs-tui.template"
-class = "source"
-strategy = "render-copy"
+component = "elephant"
+live = "~/.config/elephant/menus/font-selector.toml"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/elephant/font-selector.toml.template"
+target = "~/.local/share/znertia/theme-system/generated/elephant/font-selector.toml"
 
-# --- Runtime and local overlays --------------------------------------------
+[[paths]]
+component = "elephant"
+live = "~/.config/elephant/menus/theme-system-wallpapers.toml"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/elephant/wallpaper-selector.toml.template"
+target = "~/.local/share/znertia/theme-system/generated/elephant/wallpaper-selector.toml"
+
+[[paths]]
+component = "foot"
+live = "~/.config/foot/foot.ini"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/foot/foot.ini.template"
+target = "~/.local/share/znertia/theme-system/generated/foot/foot.ini"
+
+[[paths]]
+component = "mako"
+live = "~/.config/mako/config"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/mako/config.template"
+target = "~/.local/share/znertia/theme-system/generated/mako/config"
+
+[[paths]]
+component = "gtk"
+live = "~/.config/gtk-3.0/gtk.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/gtk/gtk-3.css.template"
+target = "~/.local/share/znertia/theme-system/generated/gtk/gtk-3.css"
+
+[[paths]]
+component = "gtk"
+live = "~/.config/gtk-3.0/settings.ini"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/gtk/settings.ini.template"
+target = "~/.local/share/znertia/theme-system/generated/gtk/settings.ini"
+
+[[paths]]
+component = "gtk"
+live = "~/.config/gtk-4.0/gtk.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/gtk/gtk-4.css.template"
+target = "~/.local/share/znertia/theme-system/generated/gtk/gtk-4.css"
+
+[[paths]]
+component = "gtk"
+live = "~/.config/gtk-4.0/settings.ini"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/gtk/settings.ini.template"
+target = "~/.local/share/znertia/theme-system/generated/gtk/settings.ini"
+
+[[paths]]
+component = "btop"
+live = "~/.config/btop/themes/theme-system.theme"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/btop/theme.theme.template"
+target = "~/.local/share/znertia/theme-system/generated/btop/theme.theme"
+
+[[paths]]
+component = "nvim"
+live = "~/.config/nvim/colors/theme-system.lua"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/nvim/theme-system.lua.template"
+target = "~/.local/share/znertia/theme-system/generated/nvim/theme-system.lua"
+
+[[paths]]
+component = "wofi"
+live = "~/.config/wofi/style.css"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/wofi/style.css.template"
+target = "~/.local/share/znertia/theme-system/generated/wofi/style.css"
+
+[[paths]]
+component = "wofi"
+live = "~/.config/wofi/selector-config"
+class = "link"
+strategy = "symlink"
+generated_from = "src/theme-system/templates/wofi/selector-config.template"
+target = "~/.local/share/znertia/theme-system/generated/wofi/selector-config"
+
+# --- User upstream runtimes (versioned under ~/.local/share) ----------------
+
+[[paths]]
+component = "elephant"
+live = "~/.config/elephant/providers/*.so"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Walker/Elephant provider libraries are third-party runtime artifacts."
 
 [[paths]]
 component = "runtime"
@@ -598,22 +650,6 @@ strategy = "preserve-and-merge"
 notes = "Machine-specific overrides such as backlight device and locale."
 
 [[paths]]
-component = "local"
-live = "~/.config/znertia/overrides/"
-class = "local"
-strategy = "preserve-and-merge"
-notes = "User-owned per-file overrides composed with versioned defaults at plan time; never deployed, deleted, or backed up by the engine."
-
-[[paths]]
-component = "local"
-live = "~/.local/share/znertia/overlays/"
-class = "local"
-strategy = "preserve-and-merge"
-notes = "User-added utilities, menus, themes, and wallpapers."
-
-# --- Explicitly ignored user/system material --------------------------------
-
-[[paths]]
 component = "ignore"
 live = "~/.cache/"
 class = "ignore"
@@ -669,8 +705,6 @@ live = "/etc/systemd/zram-generator.conf.d/10-znertia.conf"
 class = "ignore"
 strategy = "never-touch"
 notes = "System-level infrastructure; deferred to a separately approved phase."
-
-# --- Deployment invariants --------------------------------------------------
 
 [invariants]
 live_paths_unchanged = true

@@ -2,17 +2,16 @@
 """Validate and consume the ZNERTIA Setup configuration index.
 
 Walker menu values never contain paths. They contain an opaque file ID; this
-tool resolves that ID through a validated JSON index under the canonical
-~/.config/znertia/config tree, then prints the exact live path to open.
+tool resolves that ID through the validated index shipped in the ZNERTIA core
+tree under ``~/.local/share/znertia/config/index.json`` and from there prints
+the user-owned live path under ``~/.config``.
 
-The menu generator is deterministic and is also used to verify committed menu
-definitions without touching the live desktop:
+The source index and generated menus are deterministic:
 
     znertia-config validate
-    znertia-config inspect hyprland-input
-    znertia-config create hyprland-input  # explicitly create an override
-    znertia-config menus --output ~/.config/elephant/menus
-    znertia-config menus --output src/elephant/menus --home-template '{{CONFIG_HOME}}' --check
+    znertia-config path hyprland-input
+    znertia-config open-edit hyprland-input   # seeds a missing user file
+    znertia-config menus --output src/elephant/menus --home-template '{{CORE_HOME}}' --check
 """
 
 from __future__ import annotations
@@ -34,240 +33,26 @@ from znertia_config_core import (  # noqa: E402
     ConfigError,
     ConfigFile,
     ConfigIndex,
-    MANAGED_CONFIG_PREFIX,
-    MERGE_STRATEGIES,
-    SCHEMA_VERSION,
     _absolute_lexical,
-    _check_target_component,
-    _open_directory_chain,
-    check_override_root,
-    check_override_tree,
     config_home_dir,
-    default_index_path,
+    home_dir,
     load_index,
-    override_relative,
-    override_relative_path,
-    overrides_home_dir,
-    read_override_file,
     resolve_file,
     validate_index,
 )
 
-ACTION_PREFIX = "${XDG_CONFIG_HOME:-$HOME/.config}/system-control/bin/control-center-action"
-ICON_ROOT = "theme-system/generated/icons/current"
+
+def core_home_dir(env: dict[str, str] | None = None, home: pathlib.Path | None = None) -> pathlib.Path:
+    active = os.environ if env is None else env
+    base_home = home if home is not None else home_dir(active)
+    data = active.get("XDG_DATA_HOME", "")
+    if data:
+        return _absolute_lexical(pathlib.Path(data), where="XDG_DATA_HOME") / "znertia"
+    return _absolute_lexical(base_home, where="HOME") / ".local" / "share" / "znertia"
 
 
-def _ensure_within(root: pathlib.Path, candidate: pathlib.Path, where: str) -> None:
-    root_abs = os.path.abspath(root)
-    candidate_abs = os.path.abspath(candidate)
-    try:
-        inside = os.path.commonpath([root_abs, candidate_abs]) == root_abs
-    except ValueError:
-        inside = False
-    if not inside:
-        raise ConfigError(f"{where}: path escapes the override root: {candidate}")
-
-
-def override_path(
-    config_home: pathlib.Path,
-    overrides_home: pathlib.Path,
-    config_file: ConfigFile,
-) -> pathlib.Path:
-    target = overrides_home / override_relative_path(config_file)
-    _ensure_within(overrides_home, target, "override")
-    return target
-
-
-def _seed_override(config_file: ConfigFile, default_bytes: bytes) -> bytes:
-    if config_file.merge == "hyprland-append":
-        header = (
-            "# ZNERTIA user override\n"
-            f"# File: {config_file.path}\n"
-            "#\n"
-            "# Directives below are appended after the shipped defaults and take\n"
-            "# precedence. This file is owned by you and is never overwritten by\n"
-            "# a ZNERTIA deployment. Run `hyprctl reload` after editing.\n"
-        )
-        return header.encode("utf-8")
-    if config_file.merge == "json-merge":
-        return b"{}\n"
-    # Replacement strategies start as a copy so activating the override does
-    # not change behaviour before the user edits it.
-    return default_bytes
-
-
-def _override_exists(root: pathlib.Path, target: pathlib.Path) -> bool:
-    """Check an existing override without following any symlinked component."""
-
-    from znertia_config_core import override_exists
-
-    return override_exists(root, target)
-
-
-def _create_exclusive(root: pathlib.Path, target: pathlib.Path, data: bytes) -> bool:
-    """Atomically create ``target`` inside ``root`` iff it does not exist.
-
-    A complete temporary file is created relative to an already-open, checked
-    parent directory.  ``os.link`` provides atomic no-clobber publication; no
-    existing file or symlink is replaced.  Returns ``False`` when another
-    creator already supplied a safe regular target.  Returns ``True`` when this
-    call created it.
-    """
-
-    root_abs = _absolute_lexical(root, where="override root")
-    target_abs = _absolute_lexical(target, where="override target")
-    try:
-        relative = target_abs.relative_to(root_abs)
-    except ValueError as exc:
-        raise ConfigError(
-            f"override: path escapes the override root: {target}"
-        ) from exc
-    if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
-        raise ConfigError(f"override: unsafe target component: {target_abs}")
-
-    parent_fd = _open_directory_chain(target_abs.parent, create_missing=True)
-    temporary_name = f".{target_abs.name}.{os.getpid()}.{os.urandom(8).hex()}.tmp"
-    temp_fd = -1
-    try:
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-        flags |= getattr(os, "O_NOFOLLOW", 0)
-        flags |= getattr(os, "O_CLOEXEC", 0)
-        temp_fd = os.open(temporary_name, flags, 0o600, dir_fd=parent_fd)
-        os.fchmod(temp_fd, 0o644)
-        with os.fdopen(temp_fd, "wb", closefd=True) as handle:
-            temp_fd = -1
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        try:
-            os.link(
-                temporary_name,
-                target_abs.name,
-                src_dir_fd=parent_fd,
-                dst_dir_fd=parent_fd,
-                follow_symlinks=False,
-            )
-        except FileExistsError:
-            _check_target_component(parent_fd, target_abs.name, target_abs)
-            return False
-        return True
-    finally:
-        if temp_fd >= 0:
-            os.close(temp_fd)
-        try:
-            os.unlink(temporary_name, dir_fd=parent_fd)
-        except FileNotFoundError:
-            pass
-        os.close(parent_fd)
-
-
-def ensure_override(
-    config_file: ConfigFile,
-    config_home: pathlib.Path,
-    overrides_home: pathlib.Path,
-) -> pathlib.Path:
-    """Return an override, explicitly creating a seed only when missing.
-
-    An existing regular user override is returned byte-for-byte unchanged.  A
-    symlink, dangling symlink, non-regular file, symlinked parent, unsafe path,
-    or symlinked override root is rejected.  Creation uses a complete temporary
-    file plus atomic no-clobber publication; concurrent creators cannot replace
-    one another or any other user data.
-    """
-
-    root_abs = _absolute_lexical(overrides_home, where="override root")
-    target = override_path(config_home, root_abs, config_file)
-    target_abs = _absolute_lexical(target, where="override target")
-
-    if _override_exists(root_abs, target_abs):
-        return target
-
-    try:
-        default_bytes = config_file.live_path.read_bytes()
-    except OSError as exc:
-        raise ConfigError(f"cannot read default {config_file.live_path}: {exc}") from exc
-
-    _create_exclusive(
-        root_abs, target_abs, _seed_override(config_file, default_bytes)
-    )
-    return target
-
-
-def inspect_override(
-    config_file: ConfigFile,
-    config_home: pathlib.Path,
-    overrides_home: pathlib.Path,
-) -> pathlib.Path:
-    """Return the currently effective source path without creating anything."""
-
-    if config_file.merge == "none":
-        return config_file.live_path
-    root_abs = _absolute_lexical(overrides_home, where="override root")
-    target = _absolute_lexical(
-        override_path(config_home, root_abs, config_file), where="override target"
-    )
-    if _override_exists(root_abs, target):
-        return target
-    return config_file.live_path
-
-
-def open_existing_override(
-    config_file: ConfigFile,
-    config_home: pathlib.Path,
-    overrides_home: pathlib.Path,
-) -> pathlib.Path:
-    """Return an existing user override without creating or changing it."""
-
-    if config_file.merge == "none":
-        raise ConfigError(
-            f"configuration file {config_file.id!r} is managed; there is no "
-            f"user override. Use `znertia-config inspect {config_file.id}` "
-            "to inspect its live configuration."
-        )
-    root_abs = _absolute_lexical(overrides_home, where="override root")
-    target = _absolute_lexical(
-        override_path(config_home, root_abs, config_file), where="override target"
-    )
-    if not _override_exists(root_abs, target):
-        raise ConfigError(
-            f"no user override exists for {config_file.id!r} at {target}; "
-            f"use `znertia-config inspect {config_file.id}` to view current "
-            f"configuration or `znertia-config create {config_file.id}` to "
-            "create a new override explicitly"
-        )
-    return target
-
-
-def create_override(
-    config_file: ConfigFile,
-    config_home: pathlib.Path,
-    overrides_home: pathlib.Path,
-) -> pathlib.Path:
-    """Explicitly create a seed override, or return an existing one unchanged."""
-
-    if config_file.merge == "none":
-        raise ConfigError(
-            f"configuration file {config_file.id!r} is managed and not overridable; "
-            f"use `znertia-config inspect {config_file.id}` instead"
-        )
-    return ensure_override(config_file, config_home, overrides_home)
-
-
-def open_edit(
-    config_file: ConfigFile,
-    config_home: pathlib.Path,
-    overrides_home: pathlib.Path,
-) -> pathlib.Path:
-    """Backwards-compatible Setup editing route with explicit dispatch.
-
-    Managed files open in place. Overridable files call :func:`create_override`
-    only for this editing operation; inspection and existing-override-only
-    operations remain side-effect free.
-    """
-
-    if config_file.merge == "none":
-        return config_file.live_path
-    return create_override(config_file, config_home, overrides_home)
+def default_index_path(core_home: pathlib.Path) -> pathlib.Path:
+    return core_home / "config" / "index.json"
 
 
 def _toml_string(value: str) -> str:
@@ -278,30 +63,26 @@ def _toml_keywords(keywords: Iterable[str]) -> str:
     return "[" + ", ".join(_toml_string(keyword) for keyword in keywords) + "]"
 
 
-def _icon_path(icon: str, home_template: str) -> str:
-    """Return an icon path rooted in CONFIG_HOME.
-
-    ``home_template`` is a config-home template, not a home-directory template.
-    ``{{HOME}}`` and its legacy ``{{HOME}}/.config`` form are accepted as
-    inputs but normalized to canonical ``{{CONFIG_HOME}}`` output.
-    """
-
-    if home_template in {"{{HOME}}", "{{HOME}}/.config"}:
-        config_home_template = "{{CONFIG_HOME}}"
-    else:
-        config_home_template = home_template
-    return f"{config_home_template}/{ICON_ROOT}/{icon}.png"
+def _icon_path(icon: str, core_template: str) -> str:
+    template = str(core_template).rstrip("/")
+    return f"{template}/theme-system/generated/icons/current/{icon}.png"
 
 
-def _setup_menu(index: ConfigIndex, home_template: str) -> str:
+def _action_prefix(core_template: str) -> str:
+    template = str(core_template).rstrip("/")
+    return f"{template}/system-control/bin/control-center-action"
+
+
+def _setup_menu(index: ConfigIndex, core_template: str) -> str:
+    action = _action_prefix(core_template)
     lines = [
         "# Generated by znertia-config from the ZNERTIA Setup index — do not edit by hand.",
-        "# Source: ~/.config/znertia/config/index.json",
+        "# Source: ~/.local/share/znertia/config/index.json",
         "",
         'name = "control-setup"',
         'name_pretty = "Setup"',
-        'description = "Open ZNERTIA configuration files"',
-        f"icon = {_toml_string(_icon_path('menu.setup', home_template))}",
+        'description = "Open ZNERTIA user configuration files"',
+        f"icon = {_toml_string(_icon_path('menu.setup', core_template))}",
         'parent = "control-center"',
         "fixed_order = true",
         "hide_from_providerlist = true",
@@ -309,8 +90,6 @@ def _setup_menu(index: ConfigIndex, home_template: str) -> str:
     ]
     for category in index.categories:
         if len(category.files) == 1:
-            # A category with one real file opens that file directly instead of
-            # adding a pointless one-item submenu.
             config_file = category.files[0]
             keywords = list(category.keywords)
             for keyword in config_file.keywords:
@@ -320,11 +99,9 @@ def _setup_menu(index: ConfigIndex, home_template: str) -> str:
                 [
                     "[[entries]]",
                     f"text = {_toml_string(category.label)}",
-                    f"icon = {_toml_string(_icon_path(category.icon, home_template))}",
+                    f"icon = {_toml_string(_icon_path(category.icon, core_template))}",
                     f"keywords = {_toml_keywords(keywords)}",
-                    "actions = { \"menus:default\" = "
-                    + _toml_string(ACTION_PREFIX + " %VALUE%")
-                    + " }",
+                    f'actions = {{ "menus:default" = {_toml_string(action + " %VALUE%")} }}',
                     f"value = {_toml_string('config-file:' + config_file.id)}",
                     "",
                 ]
@@ -334,7 +111,7 @@ def _setup_menu(index: ConfigIndex, home_template: str) -> str:
             [
                 "[[entries]]",
                 f"text = {_toml_string(category.label)}",
-                f"icon = {_toml_string(_icon_path(category.icon, home_template))}",
+                f"icon = {_toml_string(_icon_path(category.icon, core_template))}",
                 f"keywords = {_toml_keywords(category.keywords)}",
                 f"submenu = {_toml_string('control-setup-' + category.id)}",
                 f"value = {_toml_string('control-setup-' + category.id)}",
@@ -344,19 +121,20 @@ def _setup_menu(index: ConfigIndex, home_template: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _category_menu(category: Category, home_template: str) -> str:
+def _category_menu(category: Category, core_template: str) -> str:
+    action = _action_prefix(core_template)
     lines = [
         "# Generated by znertia-config from the ZNERTIA Setup index — do not edit by hand.",
-        "# Source: ~/.config/znertia/config/index.json",
+        "# Source: ~/.local/share/znertia/config/index.json",
         "",
         f"name = {_toml_string('control-setup-' + category.id)}",
         f"name_pretty = {_toml_string(category.label)}",
         f"description = {_toml_string(category.description)}",
-        f"icon = {_toml_string(_icon_path(category.icon, home_template))}",
+        f"icon = {_toml_string(_icon_path(category.icon, core_template))}",
         'parent = "control-setup"',
         "fixed_order = true",
         "hide_from_providerlist = true",
-        f"action = {_toml_string(ACTION_PREFIX + ' %VALUE%')}",
+        f"action = {_toml_string(action + ' %VALUE%')}",
         "",
     ]
     for config_file in category.files:
@@ -364,11 +142,7 @@ def _category_menu(category: Category, home_template: str) -> str:
             [
                 "[[entries]]",
                 f"text = {_toml_string(config_file.label)}",
-            ]
-        )
-        lines.extend(
-            [
-                f"icon = {_toml_string(_icon_path(config_file.icon, home_template))}",
+                f"icon = {_toml_string(_icon_path(config_file.icon, core_template))}",
                 f"keywords = {_toml_keywords(config_file.keywords)}",
                 f"value = {_toml_string('config-file:' + config_file.id)}",
                 "",
@@ -377,26 +151,29 @@ def _category_menu(category: Category, home_template: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_menus(index: ConfigIndex, home_template: str) -> dict[pathlib.Path, str]:
+def render_menus(index: ConfigIndex, core_template: str) -> dict[pathlib.Path, str]:
     menus: dict[pathlib.Path, str] = {
-        pathlib.Path("control-setup.toml"): _setup_menu(index, home_template)
+        pathlib.Path("control-setup.toml"): _setup_menu(index, core_template)
     }
     for category in index.categories:
         if len(category.files) == 1:
             continue
         menus[pathlib.Path(f"control-setup-{category.id}.toml")] = _category_menu(
-            category, home_template
+            category, core_template
         )
     return dict(sorted(menus.items(), key=lambda item: item[0].as_posix()))
 
 
-def _atomic_write(path: pathlib.Path, text: str) -> None:
+def _atomic_write(path: pathlib.Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     temporary = pathlib.Path(name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o644)
         os.replace(temporary, path)
     except BaseException:
         temporary.unlink(missing_ok=True)
@@ -406,12 +183,12 @@ def _atomic_write(path: pathlib.Path, text: str) -> None:
 def write_menus(
     index: ConfigIndex,
     output: pathlib.Path,
-    home_template: str,
+    core_template: str,
     *,
     check: bool = False,
 ) -> list[str]:
     problems: list[str] = []
-    rendered = render_menus(index, home_template)
+    rendered = render_menus(index, core_template)
     expected_names = {path.name for path in rendered}
     stale = sorted(
         path for path in output.glob("control-setup*.toml")
@@ -433,139 +210,115 @@ def write_menus(
             if existing != text:
                 problems.append(f"out of date: {path}")
             continue
-        _atomic_write(path, text)
+        _atomic_write(path, text.encode("utf-8"))
     return problems
+
+
+def _default_source(core_home: pathlib.Path, relative: str) -> pathlib.Path | None:
+    for candidate in (
+        core_home / "defaults" / relative,
+        core_home / "theme-system" / relative,
+    ):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def ensure_user_config(
+    config_file: ConfigFile,
+    config_home: pathlib.Path,
+    core_home: pathlib.Path,
+) -> pathlib.Path:
+    """Return the user's ~/.config file, seeding it from core defaults if absent."""
+
+    live = config_home.joinpath(*pathlib.PurePosixPath(config_file.path).parts)
+    if live.is_file() or live.is_symlink():
+        return live
+    source = _default_source(core_home, config_file.path)
+    if source is None:
+        raise ConfigError(
+            f"configuration file {config_file.id!r} is missing at {live} "
+            "and has no shipped default"
+        )
+    _atomic_write(live, source.read_bytes())
+    return live
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ZNERTIA Setup configuration index")
-    parser.add_argument(
-        "--index",
-        type=pathlib.Path,
-        help="index path (default: <config-home>/znertia/config/index.json)",
-    )
+    parser.add_argument("--index", type=pathlib.Path, help="index path (default: <core>/config/index.json)")
     parser.add_argument(
         "--config-home",
         type=pathlib.Path,
-        help="config home that owns indexed paths (default: $XDG_CONFIG_HOME or ~/.config)",
+        help="user config home (default: $XDG_CONFIG_HOME or ~/.config)",
+    )
+    parser.add_argument(
+        "--core-home",
+        type=pathlib.Path,
+        help="ZNERTIA core home (default: $XDG_DATA_HOME/znertia or ~/.local/share/znertia)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("validate", help="validate the index and every indexed file")
+    sub.add_parser("validate", help="validate the index and every seeded user config file")
 
-    inspect = sub.add_parser(
-        "inspect",
-        help="print the currently effective source path without creating an override",
-    )
-    inspect.add_argument("file_id")
-
-    open_existing = sub.add_parser(
-        "open", help="print an existing user override without creating anything"
-    )
-    open_existing.add_argument("file_id")
-
-    create = sub.add_parser(
-        "create",
-        help="explicitly create a new override seed; never replace existing data",
-    )
-    create.add_argument("file_id")
-
-    edit = sub.add_parser(
-        "open-edit",
-        help="open managed files in place; explicitly create overridable files",
-    )
-    edit.add_argument("file_id")
-
-    resolve = sub.add_parser(
-        "resolve",
-        help="backwards-compatible alias for inspect; --create explicitly seeds",
-    )
-    resolve.add_argument("file_id")
-    resolve.add_argument(
-        "--create",
-        action="store_true",
-        help="explicitly create a new override if none exists; never overwrite",
-    )
+    for name, help_text in (
+        ("path", "print the live user config path for an indexed ID"),
+        ("inspect", "alias for path"),
+        ("open", "alias for path"),
+        ("resolve", "alias for path"),
+        ("create", "ensure the user config exists from core defaults and print its path"),
+        ("open-edit", "ensure the user config exists and print the file to edit"),
+    ):
+        cmd = sub.add_parser(name, help=help_text)
+        cmd.add_argument("file_id")
 
     menus = sub.add_parser("menus", help="generate or verify Setup menu TOMLs")
-    menus.add_argument(
-        "--output",
-        type=pathlib.Path,
-        required=True,
-        help="directory for generated Elephant menus",
-    )
+    menus.add_argument("--output", type=pathlib.Path, required=True)
     menus.add_argument(
         "--home-template",
         "--config-home-template",
         dest="home_template",
         default=None,
-        help=(
-            "icon config-home prefix; use '{{CONFIG_HOME}}' for generated "
-            "source files and omit for live output. Legacy '{{HOME}}' is "
-            "normalized to '{{CONFIG_HOME}}'."
-        ),
+        help="core path template for generated source menus (use '{{CORE_HOME}}')",
     )
-    menus.add_argument(
-        "--check",
-        action="store_true",
-        help="compare instead of writing; exit 1 when a menu is missing or stale",
-    )
+    menus.add_argument("--check", action="store_true", help="compare instead of writing")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-
     try:
-        if args.config_home:
-            config_home = _absolute_lexical(
-                args.config_home.expanduser(), where="--config-home"
-            )
-        else:
-            config_home = config_home_dir()
-        index_path = (args.index or default_index_path(config_home)).expanduser()
-        overrides_root = overrides_home_dir(config_home)
-        index = load_index(index_path, config_home)
+        home = home_dir()
+        config_home = (
+            _absolute_lexical(args.config_home.expanduser(), where="--config-home")
+            if args.config_home
+            else config_home_dir()
+        )
+        core_home = (
+            _absolute_lexical(args.core_home.expanduser(), where="--core-home")
+            if args.core_home
+            else core_home_dir(home=home)
+        )
+        index_path = (
+            _absolute_lexical(args.index.expanduser(), where="--index")
+            if args.index
+            else default_index_path(core_home)
+        )
         if args.command == "validate":
-            check_override_tree(overrides_root)
+            index = load_index(index_path, config_home, check_files=True)
             print(
                 f"configuration index OK: {len(index.categories)} categories, "
                 f"{len(index.files_by_id)} files"
             )
             return 0
-        if args.command in {"inspect", "open", "create", "open-edit", "resolve"}:
-            command = args.command
-            file_id = args.file_id
-            config_file = resolve_file(index, file_id)
-            check_override_tree(overrides_root)
-            if command == "inspect":
-                print(inspect_override(config_file, config_home, overrides_root))
-                return 0
-            if command == "open":
-                print(open_existing_override(config_file, config_home, overrides_root))
-                return 0
-            if command == "create":
-                print(create_override(config_file, config_home, overrides_root))
-                return 0
-            if command == "open-edit":
-                print(open_edit(config_file, config_home, overrides_root))
-                return 0
-            # Backwards-compatible ``resolve``: inspection is side-effect free;
-            # creation requires the explicit --create flag (or `create`).
-            if getattr(args, "create", False):
-                print(create_override(config_file, config_home, overrides_root))
-            else:
-                print(inspect_override(config_file, config_home, overrides_root))
-            return 0
         if args.command == "menus":
-            home_template = args.home_template
-            if home_template is None:
-                home_template = str(config_home)
+            index = load_index(index_path, config_home, check_files=False)
+            template = args.home_template or str(core_home)
             problems = write_menus(
                 index,
-                args.output.expanduser(),
-                home_template,
+                _absolute_lexical(args.output.expanduser(), where="--output"),
+                template,
                 check=args.check,
             )
             if problems:
@@ -575,13 +328,23 @@ def main(argv: list[str] | None = None) -> int:
             if args.check:
                 print("Setup menus OK")
             return 0
+        if args.command in {"path", "inspect", "open", "resolve", "create", "open-edit"}:
+            index = load_index(index_path, config_home, check_files=False)
+            config_file = resolve_file(index, args.file_id)
+            if args.command in {"create", "open-edit"}:
+                target = ensure_user_config(config_file, config_home, core_home)
+            else:
+                target = config_home.joinpath(
+                    *pathlib.PurePosixPath(config_file.path).parts
+                )
+            print(target)
+            return 0
     except ConfigError as exc:
         print(f"znertia-config: error: {exc}", file=sys.stderr)
         return 2
     except OSError as exc:
         print(f"znertia-config: error: {exc}", file=sys.stderr)
         return 2
-
     parser.error(f"unsupported command: {args.command}")
     return 2
 

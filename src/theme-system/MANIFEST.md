@@ -1,13 +1,13 @@
 # Theme system — complete manifest
 
-This manifest inventories the runtime theme system at `~/.config/theme-system/`.
+This manifest inventories the runtime theme system at `~/.local/share/znertia/theme-system/`.
 
 The implementation is lightweight: one Python standard-library engine, one compatibility theme-selector wrapper, generated output files, state files, backups, and documentation. Walker is the active menu frontend; Wofi files are retained only as rollback artifacts. Walker and Elephant are user-local upstream release binaries with user systemd services; there is no system package install, no external theme manager, no custom daemon, and no root/system-wide change.
 
 ## Created directory tree
 
 ```text
-~/.config/theme-system/
+~/.local/share/znertia/theme-system/
 ├── themes/
 │   ├── nord/
 │   │   ├── colors.toml
@@ -198,8 +198,8 @@ These are derived and must never be edited by hand. Each is rendered from its ma
 | `~/.config/elephant/menus/theme-system-wallpapers.toml` | New managed symlink to `generated/elephant/wallpaper-selector.toml`. |
 | `~/.config/elephant/menus/control-style.toml` | Style entries have no subtext descriptions; Wallpaper opens the generated active-theme wallpaper selector. |
 | `~/.config/walker/config.toml` | Added Escape-to-back binding for `menus:theme-system-wallpapers`. |
-| `~/.config/system-control/bin/control-center-action` | Added `wallpaper:<theme>:<file>` dispatch to `theme-engine.py wallpaper-set`. |
-| `~/.config/system-control/bin/control-center-status` | Added wallpaper-entry active status; `theme-state` now reports the resolved image name. |
+| `~/.local/share/znertia/system-control/bin/control-center-action` | Added `wallpaper:<theme>:<file>` dispatch to `theme-engine.py wallpaper-set`. |
+| `~/.local/share/znertia/system-control/bin/control-center-status` | Added wallpaper-entry active status; `theme-state` now reports the resolved image name. |
 | `icons/adapters/walker/menu-map.toml` | Style entry label updated from `Wallpaper` to `Wallpapers`. |
 
 Unchanged and verified:
@@ -218,7 +218,7 @@ SUPER + CTRL + T    Walker theme selector
 SUPER + L           Hyprlock
 ```
 
-Hyprland bindings use the small entry points in `~/.config/system-control/bin/`. `theme-system/bin/theme-selector` remains as a compatibility wrapper.
+Hyprland bindings use the small entry points in `~/.local/share/znertia/system-control/bin/`. `theme-system/bin/theme-selector` remains as a compatibility wrapper.
 
 ## Validation and runtime tests performed
 
@@ -252,7 +252,7 @@ No schema change was proposed or made. The existing 19-key semantic palette sche
 See `README.md` for exact commands. The short form is:
 
 ```bash
-~/.config/theme-system/bin/theme-engine.py rollback
+~/.local/share/znertia/theme-system/bin/theme-engine.py rollback
 ```
 
 Full removal is documented in `README.md` under “Full removal back to the original pre-runtime state”.

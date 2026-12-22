@@ -7,7 +7,7 @@ StartLimitBurst=5
 [Service]
 Type=simple
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/.config/theme-system/bin/theme-wallpaper-service
+ExecStart=%h/.local/share/znertia/theme-system/bin/theme-wallpaper-service
 Restart=on-failure
 RestartSec=3s
 

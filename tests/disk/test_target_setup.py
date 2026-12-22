@@ -79,6 +79,39 @@ class TargetSetupTests(unittest.TestCase):
             self.assertTrue(link.is_symlink())
             self.assertTrue((home / ".local/state/znertia/install.log").is_file())
 
+
+    def test_update_state_uses_build_channel_and_revision_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            state = root / "state"
+            repo.mkdir()
+            revision = "a" * 40
+            (repo / ".znertia-revision").write_text(revision + "\n", encoding="utf-8")
+            (repo / ".znertia-channel").write_text("develop\n", encoding="utf-8")
+            from installer.disk.system_config import read_build_channel
+
+            self.assertTrue(
+                target_setup._seed_update_state(
+                    state_dir=state,
+                    repo_root=repo,
+                    channel=read_build_channel(repo),
+                )
+            )
+            import json
+
+            payload = json.loads((state / "update-state.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload["channel"], "develop")
+            self.assertEqual(payload["installed_revision"], revision)
+            self.assertEqual(payload["installed_revisions"], {"develop": revision})
+            self.assertFalse(
+                target_setup._seed_update_state(
+                    state_dir=state,
+                    repo_root=repo,
+                    channel="develop",
+                )
+            )
+
     def test_incomplete_payload_fails_without_deploy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

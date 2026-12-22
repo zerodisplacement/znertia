@@ -525,7 +525,7 @@ def _greeter_command(
 
 def _active_theme(home: Path | None, fallback: str | None) -> str:
     if home is not None:
-        state = home / ".config" / "theme-system" / "state" / "current-theme"
+        state = home / ".local" / "state" / "znertia" / "theme" / "state" / "current-theme"
         try:
             value = state.read_text(encoding="utf-8").strip()
         except OSError:
@@ -540,7 +540,9 @@ def _active_theme(home: Path | None, fallback: str | None) -> str:
 def _load_palette(home: Path | None, theme: str) -> dict[str, dict[str, str]]:
     if home is None or not THEME_RE.fullmatch(theme):
         return DEFAULT_PALETTE
-    path = home / ".config" / "theme-system" / "themes" / theme / "colors.toml"
+    user_path = home / ".config" / "theme-system" / "themes" / theme / "colors.toml"
+    core_path = home / ".local" / "share" / "znertia" / "theme-system" / "themes" / theme / "colors.toml"
+    path = user_path if user_path.is_file() else core_path
     try:
         with path.open("rb") as handle:
             doc = tomllib.load(handle)
@@ -569,14 +571,18 @@ def _load_palette(home: Path | None, theme: str) -> dict[str, dict[str, str]]:
 def _load_font_mono(home: Path | None) -> str:
     if home is None:
         return "monospace"
-    root = home / ".config" / "theme-system"
-    state = root / "state" / "font"
+    root = home / ".local" / "share" / "znertia" / "theme-system"
+    user_root = home / ".config" / "theme-system"
+    state = home / ".local" / "state" / "znertia" / "theme" / "state" / "font"
     try:
         font_id = state.read_text(encoding="utf-8").strip()
     except OSError:
         font_id = ""
+    registry = user_root / "fonts" / "fonts.toml"
+    if not registry.is_file():
+        registry = root / "fonts" / "fonts.toml"
     try:
-        with (root / "fonts" / "fonts.toml").open("rb") as handle:
+        with registry.open("rb") as handle:
             doc = tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError):
         return "monospace"
@@ -634,7 +640,7 @@ def _greeter_css(
     """Return the stylesheet and a human-readable source description."""
 
     if home is not None:
-        generated = home / ".config" / "theme-system" / "generated" / "greetd" / "gtkgreet.css"
+        generated = home / ".local" / "share" / "znertia" / "theme-system" / "generated" / "greetd" / "gtkgreet.css"
         try:
             text = generated.read_text(encoding="utf-8")
         except OSError:

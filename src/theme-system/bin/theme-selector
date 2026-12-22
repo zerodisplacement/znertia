@@ -2,4 +2,5 @@
 # Compatibility entry point for the theme selector.
 # The active selector is Walker's native "theme-selector" Elephant menu.
 set -eu
-exec "${XDG_CONFIG_HOME:-$HOME/.config}/system-control/bin/open-theme-selector"
+CORE_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/znertia"
+exec "$CORE_HOME/system-control/bin/open-theme-selector"

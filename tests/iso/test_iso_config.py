@@ -179,6 +179,8 @@ class IsoHooksTests(unittest.TestCase):
         self.assertIn("date -u -R", payload)
         self.assertIn("--download-only --reinstall install", payload)
         self.assertIn('chmod 0644 "$REPO_ROOT/Packages" "$REPO_ROOT/Release"', payload)
+        self.assertIn("/usr/share/fonts/truetype/znertia", payload)
+        self.assertIn("fc-cache -f", payload)
 
         branding = (hooks_dir / "0400-znertia-live-branding.chroot").read_text(encoding="utf-8")
         self.assertIn("/usr/share/znertia/src/branding/plymouth/znertia", branding)
@@ -314,13 +316,21 @@ class LiveSessionAndSetupTests(unittest.TestCase):
                 "[Install]\nWantedBy=graphical-session.target\n",
                 encoding="utf-8",
             )
+            (unit_dir / "four.service").write_text(
+                "[Unit]\nDescription=four\n[Service]\n"
+                "Environment=PATH=/usr/bin:/bin\n"
+                "Environment=ZNERTIA_THEME=nord\n"
+                "ExecStart=/bin/true\n"
+                "[Install]\nWantedBy=default.target\n",
+                encoding="utf-8",
+            )
             enabled = module.enable_user_units(home)
-            self.assertEqual(enabled, ["one.service"])
+            self.assertEqual(enabled, ["four.service", "one.service"])
             link = unit_dir / "default.target.wants" / "one.service"
             self.assertTrue(link.is_symlink())
             self.assertEqual(link.resolve(), (unit_dir / "one.service").resolve())
             # Idempotent on rerun.
-            self.assertEqual(module.enable_user_units(home), ["one.service"])
+            self.assertEqual(module.enable_user_units(home), ["four.service", "one.service"])
 
             # A regular file at the enablement path is never clobbered.
             link.unlink()

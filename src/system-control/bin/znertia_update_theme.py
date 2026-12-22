@@ -10,7 +10,7 @@ through instead of an opaque approximation.
 Engine discovery order:
 
 1. ``ZNERTIA_THEME_ENGINE`` environment variable.
-2. The live theme system at ``~/.config/theme-system/bin/theme-engine.py``.
+2. The live theme system at ``~/.local/share/znertia/theme-system/bin/theme-engine.py``.
 3. ``ZNERTIA_SOURCE_DIR`` / the znertia checkout next to this file.
 4. Basic curses colours if the theme system is unavailable.
 
@@ -118,14 +118,14 @@ def _engine_candidates() -> list[pathlib.Path]:
     env = os.environ.get("ZNERTIA_THEME_ENGINE", "").strip()
     if env:
         candidates.append(pathlib.Path(env).expanduser())
-    candidates.append(HOME / ".config" / "theme-system" / "bin" / "theme-engine.py")
+    candidates.append(pathlib.Path(os.environ.get("XDG_DATA_HOME", HOME / ".local" / "share")) / "znertia" / "theme-system" / "bin" / "theme-engine.py")
     source = os.environ.get("ZNERTIA_SOURCE_DIR", "").strip()
     if source:
         candidates.append(
             pathlib.Path(source).expanduser() / "src" / "theme-system" / "bin" / "theme-engine.py"
         )
     here = pathlib.Path(__file__).resolve()
-    # Live layout: ~/.config/system-control/bin/ -> ~/.config/theme-system/...
+    # Live layout: ~/.local/share/znertia/system-control/bin/ -> ~/.local/share/znertia/theme-system/...
     # Repo layout: <root>/src/system-control/bin/ -> <root>/src/theme-system/...
     for parent in here.parents:
         candidates.append(parent / "theme-system" / "bin" / "theme-engine.py")

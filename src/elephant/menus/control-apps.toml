@@ -1,14 +1,14 @@
 name = "control-apps"
 name_pretty = "Apps"
 description = "Application discovery and launching"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.apps.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.apps.png"
 parent = "control-center"
 fixed_order = true
 hide_from_providerlist = true
-action = "$HOME/.config/system-control/bin/control-center-action %VALUE%"
+action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Application launcher"
-icon = "{{HOME}}/.config/theme-system/generated/icons/current/menu.apps.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.apps.png"
 keywords = ["apps", "launch", "drun"]
 value = "launcher"

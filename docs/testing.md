@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **656 tests** (verified on 2026-12-22 with
+The current suite contains **678 tests** (verified on 2026-12-22 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
 library (tests that inspect a throwaway ISO, verify PGP tags, or exercise the
 real APT solver skip when the optional tool is unavailable). It does not
@@ -72,12 +72,15 @@ Covered:
 - `render-package-lists.py`, `fetch-runtime-payload.py` caching/checksum
   failure, `verify-iso.py` checksum/structure checks on a throwaway xorriso
   image, and `build.sh` prerequisite/path/clean safety;
-- target-disk installer: read-only disk discovery, mounted/read-only/held/small
-  and live-installation-medium rejection, partition layout and confirmation
+- target-disk/partition installer: read-only disk and partition discovery,
+  mounted/read-only/held/small and live-installation-medium rejection, ESP
+  detection, whole-disk and existing-partition plan and confirmation
   validation, target config generation (hostname, timezone, locale, keyboard),
   user and root password secret handling, EFI-variable bind mount for UEFI
   NVRAM boot entries, command sequence and mount cleanup on failure, backend
-  CLI and TUI compatibility checks, and chroot target deployment;
+  CLI and borderless responsive TUI rendering/target selection/pickers,
+  partition-mode preservation of other partitions and existing ESP, chroot
+  target deployment and locale/keyboard render tokens;
 - hybrid USB boot verification: BIOS GRUB and UEFI El Torito entries plus
   MBR/GPT EFI System Partition boot layout in `verify-iso.py`;
 - target-disk Btrfs layout (`@`, `@home`, `@snapshots`), installed update
@@ -164,7 +167,7 @@ acceptance remains pending on ANTON.
 | New Btrfs ISO install | Target disk uses `@`, `@home`, `@snapshots`; update helper/policy/timer/state seeded; installed system boots standalone | Implementation/unit-tested; not yet rebuilt into ISO or verified in QEMU (pending final implementation batch) |
 | Whole-distro update lifecycle | Fresh ISO install → signed/dev verified update → package/runtime changes → preserved user edit/override → interrupted update recovery → rollback → reboot verification → second check up-to-date | Implemented and unit-tested with fakes/local repos; QEMU acceptance pending on the new ISO. Rollback success must not be reported until boot verification passes |
 | Complete offline target-disk install | Explicit disk selection + confirmation installs base/desktop/user/root password/timezone/locale/bootloader and boots independently | Verified in QEMU/OVMF 2026-12-20 on 20 GiB `/dev/vda` from a USB-storage ISO: timezone/keyboard/locale pickers, hostname, full name, user and root password setup, `ERASE /dev/vda` confirmation, install completion, and automatic installed-disk UEFI boot to greetd login and Hyprland desktop; physical hardware pending on ANTON |
-| Manual partitioning/encryption/LVM/RAID/dual-boot | Not implemented; fixed automatic GPT layout only | Explicitly unsupported |
+| Manual partitioning/encryption/LVM/RAID | Not implemented; whole-disk automatic GPT layout or UEFI install to an existing Linux partition using the disk's existing ESP | Explicitly unsupported beyond those two guided modes |
 
 ## Acceptance test
 

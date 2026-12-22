@@ -65,6 +65,7 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertTrue(caps["existing_installer_offline_mode"])
         self.assertTrue(caps["kiosk_installer_ui"])
         self.assertTrue(caps["disk_partitioning"])
+        self.assertTrue(caps["partition_install"])
         self.assertTrue(caps["target_disk_install"])
         self.assertTrue(caps["bootloader_installation"])
         self.assertTrue(caps["user_account_creation"])

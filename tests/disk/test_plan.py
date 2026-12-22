@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from installer.disk.devices import DiskError, DiskInfo
+from installer.disk.devices import DiskError, DiskInfo, PartitionInfo
 from installer.disk.plan import (
     InstallPlan,
     confirmation_phrase,
@@ -173,6 +173,80 @@ class PlanValidationTests(unittest.TestCase):
         self.assertEqual(backend["root_password"], "root-horse")
         rebuilt = InstallPlan.from_dict(backend)
         self.assertEqual(rebuilt, plan)
+
+    def test_partition_plan_validation_and_serialization(self) -> None:
+        parent = disk()
+        esp = PartitionInfo(
+            name="sda1",
+            path="/dev/sda1",
+            disk_name="sda",
+            disk_path="/dev/sda",
+            disk_model="Example SSD",
+            disk_size_bytes=20 * 1024 ** 3,
+            size_bytes=512 * 1024 ** 2,
+            fstype="vfat",
+            part_type="c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+        )
+        target = PartitionInfo(
+            name="sda3",
+            path="/dev/sda3",
+            disk_name="sda",
+            disk_path="/dev/sda",
+            disk_model="Example SSD",
+            disk_size_bytes=20 * 1024 ** 3,
+            size_bytes=18 * 1024 ** 3,
+            fstype="ext4",
+            part_type="0fc63daf-8483-4772-8e79-3d69d8477de4",
+        )
+        plan = InstallPlan(
+            disk_name="sda",
+            disk_path="/dev/sda",
+            disk_model="Example SSD",
+            disk_size_bytes=20 * 1024 ** 3,
+            confirmation="ERASE /dev/sda3",
+            username="alice",
+            full_name="Alice Example",
+            hostname="znertia",
+            password="correct-horse",
+            root_password="root-horse",
+            target_kind="partition",
+            partition_name="sda3",
+            partition_path="/dev/sda3",
+            partition_size_bytes=18 * 1024 ** 3,
+            partition_fstype="ext4",
+            esp_name="sda1",
+            esp_path="/dev/sda1",
+            esp_size_bytes=512 * 1024 ** 2,
+        )
+        self.assertEqual(validate_plan(plan, disks=[parent], partitions=[esp, target]), parent)
+        self.assertEqual(plan.target_path, "/dev/sda3")
+        self.assertEqual(plan.target_size_bytes, 18 * 1024 ** 3)
+        rebuilt = InstallPlan.from_dict(plan.to_dict(include_secret=True))
+        self.assertEqual(rebuilt.target_kind, "partition")
+        self.assertEqual(rebuilt.partition_path, "/dev/sda3")
+        self.assertEqual(rebuilt.esp_path, "/dev/sda1")
+        with self.assertRaises(DiskError) as raised:
+            validate_plan(
+                plan_for(parent, target_kind="partition", partition_name="sda3",
+                         partition_path="/dev/sda3", partition_size_bytes=18 * 1024 ** 3,
+                         esp_name="sda1", esp_path="/dev/sda1", confirmation="ERASE /dev/sda"),
+                disks=[parent],
+                partitions=[esp, target],
+            )
+        self.assertIn("ERASE /dev/sda3", str(raised.exception))
+        with self.assertRaises(DiskError):
+            validate_plan(plan, disks=[parent], partitions=[esp])
+        mounted_target = PartitionInfo(
+            name="sda3", path="/dev/sda3", disk_name="sda", disk_path="/dev/sda",
+            disk_model="Example SSD", disk_size_bytes=20 * 1024 ** 3,
+            size_bytes=18 * 1024 ** 3, fstype="ext4",
+            part_type="0fc63daf-8483-4772-8e79-3d69d8477de4",
+            mounted=("mounted at /mnt/data",),
+        )
+        with self.assertRaises(DiskError):
+            validate_plan(plan, disks=[parent], partitions=[esp, mounted_target])
+        with self.assertRaises(DiskError):
+            validate_plan(plan, disks=[parent], partitions=[target])  # no ESP
 
 
 if __name__ == "__main__":

@@ -174,6 +174,72 @@ class DeviceDiscoveryTests(unittest.TestCase):
     def test_missing_sysfs_returns_empty(self) -> None:
         self.assertEqual(discover_disks(sys_block_root=Path("/nonexistent")), [])
 
+    def test_partition_discovery_identifies_esp_and_eligibility(self) -> None:
+        from installer.disk.devices import (
+            discover_partitions,
+            esp_for_disk,
+            find_partition,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            block = make_disk(
+                root,
+                "sda",
+                gib=200,
+                partitions=(1, 2, 3, 4, 5),
+                partition_majmin={1: "8:1", 2: "8:2", 3: "8:3", 4: "8:4", 5: "8:5"},
+            )
+            sizes = {1: 0.5, 2: 16, 3: 120, 4: 4, 5: 60}
+            for number, gib in sizes.items():
+                part = block / f"sda{number}"
+                (part / "size").write_text(
+                    str(int(gib * 1024 * 1024 * 1024 // 512)) + "\n", encoding="utf-8"
+                )
+                (part / "ro").write_text("0\n", encoding="utf-8")
+            (root / "proc" / "self").mkdir(parents=True)
+            (root / "proc" / "self" / "mountinfo").write_text(
+                "100 1 8:1 / /boot/efi rw - vfat /dev/sda1 rw\n"
+                "101 1 8:2 / /mnt/old rw - ext4 /dev/sda2 rw\n",
+                encoding="utf-8",
+            )
+            (root / "proc" / "swaps").write_text(
+                "Filename Type Size Used Priority\n/dev/sda4 partition 1024 0 -1\n",
+                encoding="utf-8",
+            )
+            metadata = {
+                "sda1": ("vfat", "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"),
+                "sda2": ("ext4", "0fc63daf-8483-4772-8e79-3d69d8477de4"),
+                "sda3": ("ext4", "0fc63daf-8483-4772-8e79-3d69d8477de4"),
+                "sda4": ("btrfs", "0fc63daf-8483-4772-8e79-3d69d8477de4"),
+                "sda5": ("ntfs", "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"),
+            }
+            partitions = discover_partitions(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+                probe=lambda: metadata,
+            )
+            by_name = {part.name: part for part in partitions}
+            self.assertEqual(
+                sorted(by_name), ["sda1", "sda2", "sda3", "sda4", "sda5"]
+            )
+            self.assertTrue(by_name["sda1"].is_esp)
+            self.assertFalse(by_name["sda3"].is_esp)
+            self.assertEqual(by_name["sda3"].fstype, "ext4")
+            self.assertEqual(by_name["sda3"].size_bytes, 120 * 1024 ** 3)
+            self.assertTrue(by_name["sda3"].eligible)
+            # ESP is reserved for boot; mounted, too-small, swap, and other OS
+            # partitions are not valid root targets.
+            self.assertIn("EFI System Partition", " ".join(by_name["sda1"].ineligibility_reasons()))
+            self.assertIn("mounted", " ".join(by_name["sda2"].ineligibility_reasons()))
+            self.assertIn("swap", " ".join(by_name["sda4"].ineligibility_reasons()))
+            self.assertIn("too small", " ".join(by_name["sda4"].ineligibility_reasons()))
+            self.assertFalse(by_name["sda5"].eligible)
+            self.assertEqual(find_partition(partitions, "/dev/sda3"), by_name["sda3"])
+            self.assertEqual(esp_for_disk(partitions, "sda"), by_name["sda1"])
+
     def test_format_size_and_find_disk(self) -> None:
         self.assertEqual(format_size(20 * 1024 ** 3), "20.0 GiB")
         with tempfile.TemporaryDirectory() as tmp:

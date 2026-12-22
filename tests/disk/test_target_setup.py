@@ -58,6 +58,10 @@ class TargetSetupTests(unittest.TestCase):
                         str(payload),
                         "--theme",
                         "nord",
+                        "--locale",
+                        "hi_IN.UTF-8",
+                        "--keyboard-layout",
+                        "in",
                     ]
                 )
             self.assertEqual(code, 0, stderr.getvalue())
@@ -67,6 +71,10 @@ class TargetSetupTests(unittest.TestCase):
             self.assertEqual(runtime_call.call_args.kwargs["home"], home)
             self.assertEqual(deploy_call.call_args.kwargs["home"], home)
             self.assertEqual(deploy_call.call_args.kwargs["theme"], "nord")
+            deploy_env = deploy_call.call_args.kwargs["env"]
+            self.assertEqual(deploy_env["LANG"], "hi_IN.UTF-8")
+            self.assertEqual(deploy_env["LC_ALL"], "hi_IN.UTF-8")
+            self.assertEqual(deploy_env["XKB_DEFAULT_LAYOUT"], "in")
             link = home / ".config/systemd/user/default.target.wants/walker.service"
             self.assertTrue(link.is_symlink())
             self.assertTrue((home / ".local/state/znertia/install.log").is_file())

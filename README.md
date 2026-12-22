@@ -56,7 +56,7 @@ ZNERTIA is being prepared for its first public release. The repository contains 
 | Stage D - Deployment | Implemented, unit-tested | Manifest-driven planning/apply with conflict detection, backups, ownership state, and rollback. |
 | Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and configures graphical login (greetd + cage + gtkgreet). |
 | Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
-| Automated test suite | Passing locally | `656` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-22. |
+| Automated test suite | Passing locally | `678` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-22. |
 | Whole-distro system updates | Implemented, unit-tested | Verified staged revisions, phased helper transactions, signed `main` release tags, exact-commit `develop`, declared-only APT policy, preserved overrides/conflicts, migrations, and crash recovery; QEMU lifecycle acceptance pending. |
 | Btrfs snapshots and boot rollback | Implemented, unit-tested | New installs use Btrfs `@`/`@home`/`@snapshots`; rollback success requires reboot into the rollback subvolume and verification; QEMU acceptance pending on a new ISO. |
 | ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; GitHub Actions ISO build and VM smoke verification | Debian 13 amd64 UEFI live-build image with a monochrome offline disk installer, automatic GPT partitioning, account creation, full rootfs deployment, GRUB UEFI bootloader, and offline payload. Physical hardware acceptance pending. |
@@ -178,11 +178,13 @@ The [`.github/workflows/iso.yml`](.github/workflows/iso.yml) workflow builds
 the same image in a privileged `debian:trixie` container and uploads the ISO
 and SHA-256 checksum as workflow artifacts. It does not publish a release.
 
-**Important limitation:** the installer erases the selected whole disk using a
-fixed GPT layout; manual partitioning, encryption, LVM/RAID, dual-boot
-preservation, and Secure Boot key signing are not implemented. Physical
-hardware boot/install acceptance is still required before treating the image
-as release-ready.
+**Important limitation:** the installer can erase a selected whole disk using a
+fixed automatic GPT layout, or format one existing Linux partition on a UEFI
+system using that disk's existing EFI System Partition while preserving the
+other partitions. Custom manual partitioning, encryption, LVM/RAID, and
+Secure Boot ZNERTIA key signing are not implemented. Physical hardware
+boot/install acceptance is still required before treating the image as
+release-ready.
 
 ### Stable release channel (not yet published)
 

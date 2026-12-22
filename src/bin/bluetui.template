@@ -1,0 +1,4 @@
+#!/bin/sh
+# User-local bluetui launcher. The runtime is replaced by changing the
+# versioned directory behind ~/.local/share/bluetui/current.
+exec "{{HOME}}/.local/share/bluetui/current/bluetui" "$@"

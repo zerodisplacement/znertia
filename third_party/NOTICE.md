@@ -1,8 +1,11 @@
 # Third-party notices
 
-ZNERTIA does not vendor third-party binaries, application archives, provider
-libraries, or font files in this repository. Upstream software is fetched from
-its own release channel and recorded in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml).
+ZNERTIA keeps third-party application archives, provider libraries, and font
+files out of this repository; they are fetched from their upstream release
+channels and recorded in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml).
+The deliberate exception is the tiny patched one-form `gtkgreet` binary
+(`system/gtkgreet/gtkgreet-znertia`), built from the upstream source plus the
+patch in `src/login/gtkgreet-onestep.patch` and shipped under GPL-3.0-only.
 
 ## Upstream software referenced by the initial manifest
 
@@ -21,6 +24,9 @@ its own release channel and recorded in [`bootstrap/upstream.toml`](../bootstrap
 | JetBrainsMono Nerd Font | Terminal/UI font | User-local font bundle | SIL Open Font License 1.1 |
 | Lucide icons | Interface icons | Source assets under theme system | ISC, see `src/theme-system/icons/LICENSES/lucide-ISC.txt` |
 | Feather icons | Derived interface icons | Source assets under theme system | MIT, see `src/theme-system/icons/LICENSES/feather-MIT.txt` |
+| gtkgreet (one-form patch) | Login greeter | Bundled patched build from `src/login/gtkgreet-onestep.patch` | GPL-3.0-only; upstream gtkgreet source + patch in `src/login/` |
+| bluetui | Bluetooth TUI runtime | User-local release (raw binary, fetched) | GPL-3.0-only |
+| nmrs-tui | NetworkManager Wi-Fi TUI runtime | User-local release (raw binary, fetched) | GPL-3.0-only |
 
 ## Current license files
 
@@ -35,6 +41,8 @@ notice records the expected provenance.
 ## Rules
 
 1. Do not commit third-party binaries, archives, provider libraries, or fonts.
+   The only audited exception is the patched `system/gtkgreet/gtkgreet-znertia`
+   binary whose source patch and GPL-3.0-only licence record live in this tree.
 2. Record the upstream version, source, checksum, and license before enabling a
    runtime in bootstrap.
 3. Preserve upstream license text verbatim when source assets are imported.

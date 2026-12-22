@@ -54,6 +54,8 @@ class RuntimeReport:
 
 
 def _archive_kind(spec: RuntimeSpec | FontSpec, url: str) -> str:
+    if getattr(spec, "kind", "") == "raw-binary":
+        return "raw"
     name = (spec.archive or url).lower()
     for suffix, kind in (
         (".tar.gz", "tar"),
@@ -425,6 +427,48 @@ def _install_versioned(
     logger.ok(f"installed runtime {spec.name} {spec.version}")
 
 
+def _install_raw_binary(
+    spec: RuntimeSpec,
+    *,
+    home: Path,
+    cache_dir: Path,
+    logger: Logger,
+    local_archive: Path | None = None,
+) -> None:
+    """Install a directly-downloaded executable into its versioned directory."""
+
+    root = expand_path(spec.install_root, home)
+    version = root / spec.version
+    current = expand_path(spec.current_link, home)
+    if version.exists():
+        binary = version / spec.command
+        if binary.is_file():
+            os.chmod(binary, 0o755)
+            _replace_symlink(current, version)
+            logger.info(f"runtime already installed: {spec.name} {spec.version}")
+            return
+        shutil.rmtree(version)
+
+    archive, _kind = _download_archive(
+        spec, cache_dir, logger, local_archive=local_archive
+    )
+    staging = root / f".{spec.version}.znertia-new"
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    try:
+        target = staging / spec.command
+        shutil.copyfile(archive, target)
+        os.chmod(target, 0o755)
+        root.mkdir(parents=True, exist_ok=True)
+        os.replace(staging, version)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    _replace_symlink(current, version)
+    logger.ok(f"installed runtime {spec.name} {spec.version}")
+
+
 def _install_provider(
     spec: RuntimeSpec,
     *,
@@ -466,6 +510,15 @@ def install_runtime_spec(
 ) -> None:
     if spec.kind == "provider":
         _install_provider(
+            spec,
+            home=home,
+            cache_dir=cache_dir,
+            logger=logger,
+            local_archive=local_archive,
+        )
+        return
+    if spec.kind == "raw-binary":
+        _install_raw_binary(
             spec,
             home=home,
             cache_dir=cache_dir,

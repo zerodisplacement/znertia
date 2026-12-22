@@ -42,9 +42,13 @@ offline_runtime_payload = true
 existing_installer_offline_mode = true
 kiosk_installer_ui = true
 # The disk installer copies the complete live Debian/ZNERTIA root filesystem
-# to the explicitly confirmed target disk, creates the account, configures
-# services/bootloader, and deploys the desktop user configuration offline.
+# to the explicitly confirmed target disk (automatic GPT layout) or to an
+# explicitly confirmed existing Linux partition on UEFI systems (using that
+# disk's existing EFI System Partition and leaving other partitions intact),
+# creates the account, configures services/bootloader, and deploys the desktop
+# user configuration offline.
 disk_partitioning = true
+partition_install = true
 target_disk_install = true
 bootloader_installation = true
 user_account_creation = true
@@ -57,7 +61,7 @@ signed_stable_releases = true
 
 [limitations]
 items = [
-    "The installer erases the selected whole disk using a fixed GPT layout (1 MiB BIOS boot, 512 MiB EFI System FAT32, remaining Btrfs root with @, @home, and @snapshots subvolumes) after the exact ERASE <device> confirmation; manual/custom partitioning, encryption, LVM, RAID, and dual-boot preservation are not implemented.",
+    "The installer supports two explicit targets after the exact ERASE <device> confirmation: a whole disk using a fixed GPT layout (1 MiB BIOS boot, 512 MiB EFI System FAT32, remaining Btrfs root with @, @home, and @snapshots subvolumes), or one existing Linux partition on a UEFI system using that disk's existing EFI System Partition while preserving all other partitions. Custom manual partitioning, disk encryption, LVM, and RAID are not implemented.",
     "UEFI boot is the supported installed boot path; a BIOS grub-install attempt is made when i386-pc GRUB modules are present but UEFI is the verified target.",
     "Secure Boot uses live-build best-effort shim/GRUB packages and Debian-signed GRUB/shim packages on the installed target; no ZNERTIA key signing is implemented.",
     "The build requires Debian 13 (trixie) amd64 with trixie-backports enabled and root (or sudo) for live-build.",

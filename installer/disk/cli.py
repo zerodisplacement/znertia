@@ -81,8 +81,13 @@ def cmd_install(args: argparse.Namespace) -> int:
     progress = Progress(emit=lambda line: print(line, flush=True))
     try:
         plan_data = _load_json(_read_plan_text(args.plan))
-        if args.expected_disk and plan_data.get("disk_path") != args.expected_disk:
-            raise DiskError("plan disk does not match --expected-disk")
+        target_path = (
+            plan_data.get("partition_path")
+            if plan_data.get("target_kind") == "partition"
+            else plan_data.get("disk_path")
+        )
+        if args.expected_disk and target_path != args.expected_disk:
+            raise DiskError("plan target does not match --expected-disk")
         plan = InstallPlan.from_dict(plan_data)
         executor = Executor(Runner())
         run_disk_install(plan, executor=executor, progress=progress)

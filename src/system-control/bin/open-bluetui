@@ -1,0 +1,30 @@
+#!/bin/sh
+# Waybar Bluetooth click: ensure BlueZ is running, then open bluetui in a floating Foot window.
+# bluetui exits immediately with ENXIO if bluetoothd is not active, so start it on demand.
+set -eu
+
+if ! systemctl is-active --quiet bluetooth; then
+    systemctl start bluetooth >/dev/null 2>&1 || true
+fi
+
+# Wait briefly for the org.bluez D-Bus service to become ready before connecting.
+i=0
+while [ "$i" -lt 30 ]; do
+    if timeout 1 bluetoothctl show </dev/null >/dev/null 2>&1; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 0.1
+done
+
+bluetui_bin="$HOME/.local/bin/bluetui"
+if [ ! -x "$bluetui_bin" ]; then
+    bluetui_bin=$(command -v bluetui 2>/dev/null || true)
+fi
+if [ -z "$bluetui_bin" ]; then
+    echo "open-bluetui: bluetui is not installed" >&2
+    exit 1
+fi
+
+exec foot --app-id=bluetui-float --window-size-pixels=960x605 \
+    -o colors-dark.alpha=0.75 -e "$bluetui_bin"

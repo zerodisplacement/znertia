@@ -1,0 +1,54 @@
+#!/bin/sh
+# Launch the installer in a small, translucent, centred Foot window.
+# Hyprland supplies the floating/centred placement via the znertia-installer
+# app-id window rules; Foot's alpha override makes the desktop background
+# visible through the terminal at 75% opacity.
+set -eu
+
+installer="$HOME/.config/znertia-installer/bin/znertia-installer"
+if [ ! -x "$installer" ]; then
+    printf 'znertia-installer: launcher not found: %s\n' "$installer" >&2
+    exit 1
+fi
+
+# Size the window from the focused monitor, with sane bounds so the TUI never
+# drops below its 70x20 minimum or becomes unnecessarily large.
+geometry=$(python3 - <<'PY'
+import json
+import shutil
+import subprocess
+
+fallback = "960x605"
+if not shutil.which("hyprctl"):
+    print(fallback)
+    raise SystemExit
+
+try:
+    output = subprocess.check_output(
+        ["hyprctl", "monitors", "-j"], text=True, timeout=2
+    )
+    monitors = json.loads(output)
+    monitor = next((item for item in monitors if item.get("focused")), monitors[0])
+    width = int(monitor["width"])
+    height = int(monitor["height"])
+except Exception:
+    print(fallback)
+    raise SystemExit
+
+window_width = max(760, min(1120, round(width * 0.50)))
+window_height = max(520, min(700, round(height * 0.56)))
+print(f"{window_width}x{window_height}")
+PY
+)
+
+if command -v foot >/dev/null 2>&1; then
+    exec foot \
+        -a znertia-installer \
+        -o 'colors-dark.alpha=0.75' \
+        -T 'ZNERTIA Software' \
+        -w "$geometry" \
+        -e "$installer" "$@"
+fi
+
+# No graphical terminal available: still run the TUI in the current terminal.
+exec "$installer" "$@"

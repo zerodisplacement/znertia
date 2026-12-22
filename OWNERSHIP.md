@@ -48,7 +48,7 @@ Existing overrides stay at `<config-home>/znertia/overrides`. See
 | Theme output | `~/.config/theme-system/generated/` | `generated` | Never committed |
 | Theme state | `~/.config/theme-system/state/` | `state` | Preserved locally |
 | Theme backups | `~/.config/theme-system/backups/` | `state` | Preserved locally |
-| Package TUI installer | `~/.config/znertia-installer/{bin,lib,tests}` | `source` | `src/installer/` |
+| Package TUI installer | `~/.config/znertia-installer/` (`bin`, `lib`, `tests`, `README.md`) | `source` | `src/znertia-installer/` |
 | Package TUI backups | `~/.config/znertia-installer/.backups/` | `state` | Preserved locally |
 | Fresh-system installer | Release checkout, not a live config path | `source` | `install.sh`, `installer/` |
 | Neovim integration | `~/.config/nvim/lua/plugins/theme-system.lua` | `source` | `src/nvim/lua/plugins/` |
@@ -109,5 +109,9 @@ Existing overrides stay at `<config-home>/znertia/overrides`. See
 - Caches, logs, `__pycache__`, compiled Python.
 - Credentials, tokens, keys, `.netrc`, auth files, keyrings.
 - Browser profiles, Flatpak data, Trash, NetworkManager connections.
-- Third-party binaries, provider `.so` files, font files, archives.
+- Third-party binaries, provider `.so` files, font files, archives, and
+  runtime assets (the single deliberate exception is the 100 KiB locally built
+  GPL-3.0 one-form greeter `system/gtkgreet/gtkgreet-znertia`, built from the
+  source patch in `src/login/gtkgreet-onestep.patch` because a patched greeter
+  cannot be fetched from Debian's package archive).
 - Machine-specific host, network, storage, locale, and backlight settings.

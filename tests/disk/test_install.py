@@ -11,6 +11,24 @@ from installer.disk.plan import InstallPlan, confirmation_phrase
 from installer.lib.runner import CommandResult
 
 
+def add_partition(
+    root: Path,
+    disk_name: str,
+    number: int,
+    size_bytes: int,
+    *,
+    majmin: str,
+    read_only: bool = False,
+) -> None:
+    base = root / "sys" / "block" / disk_name
+    part = base / f"{disk_name}p{number}" if disk_name[-1:].isdigit() else base / f"{disk_name}{number}"
+    part.mkdir(parents=True, exist_ok=True)
+    (part / "partition").write_text(f"{number}\n", encoding="utf-8")
+    (part / "size").write_text(f"{size_bytes // 512}\n", encoding="utf-8")
+    (part / "dev").write_text(majmin + "\n", encoding="utf-8")
+    (part / "ro").write_text("1\n" if read_only else "0\n", encoding="utf-8")
+
+
 def make_disk_tree(root: Path, *, gib: int = 20, mounted: bool = False) -> Path:
     sys_block = root / "sys" / "block"
     block = sys_block / "sda"
@@ -122,7 +140,7 @@ class DiskInstallTests(unittest.TestCase):
             root_password="root-secret-pass-1",
         )
 
-    def call(self, runner: RecordingRunner, progress: Progress | None = None, **overrides):
+    def call(self, runner: RecordingRunner, progress: Progress | None = None, plan=None, **overrides):
         kwargs = dict(
             executor=Executor(runner),  # type: ignore[arg-type]
             progress=progress or Progress(),
@@ -138,7 +156,7 @@ class DiskInstallTests(unittest.TestCase):
             verify_bootloader_files=False,
         )
         kwargs.update(overrides)
-        return run_disk_install(self.plan, **kwargs)
+        return run_disk_install(plan or self.plan, **kwargs)
 
     def test_full_install_sequence_and_secret_handling(self) -> None:
         runner = RecordingRunner()
@@ -349,6 +367,102 @@ class DiskInstallTests(unittest.TestCase):
             )
             self.assertEqual(runner2.commands, [])
             self.assertEqual(mounted2, [])
+
+    def _prepare_partition_sysfs(self) -> None:
+        add_partition(self.root, "sda", 1, 512 * 1024 ** 2, majmin="8:1")
+        add_partition(self.root, "sda", 3, 18 * 1024 ** 3, majmin="8:3")
+
+    def _partition_plan(self):
+        return InstallPlan(
+            disk_name=self.plan.disk_name,
+            disk_path=self.plan.disk_path,
+            disk_model=self.plan.disk_model,
+            disk_size_bytes=self.plan.disk_size_bytes,
+            confirmation="ERASE /dev/sda3",
+            username=self.plan.username,
+            full_name=self.plan.full_name,
+            hostname=self.plan.hostname,
+            password=self.plan.password,
+            root_password=self.plan.root_password,
+            target_kind="partition",
+            partition_name="sda3",
+            partition_path="/dev/sda3",
+            partition_size_bytes=18 * 1024 ** 3,
+            partition_fstype="ext4",
+            esp_name="sda1",
+            esp_path="/dev/sda1",
+            esp_size_bytes=512 * 1024 ** 2,
+        )
+
+    def _partition_probe(self) -> dict[str, tuple[str, str]]:
+        return {
+            "sda1": ("vfat", "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"),
+            "sda3": ("ext4", "0fc63daf-8483-4772-8e79-3d69d8477de4"),
+        }
+
+    def test_partition_install_formats_only_selected_partition_and_keeps_esp(self) -> None:
+        self._prepare_partition_sysfs()
+        runner = RecordingRunner()
+        progress = Progress()
+        plan = self._partition_plan()
+        result = self.call(
+            runner,
+            progress,
+            plan=plan,
+            uefi=True,
+            partition_probe=self._partition_probe,
+        )
+        self.assertEqual(result.name, "sda")
+        commands = [command for command, _ in runner.commands]
+        flat = [" ".join(command) for command in commands]
+        self.assertFalse(any(command[0] == "sgdisk" for command in commands))
+        self.assertFalse(any(command[0] == "wipefs" for command in commands))
+        self.assertNotIn("mkfs.vfat", [command[0] for command in commands])
+        self.assertIn(("mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", "/dev/sda3"), commands)
+        self.assertIn(("mount", "-t", "btrfs", "-o", "subvolid=5", "/dev/sda3", str(self.target)), commands)
+        self.assertIn(("mount", "-t", "btrfs", "-o", "subvol=@,compress=zstd:3,noatime", "/dev/sda3", str(self.target)), commands)
+        self.assertIn(("mount", "-t", "vfat", "/dev/sda1", str(self.target / "boot" / "efi")), commands)
+        self.assertTrue(any("grub-install" in command and "--target=x86_64-efi" in command for command in commands))
+        self.assertFalse(any("--removable" in command for command in commands))
+        self.assertFalse(any("--target=i386-pc" in command for command in commands))
+        self.assertFalse(any("/dev/sda1" in command and command[0] == "mkfs.vfat" for command in commands))
+        self.assertIn("UUID=ROOT-UUID / btrfs subvol=@,", (self.target / "etc/fstab").read_text())
+        self.assertIn("UUID=ESP-UUID /boot/efi vfat", (self.target / "etc/fstab").read_text())
+        self.assertIn("partition", [step for step in progress.steps])
+        self.assertTrue((self.target / "usr/libexec/znertia-update-helper").is_symlink())
+        self.assertTrue((self.target / "usr/local/bin/gtkgreet-znertia").is_file())
+        self.assertEqual(
+            oct((self.target / "usr/local/bin/gtkgreet-znertia").stat().st_mode & 0o777),
+            "0o755",
+        )
+        del flat
+
+    def test_partition_plan_requires_uefi_and_rejects_mounted_partition(self) -> None:
+        self._prepare_partition_sysfs()
+        plan = self._partition_plan()
+        runner = RecordingRunner()
+        with self.assertRaises(DiskInstallError) as raised:
+            self.call(
+                runner,
+                plan=plan,
+                uefi=False,
+                partition_probe=self._partition_probe,
+            )
+        self.assertIn("UEFI", str(raised.exception))
+        self.assertEqual(runner.commands, [])
+        (self.root / "proc" / "self" / "mountinfo").write_text(
+            "100 1 8:3 / /mnt/data rw - ext4 /dev/sda3 rw\n", encoding="utf-8"
+        )
+        runner2 = RecordingRunner()
+        with self.assertRaises(DiskInstallError) as raised:
+            self.call(
+                runner2,
+                plan=plan,
+                uefi=True,
+                partition_probe=self._partition_probe,
+            )
+        self.assertIn("mounted", str(raised.exception))
+        self.assertEqual(runner2.commands, [])
 
     def test_grub_nvram_failure_falls_back(self) -> None:
         def fail_nvram(command, stdin):

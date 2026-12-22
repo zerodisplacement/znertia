@@ -383,6 +383,30 @@ strategy = "copy"
 notes = "Only the ZNERTIA theme integration is owned; the rest of LazyVim is user/upstream."
 
 [[paths]]
+component = "fastfetch"
+live = "~/.config/fastfetch/config.jsonc"
+repo = "src/fastfetch/config.jsonc"
+class = "source"
+strategy = "copy"
+notes = "ZNERTIA fastfetch dashboard layout, palette keys, and system modules."
+
+[[paths]]
+component = "environment"
+live = "~/.config/environment.d/10-editor.conf"
+repo = "src/environment.d/10-editor.conf"
+class = "source"
+strategy = "copy"
+notes = "Session-wide default editor used by Terminal apps and Walker."
+
+[[paths]]
+component = "btop"
+live = "~/.config/btop/btop.conf"
+repo = "src/btop/btop.conf"
+class = "source"
+strategy = "copy"
+notes = "Btop configuration; selects the generated theme-system theme and layout."
+
+[[paths]]
 component = "btop"
 live = "~/.config/btop/themes/theme-system.theme"
 class = "link"
@@ -401,46 +425,30 @@ notes = "Legacy compatibility only; no separate source ownership."
 
 # --- Installer --------------------------------------------------------------
 #
-# The legacy `~/.config/znertia-installer` package TUI is a separate project
-# and is not part of this repository. The fresh-system installer lives at the
-# repository root (`install.sh`, `installer/`) and is not deployed into the
-# user's configuration tree. Only its state paths are declared here.
+# --- ZNERTIA Software package manager TUI -----------------------------------
 
 [[paths]]
-component = "installer"
-live = "~/.config/znertia-installer/bin/"
-class = "ignore"
-strategy = "never-touch"
-notes = "Legacy package TUI source; out of scope for the fresh-system installer."
+component = "znertia-installer"
+live = "~/.config/znertia-installer/"
+repo = "src/znertia-installer/"
+class = "source"
+strategy = "copy-tree"
+notes = "ZNERTIA Software package manager TUI (APT + Flatpak); source, launchers, and tests."
 
 [[paths]]
-component = "installer"
-live = "~/.config/znertia-installer/lib/"
-class = "ignore"
-strategy = "never-touch"
-notes = "Legacy package TUI source; out of scope for the fresh-system installer."
-
-[[paths]]
-component = "installer"
-live = "~/.config/znertia-installer/tests/"
-class = "ignore"
-strategy = "never-touch"
-notes = "Legacy package TUI source; out of scope for the fresh-system installer."
-
-[[paths]]
-component = "installer"
+component = "znertia-installer"
 live = "~/.config/znertia-installer/.backups/"
 class = "state"
 strategy = "preserve"
 
 [[paths]]
-component = "installer"
+component = "znertia-installer"
 live = "~/.cache/znertia-installer/"
 class = "state"
 strategy = "preserve"
 
 [[paths]]
-component = "installer"
+component = "znertia-installer"
 live = "~/.local/state/znertia-installer/installer.log"
 class = "state"
 strategy = "preserve"
@@ -517,6 +525,20 @@ repo = "src/bin/satty.template"
 class = "source"
 strategy = "render-copy"
 
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/bluetui"
+repo = "src/bin/bluetui.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/nmrs-tui"
+repo = "src/bin/nmrs-tui.template"
+class = "source"
+strategy = "render-copy"
+
 # --- Runtime and local overlays --------------------------------------------
 
 [[paths]]
@@ -539,6 +561,20 @@ live = "~/.local/share/satty/"
 class = "runtime"
 strategy = "fetch-with-checksum"
 notes = "Satty screenshot annotation editor; one versioned directory plus a current link."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/bluetui/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Bluetui Bluetooth TUI runtime; one versioned directory plus a current link."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/nmrs-tui/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "nmrs-tui NetworkManager Wi-Fi TUI runtime; one versioned directory plus a current link."
 
 [[paths]]
 component = "runtime"

@@ -79,10 +79,11 @@ build does and does not do.
 
 ## Limitations
 
-- The installer erases the selected whole disk with a fixed automatic GPT
-  layout after explicit `ERASE <device>` confirmation. Manual/custom
-  partitioning, disk encryption, LVM, RAID, and dual-boot preservation are
-  not implemented.
+- The installer can erase a selected whole disk with a fixed automatic GPT
+  layout, or format one existing Linux partition on a UEFI system using that
+  disk's existing EFI System Partition while preserving every other partition.
+  Every target requires an explicit `ERASE <device>` confirmation. Custom
+  manual partitioning, disk encryption, LVM, and RAID are not implemented.
 - UEFI boot is the supported installed boot path; a BIOS `grub-install` is
   attempted when i386-pc modules are available but not treated as verified.
 - Secure Boot uses Debian-signed GRUB/shim packages on the target where

@@ -261,7 +261,11 @@ for required in \
     "$REPO_ROOT/iso/scripts/render-package-lists.py" \
     "$REPO_ROOT/iso/scripts/fetch-runtime-payload.py" \
     "$REPO_ROOT/iso/scripts/verify-iso.py" \
-    "$REPO_ROOT/bootstrap/upstream.toml"
+    "$REPO_ROOT/bootstrap/upstream.toml" \
+    "$REPO_ROOT/src/fastfetch/config.jsonc" \
+    "$REPO_ROOT/src/btop/btop.conf" \
+    "$REPO_ROOT/src/znertia-installer/bin/znertia-installer-window" \
+    "$REPO_ROOT/system/gtkgreet/gtkgreet-znertia"
 do
     [ -f "$required" ] || die "missing required source file: $required" 1
 done

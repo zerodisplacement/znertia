@@ -22,6 +22,7 @@ RUNTIME_KINDS = frozenset(
     {
         "binary-release",
         "single-binary",
+        "raw-binary",
         "provider",
     }
 )

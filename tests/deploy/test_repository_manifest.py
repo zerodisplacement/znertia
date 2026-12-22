@@ -99,7 +99,15 @@ class RepositoryManifestPlanTests(unittest.TestCase):
         self.assertIn(str(self.home / ".local/bin/walker"), lives)
         self.assertIn(str(self.home / ".local/bin/elephant"), lives)
         self.assertIn(str(self.home / ".local/bin/satty"), lives)
+        self.assertIn(str(self.home / ".local/bin/bluetui"), lives)
+        self.assertIn(str(self.home / ".local/bin/nmrs-tui"), lives)
         self.assertIn(str(self.home / ".config/system-control/bin/open-launcher"), lives)
+        self.assertIn(str(self.home / ".config/system-control/bin/open-bluetui"), lives)
+        self.assertIn(str(self.home / ".config/system-control/bin/open-updates"), lives)
+        self.assertIn(str(self.home / ".config/znertia-installer/bin/znertia-installer-window"), lives)
+        self.assertIn(str(self.home / ".config/fastfetch/config.jsonc"), lives)
+        self.assertIn(str(self.home / ".config/btop/btop.conf"), lives)
+        self.assertIn(str(self.home / ".config/environment.d/10-editor.conf"), lives)
 
     def test_runtime_entries_are_not_deployed_as_files(self) -> None:
         for operation in self.plan.operations:

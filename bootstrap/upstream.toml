@@ -46,6 +46,8 @@ runtime = [
     "fontconfig",
     "foot",
     "git",
+    "gnome-calculator",
+    "gnome-disk-utility",
     "gnome-software",
     "gnupg",
     "gpgv",
@@ -57,11 +59,13 @@ runtime = [
     "hyprpolkitagent",
     "hyprsunset",
     "imv",
+    "iotas",
     "iw",
     "libglib2.0-bin",
     "libgtk4-layer-shell0",
     "libnotify-bin",
     "librsvg2-bin",
+    "lsb-release",
     "mako-notifier",
     "nautilus",
     "neovim",
@@ -95,10 +99,7 @@ runtime = [
 ]
 
 [apt.optional]
-packages = [
-    "gnome-calculator",
-    "gnome-disk-utility",
-]
+packages = []
 
 # Packages that Debian only ships in trixie-backports. Stage B installs one
 # idempotent source file before refreshing the package index, then targets the
@@ -209,6 +210,38 @@ archive = "satty-x86_64-unknown-linux-gnu.tar.gz"
 committed = false
 notes = "Screenshot annotation editor; Debian 13 does not package satty, so it follows the pinned user-local runtime strategy."
 
+[[runtime]]
+name = "bluetui"
+kind = "raw-binary"
+version = "0.8.3"
+install_root = "~/.local/share/bluetui"
+current_link = "~/.local/share/bluetui/current"
+command = "bluetui"
+source = "upstream-release"
+license = "GPL-3.0-only"
+url = "https://github.com/pythops/bluetui/releases/download/v0.8.3/bluetui-x86_64-linux-musl"
+sha256 = "45df073c86b6e09fe5cb605532aa05e05632ff820ab48489001c5e758ec021a4"
+checksum = "45df073c86b6e09fe5cb605532aa05e05632ff820ab48489001c5e758ec021a4"
+archive = "bluetui-x86_64-linux-musl"
+committed = false
+notes = "Bluetooth TUI launched from Walker and the Waybar Bluetooth module."
+
+[[runtime]]
+name = "nmrs-tui"
+kind = "raw-binary"
+version = "0.1.1"
+install_root = "~/.local/share/nmrs-tui"
+current_link = "~/.local/share/nmrs-tui/current"
+command = "nmrs-tui"
+source = "upstream-release"
+license = "GPL-3.0-only"
+url = "https://github.com/y2w8/nmrs-tui/releases/download/v0.1.1/nmrs-tui-x86_64-linux"
+sha256 = "4ed92b90adac77df86672cd19dc4e06dac99ef7f135f158ae26a1982fc2a42dd"
+checksum = "4ed92b90adac77df86672cd19dc4e06dac99ef7f135f158ae26a1982fc2a42dd"
+archive = "nmrs-tui-x86_64-linux"
+committed = false
+notes = "NetworkManager Wi-Fi TUI launched from Walker and the Waybar network module."
+
 [[font]]
 name = "CaskaydiaCove Nerd Font"
 kind = "font-bundle"
@@ -242,6 +275,7 @@ notes = "JetBrainsMono Nerd Font family; Stage C refreshes the user font cache."
 [commands]
 required = [
     "bluetoothctl",
+    "bluetui",
     "hyprctl",
     "walker",
     "elephant",
@@ -265,8 +299,11 @@ required = [
     "evince",
     "file-roller",
     "firefox-esr",
+    "gnome-calculator",
     "gnome-software",
     "imv",
+    "iotas",
+    "nmrs-tui",
     "nmtui",
     "xdg-mime",
     "xdg-open",
@@ -288,8 +325,8 @@ names = [
 [warnings]
 items = [
     "Debian waybar 0.12.0 is used on a clean system; the audited desktop used 0.16.0.",
-    "Debian foot, mako, and swaybg are used instead of the audited user-local builds.",
-    "Waybar network and Bluetooth actions use Debian's nmtui and bluetoothctl; nmrs-tui and bluetui are optional user-installed alternatives.",
+    "Debian foot, mako, and swaybg are used instead of the audited user-local builds; the theme engine adapts its generated config to the installed foot dialect.",
+    "Waybar network/Bluetooth actions and Walker Trigger launch nmrs-tui and bluetui with nmtui/bluetoothctl fallbacks.",
     "Graphical login is greetd + gtkgreet under cage; Stage E owns /etc/greetd and does not configure autologin.",
     "The greeter uses the active theme-system font rendered into /etc/greetd/znertia-greeter.css; rerun the login stage after changing fonts to refresh system-owned greeter assets.",
 ]

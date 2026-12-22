@@ -79,7 +79,9 @@ case "$action" in
         ;;
     wifi)
         close_walker
-        if [ -x "$HOME/.cargo/bin/nmrs-tui" ]; then
+        if [ -x "$HOME/.local/bin/nmrs-tui" ]; then
+            wifi_tui="$HOME/.local/bin/nmrs-tui"
+        elif [ -x "$HOME/.cargo/bin/nmrs-tui" ]; then
             wifi_tui="$HOME/.cargo/bin/nmrs-tui"
         elif command_in_path nmrs-tui; then
             wifi_tui=nmrs-tui
@@ -99,7 +101,7 @@ case "$action" in
         ;;
     bluetooth)
         close_walker
-        if command_in_path bluetui && [ -x "$SCRIPT_DIR/open-bluetui" ]; then
+        if { [ -x "$HOME/.local/bin/bluetui" ] || command_in_path bluetui; } && [ -x "$SCRIPT_DIR/open-bluetui" ]; then
             log_action 'bluetooth: launch bluetui'
             exec "$SCRIPT_DIR/open-bluetui" </dev/null
         fi

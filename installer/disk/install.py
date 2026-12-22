@@ -109,6 +109,7 @@ def _check_host_assets(
         staged / "system" / "polkit-1" / "actions" / "org.znertia.update.policy",
         staged / "system" / "systemd" / "znertia-rollback-verify.service",
         staged / "system" / "systemd" / "znertia-rollback-verify.timer",
+        staged / "system" / "gtkgreet" / "gtkgreet-znertia",
         staged / "src" / "system-control" / "bin" / "znertia-update-helper",
         staged / "migrations" / "0001-update-state-directories.toml",
         payload_host / "repo" / "Packages",
@@ -225,6 +226,8 @@ def run_disk_install(
     check_host_assets: bool = True,
     verify_bootloader_files: bool = True,
     min_size_bytes: int = MIN_INSTALL_DISK_BYTES,
+    uefi: bool | None = None,
+    partition_probe=None,
 ) -> DiskInfo:
     """Validate and install ZNERTIA onto the explicitly confirmed target disk.
 
@@ -252,6 +255,7 @@ def run_disk_install(
             mountinfo_path=mountinfo_path,
             swaps_path=swaps_path,
             min_size_bytes=min_size_bytes,
+            partition_probe=partition_probe,
         )
     except DiskError as exc:
         raise DiskInstallError(str(exc)) from exc
@@ -263,7 +267,34 @@ def run_disk_install(
         source_root, payload_host, check_host_assets=check_host_assets
     )
 
-    paths = partition_paths(disk)
+    partition_mode = getattr(plan, "target_kind", "disk") == "partition"
+    if partition_mode:
+        if uefi is None:
+            uefi = Path("/sys/firmware/efi").is_dir()
+        if not uefi:
+            raise DiskInstallError(
+                "partition installation requires UEFI boot and an existing EFI "
+                "System Partition; use whole-disk installation on BIOS systems"
+            )
+        if not plan.partition_path or not plan.esp_path:
+            raise DiskInstallError(
+                "partition installation plan is missing the target partition "
+                "or EFI System Partition"
+            )
+        for label, path in (
+            ("target partition", plan.partition_path),
+            ("EFI System Partition", plan.esp_path),
+        ):
+            if not path.startswith(str(dev_root) + "/"):
+                raise DiskInstallError(
+                    f"{label} path is outside the expected device root: {path}"
+                )
+        paths = {
+            "root": plan.partition_path,
+            "esp": plan.esp_path,
+        }
+    else:
+        paths = partition_paths(disk)
     mounted: list[str] = []
     completed = False
     try:
@@ -271,6 +302,7 @@ def run_disk_install(
             plan,
             disk,
             paths=paths,
+            partition_mode=partition_mode,
             executor=executor,
             progress=progress,
             target_root=target_root,
@@ -297,6 +329,7 @@ def _perform_install(
     disk: DiskInfo,
     *,
     paths: dict[str, str],
+    partition_mode: bool,
     executor: Executor,
     progress: Progress,
     target_root: Path,
@@ -306,46 +339,65 @@ def _perform_install(
     verify_bootloader_files: bool,
 ) -> None:
     # -- partition ---------------------------------------------------------
-    progress.step("partition", f"Partitioning {disk.path} as GPT (BIOS boot + ESP + root)")
-    executor.run(["wipefs", "-a", "-f", disk.path], timeout=120.0, action="wipefs")
-    executor.run(["sgdisk", "--zap-all", disk.path], timeout=120.0, action="sgdisk zap")
-    executor.run(
-        [
-            "sgdisk",
-            "--clear",
-            "--new=1:0:+1M",
-            "--typecode=1:EF02",
-            "--new=2:0:+512M",
-            "--typecode=2:EF00",
-            "--change-name=2:ZNERTIA_ESP",
-            "--new=3:0:0",
-            "--typecode=3:8300",
-            "--change-name=3:ZNERTIA_ROOT",
-            disk.path,
-        ],
-        timeout=180.0,
-        action="sgdisk create",
-    )
-    executor.run(["partprobe", disk.path], timeout=60.0, action="partprobe")
-    executor.run(["udevadm", "settle", "--timeout=30"], timeout=60.0, action="udevadm settle")
-    progress.done("partition")
+    if partition_mode:
+        progress.step(
+            "partition",
+            f"Preparing existing partition {paths['root']} (other partitions preserved)",
+        )
+        progress.done("partition")
+    else:
+        progress.step("partition", f"Partitioning {disk.path} as GPT (BIOS boot + ESP + root)")
+        executor.run(["wipefs", "-a", "-f", disk.path], timeout=120.0, action="wipefs")
+        executor.run(["sgdisk", "--zap-all", disk.path], timeout=120.0, action="sgdisk zap")
+        executor.run(
+            [
+                "sgdisk",
+                "--clear",
+                "--new=1:0:+1M",
+                "--typecode=1:EF02",
+                "--new=2:0:+512M",
+                "--typecode=2:EF00",
+                "--change-name=2:ZNERTIA_ESP",
+                "--new=3:0:0",
+                "--typecode=3:8300",
+                "--change-name=3:ZNERTIA_ROOT",
+                disk.path,
+            ],
+            timeout=180.0,
+            action="sgdisk create",
+        )
+        executor.run(["partprobe", disk.path], timeout=60.0, action="partprobe")
+        executor.run(["udevadm", "settle", "--timeout=30"], timeout=60.0, action="udevadm settle")
+        progress.done("partition")
 
     # -- format ------------------------------------------------------------
-    progress.step("format", "Formatting EFI system partition and root filesystem")
-    executor.run(
-        ["mkfs.vfat", "-F", "32", "-n", "ZNERTIA_ESP", paths["esp"]],
-        timeout=300.0,
-        action="mkfs.vfat",
-    )
-    executor.run(
-        ["mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", paths["root"]],
-        timeout=900.0,
-        action="mkfs.btrfs",
-    )
-    progress.done("format")
+    if partition_mode:
+        progress.step("format", f"Formatting {paths['root']} as Btrfs (subvolumes on the selected partition)")
+        executor.run(
+            ["mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", paths["root"]],
+            timeout=900.0,
+            action="mkfs.btrfs",
+        )
+        progress.done("format")
+    else:
+        progress.step("format", "Formatting EFI system partition and root filesystem")
+        executor.run(
+            ["mkfs.vfat", "-F", "32", "-n", "ZNERTIA_ESP", paths["esp"]],
+            timeout=300.0,
+            action="mkfs.vfat",
+        )
+        executor.run(
+            ["mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", paths["root"]],
+            timeout=900.0,
+            action="mkfs.btrfs",
+        )
+        progress.done("format")
 
     # -- mount target filesystems -----------------------------------------
-    progress.step("mount", f"Creating Btrfs subvolumes and mounting at {target_root}")
+    progress.step(
+        "mount",
+        f"Creating Btrfs subvolumes on {paths['root']} and mounting at {target_root}",
+    )
     target_root.mkdir(parents=True, exist_ok=True)
     # Create the named subvolumes at the Btrfs top level (subvolid=5). The
     # default subvolume stays top-level (5): GRUB resolves kernel/initrd and
@@ -569,12 +621,31 @@ def _perform_install(
         plan.session_id,
         "--theme",
         plan.theme,
+        "--locale",
+        plan.locale,
+        "--keyboard-layout",
+        plan.keyboard_layout,
     ]
     executor.run(
         target_setup,
         timeout=1800.0,
         action="deploy target user desktop configuration",
     )
+
+    # Install the privileged update support files (helper, Polkit policy,
+    # rollback verification unit, APT sources/policy) and the patched
+    # one-form greeter from the staged source into the target root and seed
+    # the drift-detection baseline. This runs before the graphical-login stage
+    # so it selects the ZNERTIA greeter and only touches the mounted target
+    # root, never the live system.
+    try:
+        install_update_support(
+            target_root,
+            repo_root=Path(source_root) / "usr" / "share" / "znertia",
+        )
+    except UpdateSupportError as exc:
+        raise DiskInstallError(str(exc)) from exc
+
     target_system = [
         *chroot,
         *_chroot_env("/root"),
@@ -595,18 +666,6 @@ def _perform_install(
         action="configure target graphical login",
     )
     progress.done("deploy")
-
-    # Install the privileged update support files (helper, Polkit policy,
-    # rollback verification unit, APT sources/policy) from the staged source
-    # into the target root and seed the drift-detection baseline. This runs
-    # only against the mounted target root, never the live system.
-    try:
-        install_update_support(
-            target_root,
-            repo_root=Path(source_root) / "usr" / "share" / "znertia",
-        )
-    except UpdateSupportError as exc:
-        raise DiskInstallError(str(exc)) from exc
 
     # Record installed-system identity for the privileged update helper. The
     # ISO build writes the tested source revision (when built from a Git
@@ -653,28 +712,34 @@ def _perform_install(
             timeout=300.0,
             action="install GRUB UEFI bootloader (no NVRAM)",
         )
-    removable = executor.run(
-        [*uefi_grub_base, "--removable"],
-        timeout=300.0,
-        allow_failure=True,
-        action="install GRUB removable fallback",
-    )
-    if not removable.ok:
-        progress.warning(
-            "GRUB removable fallback installation failed: "
-            + removable.first_error_line
+    if not partition_mode:
+        removable = executor.run(
+            [*uefi_grub_base, "--removable"],
+            timeout=300.0,
+            allow_failure=True,
+            action="install GRUB removable fallback",
         )
-    # Optional BIOS support: harmless warning if i386-pc modules are absent.
-    bios = executor.run(
-        [*chroot, "grub-install", "--target=i386-pc", "--recheck", disk.path],
-        timeout=300.0,
-        allow_failure=True,
-        action="install GRUB BIOS bootloader",
-    )
-    if not bios.ok:
-        progress.warning(
-            "GRUB BIOS bootloader not installed (UEFI remains available): "
-            + bios.first_error_line
+        if not removable.ok:
+            progress.warning(
+                "GRUB removable fallback installation failed: "
+                + removable.first_error_line
+            )
+        # Optional BIOS support: harmless warning if i386-pc modules are absent.
+        bios = executor.run(
+            [*chroot, "grub-install", "--target=i386-pc", "--recheck", disk.path],
+            timeout=300.0,
+            allow_failure=True,
+            action="install GRUB BIOS bootloader",
+        )
+        if not bios.ok:
+            progress.warning(
+                "GRUB BIOS bootloader not installed (UEFI remains available): "
+                + bios.first_error_line
+            )
+    else:
+        progress.info(
+            "Partition installation: existing partition table, EFI System Partition, "
+            "and any other operating systems were preserved."
         )
     executor.run(
         [*chroot, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"],
@@ -683,11 +748,14 @@ def _perform_install(
     )
     if verify_bootloader_files:
         efi_root = target_root / "boot" / "efi" / "EFI"
-        candidates = (
-            efi_root / "ZNERTIA" / "grubx64.efi",
-            efi_root / "BOOT" / "BOOTX64.EFI",
-            efi_root / "BOOT" / "bootx64.efi",
-        )
+        if partition_mode:
+            candidates = (efi_root / "ZNERTIA" / "grubx64.efi",)
+        else:
+            candidates = (
+                efi_root / "ZNERTIA" / "grubx64.efi",
+                efi_root / "BOOT" / "BOOTX64.EFI",
+                efi_root / "BOOT" / "bootx64.efi",
+            )
         if not any(path.is_file() for path in candidates):
             raise DiskInstallError(
                 "GRUB reported success but no EFI bootloader was found on the ESP"

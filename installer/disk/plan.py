@@ -17,8 +17,12 @@ from .devices import (
     DiskError,
     DiskInfo,
     MIN_INSTALL_DISK_BYTES,
+    PartitionInfo,
     discover_disks,
+    discover_partitions,
+    esp_for_disk,
     find_disk,
+    find_partition,
     format_size,
 )
 
@@ -75,6 +79,30 @@ class InstallPlan:
     timezone: str = "Etc/UTC"
     theme: str = "nord"
     session_id: str = "znertia"
+    target_kind: str = "disk"
+    partition_name: str = ""
+    partition_path: str = ""
+    partition_size_bytes: int = 0
+    partition_fstype: str = ""
+    esp_name: str = ""
+    esp_path: str = ""
+    esp_size_bytes: int = 0
+
+    @property
+    def target_path(self) -> str:
+        if self.target_kind == "partition":
+            return self.partition_path
+        return self.disk_path
+
+    @property
+    def target_model(self) -> str:
+        return self.disk_model
+
+    @property
+    def target_size_bytes(self) -> int:
+        if self.target_kind == "partition":
+            return self.partition_size_bytes
+        return self.disk_size_bytes
 
     def to_dict(self, *, include_secret: bool = False) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -92,6 +120,14 @@ class InstallPlan:
             "timezone": self.timezone,
             "theme": self.theme,
             "session_id": self.session_id,
+            "target_kind": self.target_kind,
+            "partition_name": self.partition_name,
+            "partition_path": self.partition_path,
+            "partition_size_bytes": self.partition_size_bytes,
+            "partition_fstype": self.partition_fstype,
+            "esp_name": self.esp_name,
+            "esp_path": self.esp_path,
+            "esp_size_bytes": self.esp_size_bytes,
         }
         if include_secret:
             data["password"] = self.password
@@ -124,6 +160,14 @@ class InstallPlan:
                 timezone=str(data.get("timezone", "Etc/UTC")),
                 theme=str(data.get("theme", "nord")),
                 session_id=str(data.get("session_id", "znertia")),
+                target_kind=str(data.get("target_kind", "disk")),
+                partition_name=str(data.get("partition_name", "")),
+                partition_path=str(data.get("partition_path", "")),
+                partition_size_bytes=int(data.get("partition_size_bytes", 0)),
+                partition_fstype=str(data.get("partition_fstype", "")),
+                esp_name=str(data.get("esp_name", "")),
+                esp_path=str(data.get("esp_path", "")),
+                esp_size_bytes=int(data.get("esp_size_bytes", 0)),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise DiskError(f"malformed installation plan: {exc}") from exc
@@ -312,31 +356,36 @@ def validate_plan(
     plan: InstallPlan,
     *,
     disks: Iterable[DiskInfo] | None = None,
+    partitions: Iterable[PartitionInfo] | None = None,
     sys_block_root=None,
     dev_root=None,
     mountinfo_path=None,
     swaps_path=None,
     min_size_bytes: int = MIN_INSTALL_DISK_BYTES,
+    partition_probe=None,
 ) -> DiskInfo:
     """Validate a plan against current read-only disk state.
 
-    Returns the re-discovered :class:`DiskInfo` for the selected disk. Raises
-    :class:`DiskError` before any destructive operation if the target is not
-    currently safe to erase or if the plan is malformed.
+    Returns the re-discovered parent :class:`DiskInfo` for the selected target.
+    Raises :class:`DiskError` before any destructive operation if the target
+    is not currently safe to erase/format or if the plan is malformed.
     """
 
     _validate_text_fields(plan)
+    if plan.target_kind not in {"disk", "partition"}:
+        raise DiskError(f"unsupported installation target: {plan.target_kind!r}")
+
+    discovery_kwargs = {"min_size_bytes": min_size_bytes}
+    if sys_block_root is not None:
+        discovery_kwargs["sys_block_root"] = sys_block_root
+    if dev_root is not None:
+        discovery_kwargs["dev_root"] = dev_root
+    if mountinfo_path is not None:
+        discovery_kwargs["mountinfo_path"] = mountinfo_path
+    if swaps_path is not None:
+        discovery_kwargs["swaps_path"] = swaps_path
     if disks is None:
-        kwargs = {"min_size_bytes": min_size_bytes}
-        if sys_block_root is not None:
-            kwargs["sys_block_root"] = sys_block_root
-        if dev_root is not None:
-            kwargs["dev_root"] = dev_root
-        if mountinfo_path is not None:
-            kwargs["mountinfo_path"] = mountinfo_path
-        if swaps_path is not None:
-            kwargs["swaps_path"] = swaps_path
-        available = discover_disks(**kwargs)
+        available = discover_disks(**discovery_kwargs)
     else:
         available = list(disks)
 
@@ -356,6 +405,77 @@ def validate_plan(
         raise DiskError(
             f"disk model changed: plan has {plan.disk_model!r}, system reports {disk.model!r}"
         )
+
+    if plan.target_kind == "partition":
+        if partitions is None:
+            partition_kwargs = dict(discovery_kwargs)
+            if partition_probe is not None:
+                partition_kwargs["probe"] = partition_probe
+            available_partitions = discover_partitions(**partition_kwargs)
+        else:
+            available_partitions = list(partitions)
+        partition = find_partition(available_partitions, plan.partition_name)
+        if partition is None:
+            raise DiskError(
+                f"selected partition no longer exists: {plan.partition_name!r}"
+            )
+        if partition.path != plan.partition_path:
+            raise DiskError(
+                f"partition path changed: plan has {plan.partition_path}, "
+                f"system reports {partition.path}"
+            )
+        if partition.disk_name != disk.name:
+            raise DiskError(
+                f"partition {partition.path} is not on selected disk {disk.path}"
+            )
+        if partition.size_bytes != plan.partition_size_bytes:
+            raise DiskError(
+                f"partition size changed: plan has {plan.partition_size_bytes} bytes, "
+                f"system reports {partition.size_bytes}"
+            )
+        reasons = partition.ineligibility_reasons(min_size_bytes=min_size_bytes)
+        if reasons:
+            raise DiskError(
+                f"target partition {partition.path} is not eligible: "
+                + "; ".join(reasons)
+            )
+        esp = esp_for_disk(available_partitions, disk.name)
+        if esp is None:
+            raise DiskError(
+                f"no EFI System Partition was found on {disk.path}; "
+                "partition installation requires an existing ESP"
+            )
+        if not plan.esp_path or not plan.esp_name:
+            raise DiskError(
+                "partition installation plan is missing EFI System Partition identity"
+            )
+        if plan.esp_path:
+            if esp.path != plan.esp_path:
+                raise DiskError(
+                    f"EFI System Partition changed: plan has {plan.esp_path}, "
+                    f"system reports {esp.path}"
+                )
+            if plan.esp_name != esp.name:
+                raise DiskError(
+                    f"EFI System Partition name changed: plan has {plan.esp_name}, "
+                    f"system reports {esp.name}"
+                )
+            if plan.esp_size_bytes and plan.esp_size_bytes != esp.size_bytes:
+                raise DiskError(
+                    f"EFI System Partition size changed: plan has {plan.esp_size_bytes}, "
+                    f"system reports {esp.size_bytes}"
+                )
+        if esp.read_only:
+            raise DiskError(
+                f"EFI System Partition {esp.path} is read-only"
+            )
+        expected = confirmation_phrase(plan.partition_path)
+        if plan.confirmation != expected:
+            raise DiskError(
+                f"explicit destructive confirmation is required; type exactly: {expected}"
+            )
+        return disk
+
     reasons = disk.ineligibility_reasons(min_size_bytes=min_size_bytes)
     if reasons:
         raise DiskError(

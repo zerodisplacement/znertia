@@ -15,6 +15,13 @@ schema_version = 1
 manifest_version = "1.0.0"
 
 [[files]]
+component = "login"
+live = "/usr/local/bin/gtkgreet-znertia"
+source = "system/gtkgreet/gtkgreet-znertia"
+strategy = "package"
+mode = "0755"
+
+[[files]]
 component = "update"
 live = "/usr/libexec/znertia-update-helper"
 source = "src/system-control/bin/znertia-update-helper"

@@ -261,18 +261,22 @@ The bootable ISO launches `installer/tui.py` in a `cage` + `foot` kiosk
 terminal as the live user. The UI is pure black/white curses with the ANSI
 Shadow wordmark and drives a separate privileged backend over stdin/stdout:
 
-- `installer/disk/devices.py` — read-only sysfs/mountinfo/swap whole-disk
-  discovery with model, size, device, removable/read-only state, mount/swap/
-  holder detection and ineligibility reasons.
-- `installer/disk/plan.py` — explicit disk identity, fixed GPT layout,
-  account validation, exact `ERASE <device>` confirmation, and plan
-  serialization (password omitted from public dict/repr).
+- `installer/disk/devices.py` — read-only sysfs/mountinfo/swap whole-disk and
+  partition discovery with model, size, filesystem/partition type, device,
+  removable/read-only state, ESP detection, mount/swap/holder detection and
+  ineligibility reasons.
+- `installer/disk/plan.py` — explicit disk/partition identity, fixed GPT
+  whole-disk layout or UEFI partition target with existing ESP, account
+  validation, exact `ERASE <device>` confirmation, and plan serialization
+  (password omitted from public dict/repr).
 - `installer/disk/cli.py` — root backend (`znertia-disk-install`), with the
   plan/password read from stdin and progress emitted as structured lines.
-- `installer/disk/install.py` — destructive stages: partition with
-  `wipefs`/`sgdisk`/`partprobe`, format FAT32 ESP and Btrfs root (with `@`,
-  `@home`, `@snapshots` subvolumes), mount each subvolume explicitly, copy the
-  live filesystem with `rsync`, write fstab/identity/locale/keymap and account,
+- `installer/disk/install.py` — destructive whole-disk stages (`wipefs`,
+  `sgdisk`, `partprobe`, FAT32 ESP + Btrfs root with `@`, `@home`,
+  `@snapshots`) or partition-mode stages (format only the selected Btrfs
+  partition, reuse the existing ESP, keep other partitions), mount each
+  subvolume explicitly, copy the live filesystem with `rsync`, write
+  fstab/identity/locale/keymap and account,
   bind-mount `/dev`, `/proc`, `/sys` and the offline payload, run the existing
   target-user runtime+deploy stages and Stage E graphical-login helper in a
   chroot, install update support files, regenerate initramfs, install GRUB UEFI

@@ -7,9 +7,11 @@ device path, and ineligibility reasons before any destructive action.
 
 from __future__ import annotations
 
+import json
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable, Mapping
 
 MIN_INSTALL_DISK_BYTES = 12 * 1024 * 1024 * 1024  # 12 GiB
 LIVE_MEDIUM_MOUNTPOINTS = (
@@ -276,6 +278,214 @@ def discover_disks(
     return disks
 
 
+EFI_SYSTEM_PARTITION_TYPES = frozenset(
+    {
+        "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+        "0xef",
+        "ef",
+    }
+)
+LINUX_FILESYSTEM_TYPES = frozenset(
+    {
+        "0fc63daf-8483-4772-8e79-3d69d8477de4",
+        "83",
+        "0x83",
+    }
+)
+
+
+def _lsblk_partition_metadata() -> dict[str, tuple[str, str]]:
+    """Best-effort read-only fstype/partition-type lookup via lsblk."""
+
+    try:
+        result = subprocess.run(
+            ["lsblk", "-J", "-b", "-o", "NAME,FSTYPE,PARTTYPE"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+        )
+        if result.returncode != 0 or not result.stdout.strip():
+            return {}
+        data = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    metadata: dict[str, tuple[str, str]] = {}
+
+    def visit(items: Iterable[dict]) -> None:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "")
+            if name:
+                metadata[name] = (
+                    str(item.get("fstype") or ""),
+                    str(item.get("parttype") or ""),
+                )
+            children = item.get("children")
+            if isinstance(children, list):
+                visit(children)
+
+    blockdevices = data.get("blockdevices")
+    if isinstance(blockdevices, list):
+        visit(blockdevices)
+    return metadata
+
+
+@dataclass(frozen=True)
+class PartitionInfo:
+    name: str
+    path: str
+    disk_name: str
+    disk_path: str
+    disk_model: str
+    disk_size_bytes: int
+    size_bytes: int
+    fstype: str = ""
+    part_type: str = ""
+    removable: bool = False
+    read_only: bool = False
+    mounted: tuple[str, ...] = ()
+    holders: tuple[str, ...] = ()
+
+    @property
+    def size_human(self) -> str:
+        return format_size(self.size_bytes)
+
+    @property
+    def is_esp(self) -> bool:
+        fstype = self.fstype.strip().lower()
+        if fstype not in {"vfat", "fat", "fat32", "msdos"}:
+            return False
+        part_type = self.part_type.strip().lower()
+        return part_type in {"", *EFI_SYSTEM_PARTITION_TYPES}
+
+    @property
+    def is_linux_filesystem(self) -> bool:
+        part_type = self.part_type.strip().lower()
+        return part_type in {"", *LINUX_FILESYSTEM_TYPES}
+
+    def ineligibility_reasons(
+        self, *, min_size_bytes: int = MIN_INSTALL_DISK_BYTES
+    ) -> tuple[str, ...]:
+        reasons: list[str] = []
+        if self.read_only:
+            reasons.append("read-only device")
+        if self.is_esp:
+            reasons.append("EFI System Partition (reserved for the bootloader)")
+        if not self.is_linux_filesystem:
+            reasons.append("not a Linux filesystem partition")
+        if self.mounted:
+            reasons.extend(self.mounted)
+        if self.holders:
+            reasons.append("in use by: " + ", ".join(self.holders))
+        if self.size_bytes < min_size_bytes:
+            reasons.append(
+                f"too small ({self.size_human}; minimum {format_size(min_size_bytes)})"
+            )
+        return tuple(reasons)
+
+    @property
+    def eligible(self) -> bool:
+        return not self.ineligibility_reasons()
+
+
+def discover_partitions(
+    *,
+    sys_block_root: Path = Path("/sys/block"),
+    dev_root: Path = Path("/dev"),
+    mountinfo_path: Path = Path("/proc/self/mountinfo"),
+    swaps_path: Path = Path("/proc/swaps"),
+    min_size_bytes: int = MIN_INSTALL_DISK_BYTES,
+    probe: Callable[[], Mapping[str, tuple[str, str]]] | None = None,
+) -> list[PartitionInfo]:
+    """Return partition entries for discovered disks (read-only)."""
+
+    sys_block_root = Path(sys_block_root)
+    dev_root = Path(dev_root)
+    disks = discover_disks(
+        sys_block_root=sys_block_root,
+        dev_root=dev_root,
+        mountinfo_path=mountinfo_path,
+        swaps_path=swaps_path,
+        min_size_bytes=min_size_bytes,
+    )
+    metadata = dict((probe or _lsblk_partition_metadata)())
+    mounts = _parse_mountinfo(Path(mountinfo_path))
+    mounted_by_majmin: dict[str, list[str]] = {}
+    live_medium_majmin: set[str] = set()
+    for mount in mounts:
+        mounted_by_majmin.setdefault(mount.majmin, []).append(mount.mountpoint)
+        mountpoint = mount.mountpoint.rstrip("/") or "/"
+        if mountpoint in LIVE_MEDIUM_MOUNTPOINTS and mount.majmin:
+            live_medium_majmin.add(mount.majmin)
+    swaps = set(_parse_swaps(Path(swaps_path)))
+
+    partitions: list[PartitionInfo] = []
+    for disk in disks:
+        disk_entry = sys_block_root / disk.name
+        logical = _int(disk_entry / "queue" / "logical_block_size", default=512)
+        if logical <= 0:
+            logical = 512
+        for partition_name in disk.partitions:
+            part_entry = disk_entry / partition_name
+            sectors = _int(part_entry / "size")
+            size_bytes = sectors * logical
+            if size_bytes <= 0:
+                continue
+            majmin = _text(part_entry / "dev")
+            source = str(dev_root / partition_name)
+            reasons: list[str] = []
+            for mountpoint in mounted_by_majmin.get(majmin, ()):
+                reasons.append(f"mounted at {mountpoint}")
+            if (majmin and majmin in live_medium_majmin) or source in mounted_by_majmin:
+                reasons.append("is the live installation medium")
+            if source in swaps:
+                reasons.append("used as swap")
+            holders: list[str] = []
+            holders_dir = part_entry / "holders"
+            if holders_dir.is_dir():
+                holders = sorted(item.name for item in holders_dir.iterdir())
+            fstype, part_type = metadata.get(partition_name, ("", ""))
+            partitions.append(
+                PartitionInfo(
+                    name=partition_name,
+                    path=source,
+                    disk_name=disk.name,
+                    disk_path=disk.path,
+                    disk_model=disk.display_name,
+                    disk_size_bytes=disk.size_bytes,
+                    size_bytes=size_bytes,
+                    fstype=str(fstype),
+                    part_type=str(part_type),
+                    removable=disk.removable,
+                    read_only=disk.read_only
+                    or _text(part_entry / "ro") == "1",
+                    mounted=tuple(dict.fromkeys(reasons)),
+                    holders=tuple(holders),
+                )
+            )
+    return partitions
+
+
+def find_partition(
+    partitions: Iterable[PartitionInfo], name: str
+) -> PartitionInfo | None:
+    for partition in partitions:
+        if partition.name == name or partition.path == name:
+            return partition
+    return None
+
+
+def esp_for_disk(
+    partitions: Iterable[PartitionInfo], disk_name: str
+) -> PartitionInfo | None:
+    for partition in partitions:
+        if partition.disk_name == disk_name and partition.is_esp:
+            return partition
+    return None
+
+
 def find_disk(disks: Iterable[DiskInfo], name: str) -> DiskInfo | None:
     for disk in disks:
         if disk.name == name or disk.path == name:
@@ -288,7 +498,11 @@ __all__ = [
     "DiskInfo",
     "LIVE_MEDIUM_MOUNTPOINTS",
     "MIN_INSTALL_DISK_BYTES",
+    "PartitionInfo",
     "discover_disks",
+    "discover_partitions",
+    "esp_for_disk",
     "find_disk",
+    "find_partition",
     "format_size",
 ]

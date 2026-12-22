@@ -313,6 +313,40 @@ class RunRuntimeTests(unittest.TestCase):
             second = run_runtime(repo_root=repo, home=home, logger=quiet())
             self.assertEqual(second.skipped, ["elephant"])
 
+    def test_raw_binary_runtime_is_installed_versioned_without_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            binary = root / "bluetui-x86_64-linux-musl"
+            binary.write_bytes(b"\x7fELF-bluetui")
+            digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+            repo = make_repo(
+                root / "repo",
+                runtime_entry(
+                    name="bluetui",
+                    kind="raw-binary",
+                    version="0.8.3",
+                    url=binary.as_uri(),
+                    sha256=digest,
+                    archive="bluetui-x86_64-linux-musl",
+                    install_root="~/.local/share/bluetui",
+                    current_link="~/.local/share/bluetui/current",
+                    command="bluetui",
+                ),
+            )
+            home = root / "home"
+            home.mkdir()
+            report = run_runtime(repo_root=repo, home=home, logger=quiet())
+            self.assertEqual(report.installed, ["bluetui"])
+            version = home / ".local/share/bluetui/0.8.3"
+            installed = version / "bluetui"
+            self.assertEqual(installed.read_bytes(), b"\x7fELF-bluetui")
+            self.assertEqual(oct(installed.stat().st_mode & 0o777), "0o755")
+            current = home / ".local/share/bluetui/current"
+            self.assertTrue(current.is_symlink())
+            self.assertEqual(current.resolve(), version.resolve())
+            second = run_runtime(repo_root=repo, home=home, logger=quiet())
+            self.assertEqual(second.skipped, ["bluetui"])
+
     def test_provider_is_installed_to_its_target_name(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -89,10 +89,14 @@ python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-o
 python3 -m installer --offline --payload-path /opt/znertia/payload --install --dry-run
 ```
 
-**Limitations:** the installer erases the selected whole disk with a fixed GPT
-layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + Btrfs root (with @, @home, @snapshots subvolumes)). Manual
-partitioning, encryption, LVM/RAID, dual-boot preservation, and Secure Boot
-key signing are not implemented. Physical hardware acceptance remains pending.
+**Targets:** the installer can erase a selected whole disk with a fixed GPT
+layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + Btrfs root with `@`,
+`@home`, and `@snapshots` subvolumes), or format one existing Linux partition
+on a UEFI system using that disk's existing EFI System Partition while
+preserving all other partitions. Every target requires an exact
+`ERASE <device>` confirmation. Custom manual partitioning, encryption,
+LVM/RAID, and Secure Boot key signing are not implemented. Physical hardware
+acceptance remains pending.
 
 ### 5. Signed stable release bootstrap (planned, not ready)
 
@@ -178,10 +182,10 @@ after the restored clone boots and passes verification. See
 ## Known limitations (current)
 
 - Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
-- Manual partitioning, encryption, LVM/RAID, dual-boot preservation, and Secure Boot key signing are not implemented; the installer uses a fixed automatic GPT layout.
+- Whole-disk installation uses a fixed automatic GPT layout; installing to an existing partition requires UEFI boot and an existing EFI System Partition (other partitions are preserved). Custom manual partitioning, encryption, LVM/RAID, and Secure Boot key signing are not implemented.
 - Public stable release/bootstrap channel is **not published** (signed `main` release-tag verification and promotion workflow exist, but no signed stable release has been approved or published, and the QEMU update/rollback acceptance run is pending on a new ISO).
-- Waybar network/Bluetooth actions use Debian's `nmtui` and `bluetoothctl`; `nmrs-tui` and `bluetui` are optional user-installed alternatives, not installer dependencies.
-- Debian package versions for some components may differ from the originally audited desktop versions.
+- Waybar, Walker, and the shipped desktop launch `nmrs-tui` and `bluetui` for Wi-Fi/Bluetooth configuration (falling back to `nmtui`/`bluetoothctl`), and include the bundled ZNERTIA Software package manager, fastfetch, and btop customizations.
+- Desktop components not provided by Debian 13 (Walker, Elephant, Satty, bluetui, nmrs-tui, Nerd Fonts) are pinned user-local runtimes; other desktop packages use the declared Debian runtime/backports set.
 - `--resume` / `--repair` CLI commands are not implemented. Re-running the installer is the intended convergence path.
 
 ## Security and safety notes

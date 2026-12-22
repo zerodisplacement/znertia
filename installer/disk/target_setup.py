@@ -24,6 +24,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--payload", default="/run/znertia-payload")
     parser.add_argument("--session-id", default="znertia")
     parser.add_argument("--theme", default="nord")
+    parser.add_argument("--locale", default="en_US.UTF-8")
+    parser.add_argument("--keyboard-layout", default="us")
     parser.add_argument("--channel", default="main", choices=("main", "develop"))
     args = parser.parse_args(argv)
 
@@ -48,8 +50,12 @@ def main(argv: list[str] | None = None) -> int:
     env.setdefault("HOME", str(home))
     env.setdefault("USER", env.get("LOGNAME") or home.name)
     env.setdefault("LOGNAME", env["USER"])
-    env.setdefault("LANG", "C.UTF-8")
-    env.setdefault("LC_ALL", env["LANG"])
+    # Render locale/keyboard tokens from the user's chosen installer values,
+    # not the live/installation locale. Inside the chroot these match the
+    # target /etc/default/locale and /etc/default/keyboard.
+    env["LANG"] = args.locale
+    env["LC_ALL"] = args.locale
+    env["XKB_DEFAULT_LAYOUT"] = args.keyboard_layout
     env.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 
     logger = Logger(

@@ -178,11 +178,15 @@ class InstallerBaselineTests(unittest.TestCase):
                 self.assertIn(package, packages)
         for command in (
             "bluetoothctl",
+            "bluetui",
             "evince",
             "file-roller",
             "firefox-esr",
+            "gnome-calculator",
             "gnome-software",
             "imv",
+            "iotas",
+            "nmrs-tui",
             "nmtui",
             "xdg-mime",
             "xdg-open",
@@ -209,13 +213,18 @@ class InstallerBaselineTests(unittest.TestCase):
 
     def test_waybar_and_packages_use_installed_commands(self) -> None:
         waybar = (REPO_ROOT / "src" / "waybar" / "config.jsonc.template").read_text()
-        self.assertIn("-e nmtui", waybar)
-        self.assertIn("-e bluetoothctl", waybar)
+        self.assertIn("{{HOME}}/.local/bin/nmrs-tui", waybar)
+        self.assertIn("{{HOME}}/.config/system-control/bin/open-bluetui", waybar)
         self.assertNotIn(".cargo/bin/nmrs-tui", waybar)
-        self.assertNotIn("-e bluetui", waybar)
+        self.assertNotIn("-e nmtui", waybar)
+        self.assertNotIn("-e bluetoothctl", waybar)
         action = (REPO_ROOT / "src" / "system-control" / "bin" / "control-center-action").read_text()
         self.assertIn("znertia-installer-window", action)
+        self.assertIn("$HOME/.local/bin/nmrs-tui", action)
         self.assertNotIn("exec gnome-software", action)
+        open_bt = (REPO_ROOT / "src" / "system-control" / "bin" / "open-bluetui").read_text()
+        self.assertIn("$HOME/.local/bin/bluetui", open_bt)
+        self.assertIn("bluetoothctl", open_bt)
 
 
 if __name__ == "__main__":

@@ -137,6 +137,16 @@ class UserSessionUnitTests(unittest.TestCase):
         runtime = data["apt"]["runtime"]
         self.assertIn("hyprpolkitagent", runtime)
         self.assertIn("qt6-wayland", runtime)
+        for package in ("iotas", "gnome-calculator", "gnome-disk-utility"):
+            self.assertIn(package, runtime)
+        runtimes = {entry["name"]: entry for entry in data.get("runtime", [])}
+        for name, command in (("bluetui", "bluetui"), ("nmrs-tui", "nmrs-tui")):
+            self.assertIn(name, runtimes)
+            entry = runtimes[name]
+            self.assertEqual(entry["kind"], "raw-binary")
+            self.assertEqual(entry["command"], command)
+            self.assertRegex(entry["sha256"], SHA256_RE)
+            self.assertFalse(entry["committed"])
 
 
 class UpstreamManifestTests(unittest.TestCase):

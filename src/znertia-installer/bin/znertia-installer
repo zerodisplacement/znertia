@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""ZNERTIA Software — launcher for the package manager TUI."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+LIB_DIR = os.path.join(BASE_DIR, "lib")
+if LIB_DIR not in sys.path:
+    sys.path.insert(0, LIB_DIR)
+
+from znertia_installer import __version__  # noqa: E402
+from znertia_installer.app import run_tui  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="znertia-installer",
+        description="Keyboard-driven software discovery and management for APT and Flatpak.",
+    )
+    parser.add_argument("--version", action="version", version=f"znertia-installer {__version__}")
+    parser.add_argument(
+        "--section",
+        choices=("discover", "all", "runtimes", "installed", "updates"),
+        default="discover",
+        help="section to open first (default: discover)",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="ignore metadata caches and rebuild them on launch",
+    )
+    args = parser.parse_args(argv)
+    if os.geteuid() == 0:
+        print("znertia-installer: refusing to run the TUI as root.", file=sys.stderr)
+        return 1
+    return run_tui(section=args.section, refresh=args.refresh)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

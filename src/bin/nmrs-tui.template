@@ -1,0 +1,4 @@
+#!/bin/sh
+# User-local nmrs-tui launcher. The runtime is replaced by changing the
+# versioned directory behind ~/.local/share/nmrs-tui/current.
+exec "{{HOME}}/.local/share/nmrs-tui/current/nmrs-tui" "$@"

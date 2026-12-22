@@ -46,15 +46,15 @@
     "on-click": "activate",
     "format": "{icon}",
     "format-icons": {
-      "1": "01",
-      "2": "02",
-      "3": "03",
-      "4": "04",
-      "5": "05",
-      "6": "06",
-      "7": "07",
-      "8": "08",
-      "9": "09",
+      "1": "1",
+      "2": "2",
+      "3": "3",
+      "4": "4",
+      "5": "5",
+      "6": "6",
+      "7": "7",
+      "8": "8",
+      "9": "9",
       "10": "10"
     },
     "persistent-workspaces": {
@@ -87,7 +87,7 @@
     "interval": 5,
     "format": "{}",
     "tooltip": true,
-    "on-click": "foot --app-id=nmrs-tui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e nmtui"
+    "on-click": "foot --app-id=nmrs-tui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e {{HOME}}/.local/bin/nmrs-tui"
   },
 
   "bluetooth": {
@@ -99,7 +99,7 @@
     "tooltip": true,
     "tooltip-format": "Bluetooth: {controller_alias}",
     "tooltip-format-connected": "Bluetooth: {controller_alias}\n{device_enumerate}",
-    "on-click": "foot --app-id=bluetui-float --window-size-pixels=960x605 -o colors-dark.alpha=0.75 -e bluetoothctl"
+    "on-click": "{{HOME}}/.config/system-control/bin/open-bluetui"
   },
 
   "custom/audio": {

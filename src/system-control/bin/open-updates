@@ -8,6 +8,8 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+refresh_graphical_env
 UPDATE_TUI="$SCRIPT_DIR/znertia-update"
 
 if ! command -v foot >/dev/null 2>&1; then

@@ -1,54 +1,159 @@
 #!/bin/sh
-# Make Hyprland's graphical session visible to user services.
+# Make Hyprland's graphical session visible to user services and menu actions.
 #
-# Elephant launches actions through systemd-run, and a service that starts
-# before Hyprland imports its environment can otherwise miss WAYLAND_DISPLAY.
-# This helper waits for the compositor socket, exports the minimum graphical
-# environment, then execs the requested command without changing its PID.
+# User units can start before Hyprland (for example while the live ISO still
+# sits in the cage installer kiosk), and a resident service can outlive a
+# compositor restart. A WAYLAND_DISPLAY socket picked at that earlier moment
+# goes stale and every GUI launched from Walker then exits with "failed to
+# connect to wayland". Resolve the *active Hyprland instance* from hyprctl
+# instead of trusting an inherited socket name or the first wayland-* file.
 
 set -eu
 
 : "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR
 
-find_wayland_socket() {
-    if [ -n "${WAYLAND_DISPLAY:-}" ] &&
-        [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
-        printf '%s\n' "$WAYLAND_DISPLAY"
-        return 0
-    fi
-    for candidate in "$XDG_RUNTIME_DIR"/wayland-*; do
-        [ -S "$candidate" ] || continue
-        printf '%s\n' "${candidate##*/}"
-        return 0
-    done
-    return 1
-}
+TIMEOUT_SECONDS=30
+PRINT_ONLY=0
 
-display=
-attempt=0
-while [ -z "$display" ]; do
-    if display=$(find_wayland_socket 2>/dev/null); then
-        break
-    fi
-    attempt=$((attempt + 1))
-    if [ "$attempt" -ge 30 ]; then
-        echo "graphical-env: no Wayland socket in $XDG_RUNTIME_DIR after 30s" >&2
-        exit 1
-    fi
-    sleep 1
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --print)
+            PRINT_ONLY=1
+            shift
+            ;;
+        --timeout)
+            [ "$#" -ge 2 ] || {
+                echo "graphical-env: --timeout requires a number of seconds" >&2
+                exit 2
+            }
+            TIMEOUT_SECONDS=$2
+            shift 2
+            ;;
+        --timeout=*)
+            TIMEOUT_SECONDS=${1#*=}
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            echo "graphical-env: unknown option: $1" >&2
+            exit 2
+            ;;
+        *)
+            break
+            ;;
+    esac
 done
 
-export WAYLAND_DISPLAY="$display"
+case "$TIMEOUT_SECONDS" in
+    ''|*[!0-9.]*)
+        echo "graphical-env: invalid --timeout value: $TIMEOUT_SECONDS" >&2
+        exit 2
+        ;;
+esac
 
-if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -d "$XDG_RUNTIME_DIR/hypr" ]; then
-    for candidate in "$XDG_RUNTIME_DIR"/hypr/*; do
-        [ -d "$candidate" ] || continue
-        HYPRLAND_INSTANCE_SIGNATURE=${candidate##*/}
-        export HYPRLAND_INSTANCE_SIGNATURE
-        break
-    done
+resolve_hyprland_env() {
+    python3 - "$TIMEOUT_SECONDS" <<'PY'
+import json
+import os
+import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+timeout = float(sys.argv[1])
+runtime = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+hyprctl = shutil.which("hyprctl")
+deadline = time.monotonic() + max(0.0, timeout)
+
+
+def instances():
+    if not hyprctl:
+        return []
+    try:
+        completed = subprocess.run(
+            [hyprctl, "instances", "-j"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except Exception:
+        return []
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return []
+    try:
+        data = json.loads(completed.stdout)
+    except (TypeError, ValueError):
+        return []
+    return data if isinstance(data, list) else []
+
+
+def emit(signature, socket_name):
+    print(f"export HYPRLAND_INSTANCE_SIGNATURE={shlex.quote(signature)}")
+    print(f"export WAYLAND_DISPLAY={shlex.quote(socket_name)}")
+    sys.exit(0)
+
+
+if hyprctl:
+    while True:
+        valid = []
+        for item in instances():
+            if not isinstance(item, dict):
+                continue
+            signature = item.get("instance")
+            socket_name = item.get("wl_socket")
+            if not isinstance(signature, str) or not signature:
+                continue
+            if not isinstance(socket_name, str) or not socket_name:
+                continue
+            try:
+                sock = runtime / socket_name
+                if sock.is_socket():
+                    valid.append((int(item.get("time") or 0), signature, socket_name))
+            except (OSError, TypeError, ValueError):
+                continue
+        if valid:
+            valid.sort(reverse=True)
+            _, signature, socket_name = valid[0]
+            emit(signature, socket_name)
+        if time.monotonic() >= deadline:
+            sys.exit(1)
+        time.sleep(0.25)
+
+# Fallback only when hyprctl is unavailable (fixtures / non-Hyprland host).
+while True:
+    try:
+        sockets = sorted(
+            path.name for path in runtime.glob("wayland-*") if path.is_socket()
+        )
+    except OSError:
+        sockets = []
+    if sockets:
+        emit("", sockets[0])
+    if time.monotonic() >= deadline:
+        sys.exit(1)
+    time.sleep(0.25)
+PY
+}
+
+if ! resolved=$(resolve_hyprland_env); then
+    echo "graphical-env: no active Hyprland session in $XDG_RUNTIME_DIR" >&2
+    exit 1
 fi
+
+if [ "$PRINT_ONLY" -eq 1 ]; then
+    printf '%s\n' "$resolved"
+    exit 0
+fi
+
+eval "$resolved"
+export HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY
 
 if [ -n "${DISPLAY:-}" ]; then
     case "$DISPLAY" in
@@ -68,7 +173,7 @@ export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Hyprland}"
 
 if [ "$#" -eq 0 ]; then
-    echo "graphical-env: usage: graphical-env COMMAND [ARGS...]" >&2
+    echo "graphical-env: usage: graphical-env [--print] [--timeout SEC] COMMAND [ARGS...]" >&2
     exit 2
 fi
 

@@ -2663,21 +2663,28 @@ class InstallerUI:
 
     def _system_action(self, action: str) -> bool:
         self._log(f"requested system action: {action}")
-        for command in (["sudo", "-n", "systemctl", action], ["sudo", "-n", action]):
-            try:
+        commands = [["sudo", "-n", "systemctl", action]]
+        if action in {"reboot", "poweroff", "suspend"}:
+            # A live/installer inhibitor should not leave the reboot menu dead;
+            # the user has already explicitly selected the action.
+            commands.append(["sudo", "-n", "systemctl", action, "-i"])
+        commands.append(["sudo", "-n", action])
+        try:
+            for command in commands:
                 completed = subprocess.run(
                     command,
+                    stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
                     check=False,
                     timeout=60,
                 )
-            except (OSError, subprocess.SubprocessError) as exc:
-                self.complete_message = str(exc)
-                return False
-            if completed.returncode == 0:
-                return True
+                if completed.returncode == 0:
+                    return True
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.complete_message = str(exc)
+            return False
         self.complete_message = f"could not run {action}; use the system menu or power button"
         return False
 

@@ -76,7 +76,9 @@ class FontRegistryTests(unittest.TestCase):
             module = load_engine(Path(tmp))
             rendered = render(module, "nord")
         menu = rendered["elephant/font-selector.toml"]
-        self.assertEqual(menu.count("[[entries]]"), 2)
+        self.assertEqual(menu.count("[[entries]]"), 3)
+        self.assertIn('text = "Back"', menu)
+        self.assertIn('submenu = "control-style"', menu)
         for font_id, label in (
             ("caskaydia-cove", "CaskaydiaCove Nerd Font"),
             ("jetbrains-mono", "JetBrainsMono Nerd Font"),
@@ -209,10 +211,15 @@ class FontRegistryTests(unittest.TestCase):
         doc = tomllib.loads(menu)
         self.assertEqual(doc["name"], "font-selector")
         self.assertEqual(
-            [entry["value"] for entry in doc["entries"]],
-            ["font:caskaydia-cove", "font:jetbrains-mono"],
+            [entry["text"] for entry in doc["entries"]],
+            [
+                "CaskaydiaCove Nerd Font",
+                "JetBrainsMono Nerd Font",
+                "Back",
+            ],
         )
-        for entry in doc["entries"]:
+        self.assertEqual(doc["entries"][-1]["submenu"], "control-style")
+        for entry in doc["entries"][:-1]:
             self.assertEqual(
                 entry["keywords"],
                 ["font", "typography", entry["value"].split(":", 1)[1]],

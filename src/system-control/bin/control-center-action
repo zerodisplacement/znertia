@@ -5,6 +5,10 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
 
+# Menu actions run inside the long-lived Elephant process; refresh the active
+# Hyprland env so GUI tools never inherit a stale kiosk/old-session socket.
+refresh_graphical_env
+
 confirmed=0
 if [ "${1:-}" = '--confirm' ]; then
     confirmed=1

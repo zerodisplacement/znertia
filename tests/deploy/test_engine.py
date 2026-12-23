@@ -8,7 +8,7 @@ from pathlib import Path
 from deploy.engine import DeployEngine, DeployError, _FileLock
 from deploy.plan import Action, PlanConflict
 
-from .helpers import make_fixture, mode, plan_fixture, read_state
+from .helpers import make_fixture, mode, plan_fixture, read_state, write_manifest
 
 
 def generator(live: Path, entry) -> None:
@@ -73,6 +73,65 @@ class EngineApplyTests(unittest.TestCase):
             self.assertIn(str(home / ".config/app/plain.txt"), state["files"])
             self.assertEqual(len(state["created"]), 5)
             self.assertEqual(mode(state_path), 0o600)
+
+    def test_pristine_default_refreshes_and_user_edit_is_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, home, _ = make_fixture(Path(tmp))
+            manifest = __import__("deploy.manifest", fromlist=["load_manifest"]).load_manifest(
+                write_manifest(
+                    repo,
+                    """
+[[paths]]
+component = "config"
+live = "~/.config/app/default.conf"
+repo = "src/config/default.conf.template"
+class = "default"
+strategy = "render-copy"
+""",
+                )
+            )
+            source = repo / "src" / "config" / "default.conf.template"
+            source.write_text("shipped v1 {{HOME}}\n", encoding="utf-8")
+            live = home / ".config/app/default.conf"
+            engine = make_engine(repo, home)
+            engine.apply(plan_fixture(repo, home, manifest))
+            self.assertEqual(live.read_text(encoding="utf-8"), f"shipped v1 {home}\n")
+            state = read_state(home / ".local/state/znertia/deploy-state.json")
+            owned_files, owned_links = owned_from_state(state)
+            self.assertEqual(state["files"][str(live)]["class"], "default")
+
+            # Unmodified seeded defaults follow the shipped default on update.
+            source.write_text("shipped v2 {{HOME}}\n", encoding="utf-8")
+            plan = plan_fixture(
+                repo, home, manifest,
+                owned_files=owned_files, owned_links=owned_links,
+            )
+            op = next(
+                item for item in plan.operations
+                if item.entry.cls == "default" and item.live == live
+            )
+            self.assertIs(op.action, Action.UPDATE)
+            engine2 = make_engine(repo, home)
+            engine2.apply(plan)
+            self.assertEqual(live.read_text(encoding="utf-8"), f"shipped v2 {home}\n")
+
+            # A user edit is never overwritten, even when the default changes.
+            state = read_state(home / ".local/state/znertia/deploy-state.json")
+            owned_files, owned_links = owned_from_state(state)
+            live.write_text("my custom config\n", encoding="utf-8")
+            source.write_text("shipped v3 {{HOME}}\n", encoding="utf-8")
+            plan = plan_fixture(
+                repo, home, manifest,
+                owned_files=owned_files, owned_links=owned_links,
+            )
+            op = next(
+                item for item in plan.operations
+                if item.entry.cls == "default" and item.live == live
+            )
+            self.assertIs(op.action, Action.SKIP)
+            engine3 = make_engine(repo, home)
+            engine3.apply(plan)
+            self.assertEqual(live.read_text(encoding="utf-8"), "my custom config\n")
 
     def test_second_apply_is_idempotent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

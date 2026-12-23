@@ -353,9 +353,59 @@ class Planner:
                 plan.conflicts.append(operation)
 
     def _plan_default(self, entry: PathEntry, plan: Plan) -> None:
-        """Seed missing user config files and never overwrite existing ones."""
+        """Seed missing user config files; only refresh pristine defaults.
+
+        A file that still has the exact hash ZNERTIA seeded is not a user edit:
+        when the shipped default changes (for example a menu Escape fix), it is
+        safe to update so future update-manager fixes reach existing systems.
+        Any modified, missing-record, symlinked or directory path remains
+        user-owned and is preserved untouched.
+        """
         for source, live in self._source_pairs(entry, plan):
+            data = source.read_bytes()
+            if entry.strategy in {"render-copy", "render-copy-tree"}:
+                data = render_bytes(
+                    data, self.tokens, origin=f"{source} -> {live}"
+                )
+            data_sha = hashlib.sha256(data).hexdigest()
+            mode = _mode_for(data, live)
             if live.exists() or live.is_symlink():
+                record = self.owned_files.get(str(live))
+                expected = (
+                    record.get("sha256")
+                    if isinstance(record, Mapping)
+                    else None
+                )
+                current_sha = ""
+                if live.is_file() and not live.is_symlink():
+                    try:
+                        current_sha = hashlib.sha256(live.read_bytes()).hexdigest()
+                    except OSError:
+                        current_sha = ""
+                if expected and current_sha == expected:
+                    action = (
+                        Action.UNCHANGED
+                        if current_sha == data_sha
+                        else Action.UPDATE
+                    )
+                    reason = (
+                        "seeded default already matches current shipped default"
+                        if action is Action.UNCHANGED
+                        else "refresh unmodified seeded default from ZNERTIA source"
+                    )
+                    plan.operations.append(
+                        Operation(
+                            action=action,
+                            live=live,
+                            entry=entry,
+                            source=source,
+                            content=data,
+                            mode=mode,
+                            reason=reason,
+                        )
+                    )
+                    self.planned_paths.add(str(live))
+                    continue
                 plan.operations.append(
                     Operation(
                         action=Action.SKIP,
@@ -366,12 +416,6 @@ class Planner:
                     )
                 )
                 continue
-            data = source.read_bytes()
-            if entry.strategy in {"render-copy", "render-copy-tree"}:
-                data = render_bytes(
-                    data, self.tokens, origin=f"{source} -> {live}"
-                )
-            mode = _mode_for(data, live)
             plan.operations.append(
                 Operation(
                     action=Action.CREATE,

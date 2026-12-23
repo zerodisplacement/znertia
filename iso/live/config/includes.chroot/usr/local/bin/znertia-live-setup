@@ -123,6 +123,7 @@ def setup_live_home(
 
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
+    from installer.disk.system_config import read_build_channel, seed_update_state
     from installer.lib.errors import IntegrityError
     from installer.lib.log import Logger
     from installer.lib.payload import inspect_payload
@@ -189,6 +190,13 @@ def setup_live_home(
             env=active_env,
         )
 
+        channel = read_build_channel(repo_root)
+        seeded = seed_update_state(state, repo_root=repo_root, channel=channel)
+        logger.info(
+            f"update state seeded for {channel}" if seeded
+            else "update state already present; preserved"
+        )
+
         enabled = enable_user_units(home)
         logger.ok(
             f"enabled {len(enabled)} user unit(s) for default.target: "
@@ -203,6 +211,7 @@ def setup_live_home(
             "runtime_installed": list(runtime.installed),
             "runtime_skipped": list(runtime.skipped),
             "deploy_changes": deployed.changed,
+            "update_channel": channel,
             "enabled_user_units": enabled,
         }
         write_marker(marker_path, marker)

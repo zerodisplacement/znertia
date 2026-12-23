@@ -56,6 +56,46 @@ walker_launch_token() {
     sed -n '1p' "$WALKER_LAUNCH_TOKEN_FILE"
 }
 
+# Re-resolve the active Hyprland session before every user-triggered action.
+# Elephant/Walker are resident services; if they started during the live kiosk
+# or before Hyprland, their inherited WAYLAND_DISPLAY can point at a dead cage
+# socket, so foot/tools launched from menus would exit before opening a window.
+# The common case (already attached to live Hyprland) stays a pure shell stat
+# check with zero Python/hyprctl startup cost on the hot menu path.
+refresh_graphical_env() {
+    runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    if [ -n "${WAYLAND_DISPLAY:-}" ] &&
+       [ -S "$runtime_dir/$WAYLAND_DISPLAY" ] &&
+       [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] &&
+       [ -S "$runtime_dir/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ]; then
+        return 0
+    fi
+    graphical_env="$SYSTEM_CONTROL_ROOT/bin/graphical-env"
+    [ -x "$graphical_env" ] || return 0
+    resolved=$("$graphical_env" --print --timeout 0 2>/dev/null) || return 0
+    [ -n "$resolved" ] || return 0
+    eval "$resolved" 2>/dev/null || return 0
+    export HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY 2>/dev/null || true
+    return 0
+}
+
+# Serialize Walker close/reopen transitions so a rapid double-click or key
+# repeat cannot start two launchers from the same close request.
+walker_transition_lock() {
+    command_in_path flock || return 0
+    mkdir -p "$WALKER_STATE_DIR"
+    exec 9>"$WALKER_STATE_DIR/transition.lock" || return 0
+    flock -n 9 || return 1
+    return 0
+}
+
+walker_transition_unlock() {
+    command_in_path flock || return 0
+    # Closing the descriptor releases the flock without spawning another
+    # process on the hot launcher transition path.
+    exec 9>&- 2>/dev/null || true
+}
+
 walker_mode_age() {
     if [ ! -f "$WALKER_MODE_FILE" ]; then
         printf '9999\n'
@@ -81,13 +121,16 @@ set_walker_mode() {
 # Hide a visible Walker and wait for its layer to disappear. External provider
 # switches must not reuse an instance with pending queries or provider state.
 close_walker() {
+    # Callers that just closed Walker (launcher-escape) can mark it so the
+    # next opener skips a redundant Hyprland layer query.
+    [ "${ZNERTIA_WALKER_CLOSED:-0}" = 1 ] && return 0
     walker_is_visible || return 0
 
     walker -q >/dev/null 2>&1 || true
 
     i=0
-    while [ "$i" -lt 40 ] && walker_is_visible; do
-        sleep 0.05
+    while [ "$i" -lt 80 ] && walker_is_visible; do
+        sleep 0.01
         i=$((i + 1))
     done
 }
@@ -98,13 +141,16 @@ open_walker_provider() {
     placeholder=$3
     shift 3
 
+    refresh_graphical_env
     require_walker
+    walker_transition_lock || return 0
 
     # A running Walker owns provider-global actions, query responses and list
     # state. Reusing it for another top-level provider can mix those states.
     # Native Elephant submenu/parent transitions do not use this helper.
     close_walker
     set_walker_mode "$mode"
+    walker_transition_unlock
 
     exec walker --provider "$provider" --placeholder "$placeholder" \
         --nohints --hideqa "$@"

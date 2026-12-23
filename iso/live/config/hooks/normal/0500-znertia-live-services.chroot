@@ -38,3 +38,34 @@ if [ -f "$SWAYOSD_UNIT" ]; then
 fi
 
 echo "znertia-live-services: enabled greetd and znertia-live-setup.service"
+
+
+# ZNERTIA live networking: NetworkManager owns every device with the keyfile
+# plugin (no ifupdown managed=false exclusions) and writes /etc/resolv.conf
+# directly so DHCP DNS replaces the fallback file.
+mkdir -p /etc/NetworkManager
+cat > /etc/NetworkManager/NetworkManager.conf <<'NMCONF'
+[main]
+plugins=keyfile
+dhcp=internal
+rc-manager=file
+
+[device]
+wifi.backend=wpa_supplicant
+wifi.scan-rand-mac-address=no
+NMCONF
+cat > /etc/network/interfaces <<'IFACES'
+# ZNERTIA keeps loopback on ifupdown; NetworkManager owns every other device.
+auto lo
+iface lo inet loopback
+IFACES
+
+# Bluetooth should be available immediately on the live desktop and after
+# install; make sure bluez's unit is enabled even if package presets skipped it.
+BLUETOOTH_UNIT=/usr/lib/systemd/system/bluetooth.service
+if [ -f "$BLUETOOTH_UNIT" ]; then
+    mkdir -p /etc/systemd/system/multi-user.target.wants
+    ln -sfn "$BLUETOOTH_UNIT" /etc/systemd/system/multi-user.target.wants/bluetooth.service
+fi
+
+echo "znertia-live-services: configured NetworkManager, loopback, and Bluetooth"

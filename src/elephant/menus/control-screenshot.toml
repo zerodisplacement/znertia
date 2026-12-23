@@ -23,3 +23,10 @@ value = "screenshot-region"
 
 [entries.actions]
 "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action screenshot-region"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-trigger"
+value = "control-trigger"

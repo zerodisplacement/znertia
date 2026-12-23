@@ -4,7 +4,9 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
 
+refresh_graphical_env
 require_walker
+walker_transition_lock || exit 0
 set_walker_mode launcher
 
 # Tag this launcher invocation before closing anything. An older watcher sees a
@@ -18,5 +20,6 @@ close_walker
 # before that close could reset the new launcher's submap prematurely.
 hyprctl dispatch submap walker-launcher >/dev/null 2>&1 || true
 "$SCRIPT_DIR/walker-submap-watcher" "$launch_token" >/dev/null 2>&1 &
+walker_transition_unlock
 exec walker --provider desktopapplications --placeholder Applications \
   --nohints --hideqa --width 460 --height 460

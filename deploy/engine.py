@@ -488,7 +488,7 @@ class DeployEngine:
         generated: list[str] = []
 
         for operation in plan.operations:
-            if operation.entry.cls == "source" and operation.action in {
+            if operation.entry.cls in {"source", "default"} and operation.action in {
                 Action.CREATE,
                 Action.UPDATE,
                 Action.UNCHANGED,
@@ -498,6 +498,7 @@ class DeployEngine:
                     "mode": f"{operation.mode:04o}",
                     "component": operation.entry.component,
                     "repo": operation.entry.repo,
+                    "class": operation.entry.cls,
                 }
             elif operation.entry.cls == "link" and operation.target is not None:
                 if operation.action in {

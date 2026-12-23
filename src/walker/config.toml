@@ -100,29 +100,9 @@ fallback = [
   { action = "menus:default", label = "run", bind = "Return", after = "Close" },
 ]
 
-# Escape-to-back is scoped to menus that actually declare a parent. A global
-# fallback binding goes stale after returning to a root menu and can send
-# Escape to "menus:" instead of closing Walker.
-"menus:control-about" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-apps" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-confirm-restart" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-confirm-shutdown" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-confirm-suspend" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-install" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-learn" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-remove" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-setup" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-setup-hyprland" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-setup-waybar" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-setup-elephant" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-setup-theme" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-setup-system-control" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-style" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-system" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-trigger" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-screenshot" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-update" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:control-wallpaper" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:theme-system-wallpapers" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:theme-selector" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
-"menus:font-selector" = [{ action = "menus:parent", label = "back", bind = "Escape", after = "Nothing" }]
+# Escape always uses the top-level close binding above. Do not bind Escape to
+# menus:parent here: every provider switch triggers an async requery in Walker,
+# and pressing Escape repeatedly while queries are in flight makes stale menu
+# responses append into the new menu (mixed entries / duplicated Cancel rows).
+# Submenus expose an explicit Back entry instead, so navigation uses single
+# Enter activations rather than a repeatable async Escape transition.

@@ -70,23 +70,63 @@ class ElephantMenuNavigationTests(unittest.TestCase):
                         continue
                     self.assertEqual(menus[target].get("parent", ""), name)
 
-    def test_every_parented_menu_has_a_native_escape_back_binding(self) -> None:
-        actions = load_toml(WALKER_CONFIG)["providers"]["actions"]
+    def test_escape_uses_top_level_close_not_async_menu_transitions(self) -> None:
+        config = load_toml(WALKER_CONFIG)
+        self.assertIn("Escape", config["keybinds"]["close"])
+        actions = config["providers"]["actions"]
+        for name, bindings in actions.items():
+            for binding in bindings:
+                with self.subTest(provider=name, binding=binding):
+                    self.assertNotEqual(binding.get("action"), "menus:parent")
+                    self.assertNotEqual(binding.get("bind"), "Escape")
+
+    def test_every_parented_menu_has_an_explicit_back_entry(self) -> None:
         for name, document in menu_documents().items():
-            if not document.get("parent"):
+            parent = document.get("parent")
+            if not parent:
                 continue
-            provider = f"menus:{name}"
-            with self.subTest(provider=provider):
-                bindings = actions.get(provider, [])
+            with self.subTest(menu=name, parent=parent):
+                entries = document.get("entries", [])
+                if not entries:
+                    # Generated selector menus are rendered from templates and
+                    # asserted by their source template below.
+                    continue
                 self.assertTrue(
                     any(
-                        binding.get("action") == "menus:parent"
-                        and binding.get("bind") == "Escape"
-                        and binding.get("after") == "Nothing"
-                        for binding in bindings
+                        entry.get("text") in {"Back", "Cancel"}
+                        and entry.get("submenu") == parent
+                        for entry in entries
                     ),
-                    f"{provider} must handle Escape with menus:parent",
+                    f"{name} must expose an explicit Back/Cancel entry to {parent}",
                 )
+        for path in sorted(MENU_TEMPLATES.glob("*.toml.template")):
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(template=path.name):
+                self.assertIn('text = "Back"', text)
+                self.assertIn('submenu = "control-style"', text)
+
+    def test_walker_clean_item_layouts_cover_apps_and_menus(self) -> None:
+        items = REPO_ROOT / "src" / "walker" / "items"
+        providers = {"desktopapplications", "providerlist"}
+        for name, document in menu_documents().items():
+            if not document.get("parent") and name == "control-center":
+                providers.add("menus:control-center")
+            elif document.get("parent"):
+                providers.add(f"menus:{name}")
+        # Selector menus are generated, but their provider names are fixed.
+        providers.update(
+            {"menus:theme-selector", "menus:font-selector", "menus:theme-system-wallpapers"}
+        )
+        for provider in sorted(providers):
+            filename = f"item_{provider.replace(':', '-')}.xml"
+            with self.subTest(provider=provider):
+                path = items / filename
+                self.assertTrue(path.is_file(), f"missing clean Walker item layout: {filename}")
+                xml = path.read_text(encoding="utf-8")
+                self.assertNotIn("ItemSubtext", xml)
+                self.assertNotIn("item-subtext", xml)
+                self.assertIn('id="ItemText"', xml)
+                self.assertIn('id="ItemImage"', xml)
 
     def test_hyprland_only_binds_escape_inside_the_launcher_submap(self) -> None:
         source = KEYBINDINGS.read_text(encoding="utf-8")
@@ -124,8 +164,79 @@ class ElephantMenuNavigationTests(unittest.TestCase):
                 "Themes": "theme-selector",
                 "Font": "font-selector",
                 "Wallpapers": "theme-system-wallpapers",
+                "Back": "control-center",
             },
         )
+
+
+class GraphicalEnvTests(unittest.TestCase):
+    def test_graphical_env_selects_active_hyprland_socket(self) -> None:
+        import socket as socketmod
+
+        with tempfile.TemporaryDirectory(prefix="znertia-graphical-env-") as tmp:
+            root = Path(tmp)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            bind = root / "bin"
+            bind.mkdir()
+            sockets = []
+            for name in ("wayland-0", "wayland-1"):
+                sock = socketmod.socket(socketmod.AF_UNIX, socketmod.SOCK_STREAM)
+                sock.bind(str(runtime / name))
+                sockets.append(sock)
+            try:
+                hyprctl = bind / "hyprctl"
+                hyprctl.write_text(
+                    "#!/bin/sh\n"
+                    "printf '%s\\n' '["
+                    '{"instance":"old-cage","time":10,"wl_socket":"wayland-0"},'
+                    '{"instance":"active-hypr","time":20,"wl_socket":"wayland-1"}'
+                    "]'\n",
+                    encoding="utf-8",
+                )
+                hyprctl.chmod(0o777)
+                env = dict(os.environ)
+                env["XDG_RUNTIME_DIR"] = str(runtime)
+                env["PATH"] = f"{bind}:/usr/bin:/bin"
+                result = subprocess.run(
+                    [
+                        "sh",
+                        str(SYSTEM_CONTROL_BIN / "graphical-env"),
+                        "--print",
+                        "--timeout",
+                        "0",
+                    ],
+                    env=env,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                    timeout=10,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                output = result.stdout.splitlines()
+                self.assertIn("export HYPRLAND_INSTANCE_SIGNATURE=active-hypr", output)
+                self.assertIn("export WAYLAND_DISPLAY=wayland-1", output)
+                launched = subprocess.run(
+                    [
+                        "sh",
+                        str(SYSTEM_CONTROL_BIN / "graphical-env"),
+                        "--timeout",
+                        "0",
+                        "sh",
+                        "-c",
+                        'printf "%s|%s" "$WAYLAND_DISPLAY" "$HYPRLAND_INSTANCE_SIGNATURE"',
+                    ],
+                    env=env,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                    timeout=10,
+                )
+                self.assertEqual(launched.returncode, 0, launched.stderr)
+                self.assertEqual(launched.stdout, "wayland-1|active-hypr")
+            finally:
+                for sock in sockets:
+                    sock.close()
 
 
 class WalkerProviderSwitchTests(unittest.TestCase):
@@ -307,7 +418,9 @@ exit 0
         script = (SYSTEM_CONTROL_BIN / "launcher-escape").read_text(encoding="utf-8")
         close = script.index("close_walker")
         reset = script.index("hyprctl dispatch submap reset", close)
-        opener = script.index('exec "$SCRIPT_DIR/open-control-center"')
+        opener = script.index(
+            'open_walker_provider control-center menus:control-center "System Control"'
+        )
         self.assertLess(close, reset)
         self.assertLess(reset, opener)
         self.assertNotIn("walker --provider", script)
@@ -334,7 +447,10 @@ exit 0
 
     def test_launcher_escape_uses_existing_clean_opener(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "launcher-escape").read_text(encoding="utf-8")
-        self.assertIn('exec "$SCRIPT_DIR/open-control-center"', script)
+        self.assertIn(
+            'open_walker_provider control-center menus:control-center "System Control"',
+            script,
+        )
         mode_dir = self.runtime / "system-control-walker"
         mode_dir.mkdir()
         (mode_dir / "mode").write_text("launcher 1\n", encoding="utf-8")

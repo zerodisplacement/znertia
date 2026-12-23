@@ -4,6 +4,7 @@
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
+refresh_graphical_env
 
 launch_token=${1:-}
 [ -n "$launch_token" ] || exit 0
@@ -20,13 +21,13 @@ token_is_current() {
 i=0
 while [ "$i" -lt 20 ] && token_is_current \
     && [ "$(walker_mode)" = launcher ] && ! walker_is_visible; do
-    sleep 0.05
+    sleep 0.02
     i=$((i + 1))
 done
 
 while token_is_current \
     && [ "$(walker_mode)" = launcher ] && walker_is_visible; do
-    sleep 0.05
+    sleep 0.02
 done
 
 token_is_current || exit 0

@@ -3,8 +3,11 @@
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
+refresh_graphical_env
 require_walker
+walker_transition_lock || exit 0
 close_walker
 set_walker_mode power-profiles
+walker_transition_unlock
 exec walker --provider menus:control-power-profiles --nosearch \
   --minwidth 300 --maxwidth 300 --maxheight 160 --nohints --hideqa

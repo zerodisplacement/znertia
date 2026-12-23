@@ -400,6 +400,13 @@ class = "default"
 strategy = "copy"
 
 [[paths]]
+component = "config-walker"
+live = "~/.config/walker/themes/theme-system/item_*.xml"
+repo = "src/walker/items/"
+class = "default"
+strategy = "copy"
+
+[[paths]]
 component = "config-elephant"
 live = "~/.config/elephant/desktopapplications.toml"
 repo = "src/elephant/desktopapplications.toml"

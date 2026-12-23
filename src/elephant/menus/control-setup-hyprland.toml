@@ -81,3 +81,10 @@ text = "Keybindings"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.keyboard.png"
 keywords = ["keybindings", "bind", "shortcuts", "media keys"]
 value = "config-file:hyprland-keybindings"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-setup"
+value = "control-setup"

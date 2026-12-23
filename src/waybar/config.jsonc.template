@@ -119,7 +119,7 @@
     "format": "󰍛",
     "tooltip": true,
     "tooltip-format": "CPU: {usage}%",
-    "on-click": "env LANG={{LOCALE}} LC_ALL={{LOCALE}} {{CORE_HOME}}/system-control/bin/foot-float --app-id=btop-float --window-size-pixels=960x605 -e btop"
+    "on-click": "env LANG=C.UTF-8 LC_ALL=C.UTF-8 {{CORE_HOME}}/system-control/bin/foot-float --app-id=btop-float --window-size-pixels=960x605 -e btop"
   },
 
   "battery": {

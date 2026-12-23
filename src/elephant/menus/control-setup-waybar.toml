@@ -21,3 +21,10 @@ text = "Network status script"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["waybar", "network", "script", "status"]
 value = "config-file:waybar-network-script"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-setup"
+value = "control-setup"

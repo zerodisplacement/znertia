@@ -85,6 +85,10 @@ icon = "action.night-light"
 text = "Screenshot"
 icon = "action.screenshot"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-screenshot.toml"
 icon = "action.screenshot"
@@ -96,6 +100,10 @@ icon = "action.screenshot"
 [[menus.entries]]
 text = "Select Region"
 icon = "action.screenshot"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
 
 [[menus]]
 file = "control-power-profiles.toml"

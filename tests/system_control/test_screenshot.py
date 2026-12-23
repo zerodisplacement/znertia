@@ -722,8 +722,9 @@ exit 0
         entries = {entry["text"]: entry for entry in menu["entries"]}
         self.assertEqual(
             set(entries),
-            {"Night Light", "Screenshot", "Wi-Fi", "Bluetooth", "Audio"},
+            {"Night Light", "Screenshot", "Wi-Fi", "Bluetooth", "Audio", "Back"},
         )
+        self.assertEqual(entries["Back"]["submenu"], "control-center")
         screenshot = entries["Screenshot"]
         self.assertEqual(screenshot["submenu"], "control-screenshot")
         self.assertEqual(screenshot["value"], "control-screenshot")
@@ -765,7 +766,8 @@ exit 0
                 "screenshot-region",
             ),
         }
-        self.assertEqual(set(entries), set(expected))
+        self.assertEqual(set(entries), set(expected) | {"Back"})
+        self.assertEqual(entries["Back"]["submenu"], "control-trigger")
         for text, (value, action_suffix) in expected.items():
             with self.subTest(entry=text):
                 entry = entries[text]
@@ -805,13 +807,9 @@ exit 0
 
         walker = load_toml(WALKER_CONFIG)
         self.assertIn("menus:control-screenshot", walker["placeholders"])
-        bindings = walker["providers"]["actions"]["menus:control-screenshot"]
-        self.assertTrue(
-            any(
-                binding.get("action") == "menus:parent"
-                and binding.get("bind") == "Escape"
-                for binding in bindings
-            )
+        self.assertIn("Escape", walker["keybinds"]["close"])
+        self.assertNotIn(
+            "menus:control-screenshot", walker["providers"]["actions"]
         )
 
     def test_keybindings_use_the_unified_command(self) -> None:

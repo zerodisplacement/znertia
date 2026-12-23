@@ -43,3 +43,10 @@ icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["theme", "palette", "font", "colors"]
 submenu = "control-setup-theme"
 value = "control-setup-theme"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-center"
+value = "control-center"

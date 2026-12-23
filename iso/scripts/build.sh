@@ -334,9 +334,25 @@ echo "$PROGRAM: runtime archives ready"
 
 if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     BUILT_REVISION=$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)
-    if [ -n "$BUILT_REVISION" ]; then
-        printf '%s\n' "$BUILT_REVISION" > "$STAGED_SOURCE/.znertia-revision"
-    fi
+else
+    BUILT_REVISION=""
+fi
+# GitHub Actions provides the exact checked-out commit even if git metadata
+# is unavailable or safe.directory rejects it inside the build container.
+# Prefer GITHUB_SHA there so .znertia-revision is never silently omitted.
+case "${GITHUB_SHA:-}" in
+    *[!0-9a-fA-F]*|'') ;;
+    *)
+        if [ "${#GITHUB_SHA}" -eq 40 ]; then
+            BUILT_REVISION=$GITHUB_SHA
+        fi
+        ;;
+esac
+if [ -n "$BUILT_REVISION" ]; then
+    printf '%s\n' "$BUILT_REVISION" > "$STAGED_SOURCE/.znertia-revision"
+    echo "$PROGRAM: staged source revision $BUILT_REVISION"
+else
+    echo "$PROGRAM: warning: source revision marker unavailable (not a git checkout)" >&2
 fi
 
 # Record the update channel this ISO was built from so the installed system's

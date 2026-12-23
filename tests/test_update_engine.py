@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from deploy.engine import DeployEngine
 from deploy.update import (
@@ -155,6 +156,44 @@ class UpdateEngineTests(unittest.TestCase):
     def advance_remote_app(self, text: str = "updated app\n") -> str:
         _write(self.remote / "src" / "app.txt", text)
         return _commit(self.remote, "change app")
+
+    def test_unreadable_install_marker_still_enables_helper_mode(self) -> None:
+        # /var/lib/znertia is root-owned 0700 on installed systems, so an
+        # unprivileged updater gets PermissionError instead of False when it
+        # probes install.json. That must select the privileged helper, not
+        # crash inside Path.is_file() or fall into local mode.
+        with mock.patch(
+            "deploy.update.helper_available", return_value=True
+        ), mock.patch.object(
+            Path, "is_file", side_effect=PermissionError(13, "Permission denied")
+        ):
+            engine = UpdateEngine(
+                repo_root=self.remote,
+                home=self.home,
+                state_dir=self.state_dir,
+                repo_url="https://github.com/zerodisplacement/znertia.git",
+                remote_ref="develop",
+                env=self.env,
+            )
+        self.assertTrue(engine.use_helper)
+        self.assertIsNotNone(engine.privileged)
+
+    def test_unreadable_install_marker_without_helper_reports_repair(self) -> None:
+        with mock.patch(
+            "deploy.update.helper_available", return_value=False
+        ), mock.patch.object(
+            Path, "is_file", side_effect=PermissionError(13, "Permission denied")
+        ):
+            with self.assertRaises(UpdateError) as raised:
+                UpdateEngine(
+                    repo_root=self.remote,
+                    home=self.home,
+                    state_dir=self.state_dir,
+                    repo_url="https://github.com/zerodisplacement/znertia.git",
+                    remote_ref="develop",
+                    env=self.env,
+                )
+        self.assertIn("helper", str(raised.exception).lower())
 
     # -- check ---------------------------------------------------------------
 

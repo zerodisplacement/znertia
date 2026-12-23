@@ -7,7 +7,10 @@ temporary directory.
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import os
+import tempfile
 from pathlib import Path
 
 from ..lib.zram import ZRAM_CONFIG_RELATIVE, render_zram_config
@@ -77,6 +80,30 @@ APT_PREFERENCES = """\
 Package: *
 Pin: release a=trixie-backports
 Pin-Priority: 100
+"""
+
+# NetworkManager is the single network manager. The ifupdown plugin is
+# deliberately omitted: Debian's default plugins=ifupdown,keyfile plus
+# managed=false leaves any interface mentioned in /etc/network/interfaces
+# unmanaged, which can strand Ethernet or USB Wi-Fi after live-session state
+# is copied. `rc-manager=file` makes NM rewrite /etc/resolv.conf even though
+# the installer pre-seeds it as a regular fallback file (the default symlink
+# mode refuses to replace a regular file, leaving DNS stuck on 1.1.1.1).
+NETWORK_MANAGER_CONFIG = """\
+[main]
+plugins=keyfile
+dhcp=internal
+rc-manager=file
+
+[device]
+wifi.backend=wpa_supplicant
+wifi.scan-rand-mac-address=no
+"""
+
+LOOPBACK_INTERFACES = """\
+# ZNERTIA keeps loopback on ifupdown; NetworkManager owns every other device.
+auto lo
+iface lo inet loopback
 """
 
 
@@ -172,6 +199,69 @@ def read_build_channel(repo_root: Path, *, default: str = "main") -> str:
     if value in ("main", "develop"):
         return value
     return default
+
+
+def read_build_revision(repo_root: Path) -> str:
+    """Return the 40-hex revision recorded by the ISO build, if available."""
+
+    try:
+        candidate = (
+            (Path(repo_root) / ".znertia-revision")
+            .read_text(encoding="utf-8", errors="replace")
+            .strip()
+            .lower()
+        )
+    except OSError:
+        return ""
+    if len(candidate) == 40 and all(ch in "0123456789abcdef" for ch in candidate):
+        return candidate
+    return ""
+
+
+def seed_update_state(
+    state_dir: Path, *, repo_root: Path, channel: str
+) -> bool:
+    """Seed the user's first update-state from the ISO build markers.
+
+    Creates ``update-state.json`` once; existing state is never overwritten.
+    The installation itself is a baseline (``last_successful_update`` stays
+    empty), and the recorded revision lets the first check report up to date
+    instead of offering a phantom update against the installed source.
+    """
+
+    state_dir = Path(state_dir)
+    state_path = state_dir / "update-state.json"
+    if state_path.exists():
+        return False
+    revision = read_build_revision(repo_root)
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "channel": channel,
+        "installed_revision": revision,
+        "installed_revisions": {channel: revision} if revision else {},
+        "available_revision": "",
+        "last_result": "installed",
+        "installed_at": dt.datetime.now(dt.timezone.utc).isoformat(
+            timespec="seconds"
+        ),
+    }
+    state_dir.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(prefix=".update-state.", dir=str(state_dir))
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, state_path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+    return True
 
 
 def render_grub_defaults(*, enable_cryptodisk: bool = False) -> str:
@@ -383,6 +473,8 @@ def configure_target_system(
     write_target_file(root, "etc/hostname", plan.hostname + "\n")
     write_target_file(root, "etc/hosts", render_hosts(plan.hostname))
     write_target_file(root, "etc/resolv.conf", render_resolv_conf())
+    write_target_file(root, "etc/NetworkManager/NetworkManager.conf", NETWORK_MANAGER_CONFIG)
+    write_target_file(root, "etc/network/interfaces", LOOPBACK_INTERFACES)
     write_target_file(
         root,
         "etc/default/grub",
@@ -522,11 +614,14 @@ __all__ = [
     "DEFAULT_USER_GROUPS",
     "LUKS_MAPPER_NAME",
     "LIVE_ONLY_PATHS",
+    "LOOPBACK_INTERFACES",
+    "NETWORK_MANAGER_CONFIG",
     "ZRAM_CONFIG_PATH",
     "configure_target_system",
     "ensure_symlink",
     "existing_groups",
     "read_build_channel",
+    "read_build_revision",
     "remove_target_path",
     "render_crypttab",
     "render_fstab",
@@ -536,6 +631,7 @@ __all__ = [
     "render_locale_gen",
     "render_resolv_conf",
     "render_zram_config",
+    "seed_update_state",
     "select_user_groups",
     "sanitize_live_user",
     "unit_file",

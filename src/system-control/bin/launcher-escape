@@ -6,6 +6,8 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
 
+refresh_graphical_env
+
 if [ "$(walker_mode)" != launcher ]; then
     # A stale launcher submap must never swallow Escape elsewhere.
     hyprctl dispatch submap reset >/dev/null 2>&1 || true
@@ -20,11 +22,30 @@ if ! walker_is_visible; then
     exit 0
 fi
 
+# A key repeat or several fast Escape presses can invoke this handler
+# concurrently. Only one transition may run; the rest exit immediately.
+if command -v flock >/dev/null 2>&1; then
+    mkdir -p "$WALKER_STATE_DIR"
+    exec 8>"$WALKER_STATE_DIR/escape.lock" || true
+    if ! flock -n 8; then
+        exit 0
+    fi
+fi
+
 # Invalidate the launcher watcher before closing, then wait for Walker's layer
 # to disappear. Reusing the running Walker process for a different provider
 # leaves old query/render state around and can scramble the menu; a fresh
 # process started by open-control-center is the only state-safe switch.
 rm -f "$WALKER_LAUNCH_TOKEN_FILE"
 close_walker
+ZNERTIA_WALKER_CLOSED=1
+export ZNERTIA_WALKER_CLOSED
 hyprctl dispatch submap reset >/dev/null 2>&1 || true
-exec "$SCRIPT_DIR/open-control-center"
+if command -v flock >/dev/null 2>&1; then
+    # Closing FD 8 releases the lock without spawning `flock -u`.
+    exec 8>&- 2>/dev/null || true
+fi
+# Call the shared opener directly: avoids an extra shell exec, duplicate lock
+# and redundant layer query on the Esc -> System Control hot path.
+open_walker_provider control-center menus:control-center "System Control" \
+  --width 460 --height 460

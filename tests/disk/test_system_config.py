@@ -10,6 +10,7 @@ from installer.disk.devices import DiskInfo
 from installer.disk.system_config import (
     configure_target_system,
     read_build_channel,
+    read_build_revision,
     render_crypttab,
     render_fstab,
     render_grub_defaults,
@@ -18,6 +19,7 @@ from installer.disk.system_config import (
     render_locale_gen,
     render_resolv_conf,
     render_zram_config,
+    seed_update_state,
 )
 
 
@@ -67,10 +69,26 @@ class SystemConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             self.assertEqual(read_build_channel(repo), "main")
+            self.assertEqual(read_build_revision(repo), "")
             (repo / ".znertia-channel").write_text("develop\n", encoding="utf-8")
             self.assertEqual(read_build_channel(repo), "develop")
             (repo / ".znertia-channel").write_text("bogus\n", encoding="utf-8")
             self.assertEqual(read_build_channel(repo, default="develop"), "develop")
+            revision = "a" * 40
+            (repo / ".znertia-revision").write_text(revision + "\n", encoding="utf-8")
+            self.assertEqual(read_build_revision(repo), revision)
+            (repo / ".znertia-revision").write_text("not-a-sha\n", encoding="utf-8")
+            self.assertEqual(read_build_revision(repo), "")
+            (repo / ".znertia-revision").write_text(revision + "\n", encoding="utf-8")
+            state = repo / "state"
+            self.assertTrue(seed_update_state(state, repo_root=repo, channel="develop"))
+            import json
+
+            payload = json.loads((state / "update-state.json").read_text(encoding="utf-8"))
+            self.assertEqual(payload["channel"], "develop")
+            self.assertEqual(payload["installed_revision"], revision)
+            self.assertEqual(payload["installed_revisions"], {"develop": revision})
+            self.assertFalse(seed_update_state(state, repo_root=repo, channel="develop"))
         self.assertIn('GRUB_DISTRIBUTOR="ZNERTIA"', render_grub_defaults())
         self.assertIn("quiet splash", render_grub_defaults())
         self.assertNotIn("GRUB_ENABLE_CRYPTODISK", render_grub_defaults())
@@ -121,6 +139,15 @@ class SystemConfigTests(unittest.TestCase):
             self.assertEqual((root / "etc/hostname").read_text().strip(), "znertia-test")
             self.assertIn("127.0.1.1\tznertia-test", (root / "etc/hosts").read_text())
             self.assertIn("nameserver 1.1.1.1", (root / "etc/resolv.conf").read_text())
+            nm_conf = (root / "etc/NetworkManager/NetworkManager.conf").read_text()
+            self.assertIn("plugins=keyfile", nm_conf)
+            self.assertNotIn("ifupdown", nm_conf)
+            self.assertIn("rc-manager=file", nm_conf)
+            self.assertIn("dhcp=internal", nm_conf)
+            self.assertIn("wifi.scan-rand-mac-address=no", nm_conf)
+            interfaces = (root / "etc/network/interfaces").read_text()
+            self.assertIn("auto lo", interfaces)
+            self.assertNotIn("iface eth0", interfaces)
             zram = (root / "etc/systemd/zram-generator.conf.d/10-znertia.conf").read_text()
             self.assertIn("zram-size = ram * 2", zram)
             self.assertIn("compression-algorithm = zstd", zram)

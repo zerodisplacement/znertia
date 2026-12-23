@@ -8,6 +8,10 @@
 # dialect rather than assuming one Foot release.
 set -eu
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+refresh_graphical_env
+
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 foot_ini="$config_home/foot/foot.ini"
 alpha_override="colors.alpha=0.75"

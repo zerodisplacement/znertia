@@ -26,3 +26,10 @@ value = "theme:everforest"
 
 [entries.actions]
 "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action theme:everforest"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-style"
+value = "control-style"

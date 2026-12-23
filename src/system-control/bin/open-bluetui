@@ -4,6 +4,8 @@
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+refresh_graphical_env
 
 if ! systemctl is-active --quiet bluetooth; then
     systemctl start bluetooth >/dev/null 2>&1 || true

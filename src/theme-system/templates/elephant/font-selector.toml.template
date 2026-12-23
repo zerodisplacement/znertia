@@ -12,3 +12,14 @@ search_name = true
 action = "{{core}}/system-control/bin/control-center-action %VALUE%"
 
 {{ font.menu-entries }}
+
+[[entries]]
+text = "Back"
+icon = "{{core}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+async = ""
+submenu = "control-style"
+value = "control-style"
+
+[entries.actions]
+"menus:default" = "{{core}}/system-control/bin/control-center-action noop"

@@ -12,3 +12,13 @@ text = "Application launcher"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.apps.png"
 keywords = ["apps", "launch", "drun"]
 value = "launcher"
+
+[entries.actions]
+"menus:default" = "{{CORE_HOME}}/system-control/bin/open-launcher"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-center"
+value = "control-center"

@@ -527,7 +527,19 @@ class UpdateEngine:
                 if install_marker is not None
                 else Path("/var/lib/znertia/install.json")
             )
-            if not allow_local_remote and marker.is_file():
+            installed_marker = False
+            try:
+                installed_marker = marker.is_file()
+            except PermissionError:
+                # /var/lib/znertia is root-owned 0700 on installed systems.
+                # An unprivileged TUI process cannot stat inside it; the
+                # permission denial itself proves the installer-owned state
+                # directory exists, so treat the system as installed and let
+                # the Polkit/sudo helper perform root-side checks.
+                installed_marker = True
+            except OSError:
+                installed_marker = False
+            if not allow_local_remote and installed_marker:
                 if helper_client_factory is not None:
                     self.privileged = helper_client_factory()
                     self.use_helper = True

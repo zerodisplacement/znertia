@@ -50,3 +50,10 @@ icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.screenshot.png
 keywords = ["screenshot", "capture", "grim", "region", "window", "annotate", "satty", "screen"]
 submenu = "control-screenshot"
 value = "control-screenshot"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-center"
+value = "control-center"

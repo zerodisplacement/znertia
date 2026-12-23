@@ -30,8 +30,19 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ### Fixed
 - Fixed scrambled Walker rendering after pressing Escape in the application launcher by eliminating the close-free provider switch and always starting a fresh Walker process.
+- Removed async `menus:parent` from Escape entirely (Escape now always closes Walker cleanly); every submenu exposes an explicit Back/Cancel entry, and Walker launcher transitions are serialized with file locks to survive rapid key repeats.
+- Fixed menu-launched GUI tools (update manager, Wi-Fi/Bluetooth TUIs, btop, fastfetch) failing to open with `failed to connect to wayland`: `graphical-env` now resolves the active Hyprland instance and socket via `hyprctl instances`, every user-triggered action refreshes that environment, and Hyprland restarts the resident Elephant/Walker services once the real compositor is up.
+- Fixed installed-system update manager crash (`PermissionError` on `/var/lib/znertia/install.json`) when unprivileged TUI probed the root-owned 0700 state directory; permission denial now selects the privileged helper path.
+- Fixed update manager showing a phantom update right after ISO install: the build now records `.znertia-revision` from `GITHUB_SHA`/git and deployment/live setup seed `update-state.json` with channel + revision; locale-dependent default rendering was made stable.
+- Pristine seeded default files (Walker configs, menus, etc.) now refresh automatically when shipped defaults change, while user-edited defaults remain untouched; this lets the update manager deliver future menu/config fixes without reinstalling.
+- Network: NetworkManager now uses `plugins=keyfile`, `dhcp=internal` and `rc-manager=file` so DHCP DNS replaces the installer fallback `/etc/resolv.conf` (previously the regular fallback file blocked NM's symlink manager); loopback is explicit, live ISO Bluetooth is enabled, and `firmware-mediatek` / `wireless-regdb` are declared.
+- Removed provider subtext descriptions from Walker app rows and menu entries with clean per-provider item layouts (icons and names only).
+- Installer Reboot now retries with `systemctl <action> -i` if a live/installer inhibitor blocks the normal request.
 - Fixed installed-system update manager failure paths: Polkit policy matching, terminal sudo credential prompting, and stale theme-state lookup.
 - Kept LazyVim's generated theme-system colorscheme synced on theme changes while anchoring its timer handle safely.
+
+### Performance
+- Menu → Apps and Apps → menu transitions are now near-instant: graphical environment validation is a pure-shell stat fast path when already attached to live Hyprland, Walker close polling runs at 10 ms, Escape-to-System-Control opens the shared provider path directly without an extra shell hop or redundant lock/layer query, submap watching polls at 20 ms, and Apps menu actions launch `open-launcher` directly.
 
 ### Notes
 - No public ZNERTIA release has been published yet.

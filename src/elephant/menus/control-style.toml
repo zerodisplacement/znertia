@@ -26,3 +26,10 @@ icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.wallpaper.png"
 keywords = ["wallpaper", "background", "image"]
 submenu = "theme-system-wallpapers"
 value = "theme-system-wallpapers"
+
+[[entries]]
+text = "Back"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
+keywords = ["back", "return", "cancel"]
+submenu = "control-center"
+value = "control-center"

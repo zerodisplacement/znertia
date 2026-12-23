@@ -474,6 +474,37 @@ class DiskInstallTests(unittest.TestCase):
         )
         del flat
 
+    def test_partition_install_formats_new_esp_when_requested(self) -> None:
+        import dataclasses
+
+        self._prepare_partition_sysfs()
+        runner = RecordingRunner()
+        emitted: list[str] = []
+        progress = Progress(emit=emitted.append)
+        plan = dataclasses.replace(self._partition_plan(), format_esp=True)
+        result = self.call(
+            runner,
+            progress,
+            plan=plan,
+            uefi=True,
+            partition_probe=self._partition_probe,
+        )
+        self.assertEqual(result.name, "sda")
+        commands = [command for command, _ in runner.commands]
+        self.assertIn(
+            ("mkfs.vfat", "-F", "32", "-n", "ZNERTIA_ESP", "/dev/sda1"), commands
+        )
+        self.assertIn(
+            ("mkfs.btrfs", "-f", "-L", "ZNERTIA_ROOT", "/dev/sda3"), commands
+        )
+        self.assertTrue(
+            any(
+                line.startswith("STEP|format|")
+                and "new EFI system partition" in line
+                for line in emitted
+            )
+        )
+
     def test_partition_plan_requires_uefi_and_rejects_mounted_partition(self) -> None:
         self._prepare_partition_sysfs()
         plan = self._partition_plan()

@@ -183,6 +183,9 @@ class InstallPlan:
     esp_name: str = ""
     esp_path: str = ""
     esp_size_bytes: int = 0
+    # Newly created/unformatted ESP selected in the partition editor: format it
+    # during installation. Existing FAT32 ESPs leave this false and are kept.
+    format_esp: bool = False
     # -- optional features (Additional features screen; all off by default)
     root_filesystem: str = "btrfs"
     encryption: str = "none"  # "none" | "luks"
@@ -248,6 +251,7 @@ class InstallPlan:
             "esp_name": self.esp_name,
             "esp_path": self.esp_path,
             "esp_size_bytes": self.esp_size_bytes,
+            "format_esp": self.format_esp,
             "root_filesystem": self.root_filesystem,
             "encryption": self.encryption,
             "raid_level": self.raid_level,
@@ -303,6 +307,7 @@ class InstallPlan:
                 esp_name=str(data.get("esp_name", "")),
                 esp_path=str(data.get("esp_path", "")),
                 esp_size_bytes=int(data.get("esp_size_bytes", 0)),
+                format_esp=bool(data.get("format_esp", False)),
                 root_filesystem=str(data.get("root_filesystem", "btrfs")),
                 encryption=str(data.get("encryption", "none")),
                 luks_passphrase=str(data.get("luks_passphrase", "")),
@@ -518,6 +523,9 @@ def _validate_optional_features(plan: InstallPlan) -> None:
 
     if plan.raid_level not in {"none", "raid1"}:
         raise DiskError(f"unsupported RAID level: {plan.raid_level!r}")
+    if plan.format_esp and plan.target_kind != "partition":
+        raise DiskError("format_esp is only valid for partition installation")
+
     if plan.raid_level == "raid1":
         if plan.target_kind != "disk":
             raise DiskError("RAID1 requires whole-disk installation")

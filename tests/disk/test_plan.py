@@ -248,6 +248,22 @@ class PlanValidationTests(unittest.TestCase):
             validate_plan(plan, disks=[parent], partitions=[esp, mounted_target])
         with self.assertRaises(DiskError):
             validate_plan(plan, disks=[parent], partitions=[target])  # no ESP
+        import dataclasses
+
+        with_esp_format = dataclasses.replace(plan, format_esp=True)
+        self.assertEqual(
+            validate_plan(with_esp_format, disks=[parent], partitions=[esp, target]),
+            parent,
+        )
+        self.assertTrue(with_esp_format.to_dict()["format_esp"])
+        self.assertTrue(
+            InstallPlan.from_dict(with_esp_format.to_dict(include_secret=True)).format_esp
+        )
+        with self.assertRaises(DiskError):
+            validate_plan(
+                dataclasses.replace(plan_for(parent), format_esp=True),
+                disks=[parent],
+            )
 
     def test_optional_filesystem_and_features_validation(self) -> None:
         target = disk()

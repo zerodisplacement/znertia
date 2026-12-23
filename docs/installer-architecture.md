@@ -266,12 +266,12 @@ Shadow wordmark and drives a separate privileged backend over stdin/stdout:
   removable/read-only state, ESP detection, mount/swap/holder detection and
   ineligibility reasons.
 - `installer/disk/plan.py` — explicit disk/partition identity, fixed GPT
-  whole-disk layout or UEFI partition target with existing ESP, selectable root
-  filesystems (Btrfs/ext4/ext3/ext2/XFS/f2fs), non-destructive resize
-  validation, optional LUKS2 root encryption, RAID1 membership validation,
-  extra-user validation, account validation, exact `ERASE <device>`
-  confirmation, and plan serialization (secrets omitted from public
-  dict/repr).
+  whole-disk layout or UEFI partition target with existing/new ESP
+  (`format_esp`), selectable root filesystems
+  (Btrfs/ext4/ext3/ext2/XFS/f2fs), optional LUKS2 root encryption, RAID1
+  membership validation, extra-user validation, account validation, exact
+  `ERASE <device>` confirmation, and plan serialization (secrets omitted from
+  public dict/repr).
 - `installer/disk/cli.py` — root backend (`znertia-disk-install`), with the
   plan/password read from stdin and progress emitted as structured lines.
 - Installer presentation: a borderless monochrome editorial canvas. The header
@@ -279,13 +279,21 @@ Shadow wordmark and drives a separate privileged backend over stdin/stdout:
   compact inverted pills where a menu needs a strong state and underlined
   active fields/inputs for editing; the welcome and completion screens center
   the wordmark with restrained rules and generous spacing. No decorative box
-  borders or full-width white bars are drawn. All screens remain responsive
-  down to the 54×20 kiosk minimum and keep keyboard, mouse, and screen-reader
-  free plain-text output.
+  borders or full-width white bars are drawn. Storage selection offers two
+  modes: whole-disk automatic GPT, or a cfdisk editor (`fdisk` live package)
+  followed by a disk-layout chart/review and root-partition choice; the final
+  confirmation repeats the layout chart and system summary. The install
+  progress screen uses the fixed eight-phase backend plan, so the numerator
+  counts completed phases and the denominator stays constant instead of
+  renumbering as steps arrive. All screens remain responsive down to the
+  54×20 kiosk minimum and keep keyboard, mouse, and screen-reader free
+  plain-text output.
 - `installer/disk/install.py` — destructive whole-disk stages (`wipefs`,
   `sgdisk`, `partprobe`, FAT32 ESP + chosen root filesystem; Btrfs gets
-  `@`/`@home`/`@snapshots`), partition-mode stages, non-destructive resize
-  stages (`e2fsck`/`resize2fs` or Btrfs resize then `parted`/`sgdisk`),
+  `@`/`@home`/`@snapshots`), partition-mode stages (format selected root and
+  format a new/unformatted ESP when `format_esp` is set; existing ESPs are
+  preserved), legacy explicit resize-plan stages
+  (`e2fsck`/`resize2fs` or Btrfs resize then `parted`/`sgdisk`),
   optional MD RAID1 and LUKS2 layers, mount each filesystem explicitly, copy
   the live filesystem with `rsync`, write fstab/identity/locale/keymap/
   crypttab/zram config and accounts, run extra-user desktop deployments,

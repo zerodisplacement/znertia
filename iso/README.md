@@ -103,26 +103,27 @@ Reached as step 05 after passwords. Nothing here changes the default install:
   environment via NetworkManager (`nmcli`) Wi-Fi/Ethernet. Installation
   itself never needs the network.
 
-## Partitioning schemes
+## Partitioning modes
 
-- **Destructive (fast)**: whole-disk fixed GPT layout
-  (1 MiB BIOS boot + 512 MiB ESP + root), or format one existing
-  partition on UEFI keeping the rest of the disk. Swap is always ZRAM, not a
-  disk partition.
-- **Non-destructive resize**: shrink an existing btrfs/ext2/ext3/ext4
-  partition (filesystem shrinks first, data moves out of the tail —
-  GParted-style), create ZNERTIA's partition in the freed half, keep the
-  source data and all other partitions. XFS/f2fs sources are refused
-  (no safe shrink).
+- **Entire disk**: erase the selected disk and create a fixed automatic GPT
+  layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + root). Swap is always
+  ZRAM, not a disk partition.
+- **Partitioning with cfdisk**: launch cfdisk on the selected unmounted disk
+  to create, resize, or delete partitions, then review a monochrome disk-layout
+  chart and choose the Linux root partition. Partition installs require UEFI
+  boot, preserve other partitions, and format the selected root plus a
+  newly created/unformatted EFI System Partition when needed. The final
+  confirmation repeats the layout chart and system summary before the exact
+  `ERASE <device>` phrase is accepted.
 
 ## Limitations
 
 - The installer can erase a selected whole disk with a fixed automatic GPT
-  layout, or format one existing Linux partition on a UEFI system using that
-  disk's existing EFI System Partition while preserving every other partition.
-  Every target requires an explicit `ERASE <device>` confirmation. Manual
-  partition sizing beyond the resize split, LVM roots, and RAID levels other
-  than RAID1 are not implemented.
+  layout, or use cfdisk to create/resize/delete partitions and install into a
+  selected Linux root partition on a UEFI system with an existing or newly
+  formatted EFI System Partition while preserving other partitions. Every
+  target requires an explicit `ERASE <device>` confirmation. LVM roots and
+  RAID levels other than RAID1 are not implemented.
 - UEFI boot is the supported installed boot path; a BIOS `grub-install` is
   attempted when i386-pc modules are available but not treated as verified.
 - Secure Boot uses Debian-signed GRUB/shim packages on the target where

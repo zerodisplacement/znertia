@@ -133,6 +133,7 @@ class IsoManifestAndConfigTests(unittest.TestCase):
             "efibootmgr",
             "gdisk",
             "parted",
+            "fdisk",
             "e2fsprogs",
             "dosfstools",
             "xfsprogs",

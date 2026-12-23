@@ -355,11 +355,16 @@ class PartitionInfo:
 
     @property
     def is_esp(self) -> bool:
-        fstype = self.fstype.strip().lower()
-        if fstype not in {"vfat", "fat", "fat32", "msdos"}:
-            return False
+        # A newly created EFI System partition may not be formatted yet (for
+        # example after cfdisk sets its type). Treat the partition type GUID
+        # (or MBR 0xef) as authoritative so it is reserved for the bootloader
+        # and offered as an ESP; the backend formats it when plan.format_esp
+        # is set. When the type is unavailable, fall back to a FAT filesystem.
         part_type = self.part_type.strip().lower()
-        return part_type in {"", *EFI_SYSTEM_PARTITION_TYPES}
+        if part_type in EFI_SYSTEM_PARTITION_TYPES:
+            return True
+        fstype = self.fstype.strip().lower()
+        return fstype in {"vfat", "fat", "fat32", "msdos"} and part_type == ""
 
     @property
     def is_linux_filesystem(self) -> bool:

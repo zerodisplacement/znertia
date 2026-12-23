@@ -591,8 +591,21 @@ def _perform_install(
     # -- format ------------------------------------------------------------
     # Layering (each optional wrap applies outside-in):
     #   partition(s) -> md RAID1 -> LUKS2 -> root filesystem
+    format_esp = bool(getattr(plan, "format_esp", False))
     if partition_mode:
-        progress.step("format", f"Formatting {paths['root']} as {filesystem} on the selected partition")
+        if format_esp:
+            progress.step(
+                "format",
+                f"Formatting new EFI system partition {paths['esp']} and "
+                f"{paths['root']} as {filesystem}",
+            )
+            executor.run(
+                ["mkfs.vfat", "-F", "32", "-n", "ZNERTIA_ESP", paths["esp"]],
+                timeout=300.0,
+                action="mkfs.vfat",
+            )
+        else:
+            progress.step("format", f"Formatting {paths['root']} as {filesystem} on the selected partition")
     else:
         progress.step("format", "Formatting EFI system partition and root filesystem")
         executor.run(
@@ -1134,8 +1147,9 @@ def _perform_install(
             )
     else:
         progress.info(
-            "Partition installation: existing partition table, EFI System Partition, "
-            "and any other operating systems were preserved."
+            "Partition installation: only the selected root partition was formatted; "
+            "other partitions and existing boot entries were preserved."
+            + (" New EFI System Partition was formatted." if format_esp else "")
         )
     executor.run(
         [*grub_prefix, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"],

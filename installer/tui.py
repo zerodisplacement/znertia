@@ -25,7 +25,7 @@ import time
 import zoneinfo
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -41,7 +41,6 @@ from installer.disk.devices import (  # noqa: E402
     format_size,
 )
 from installer.disk.plan import (  # noqa: E402
-    FSTYPE_ALIASES,
     ROOT_FILESYSTEMS,
     USERNAME_RE,
     ExtraUser,
@@ -76,6 +75,19 @@ PASSWORD_FIELDS = (
     ("password_confirm", "Confirm user password", "password_confirm"),
     ("root_password", "Root password", "root_password"),
     ("root_password_confirm", "Confirm root password", "root_password_confirm"),
+)
+# The backend always runs these phases in this order. Keeping the plan in the
+# UI means the progress denominator is known up front and never renumbers as
+# STEP lines arrive (1/1, 1/2, 2/3, ...).
+INSTALL_STEP_PLAN: tuple[tuple[str, str], ...] = (
+    ("partition", "Preparing target partition"),
+    ("format", "Formatting target filesystems"),
+    ("mount", "Mounting target filesystems"),
+    ("copy", "Copying ZNERTIA base system"),
+    ("configure", "Configuring system and accounts"),
+    ("deploy", "Deploying ZNERTIA desktop"),
+    ("bootloader", "Installing bootloader and initramfs"),
+    ("finish", "Syncing disks and finishing up"),
 )
 SUPPORTED_LOCALES = (
     ("en_US.UTF-8", "English (United States)"),
@@ -241,7 +253,7 @@ class CheckItem:
 
 @dataclass(frozen=True)
 class TargetOption:
-    """A selectable installation target: an entire disk or one partition."""
+    """A selectable target: whole disk, cfdisk editor row, or root partition."""
 
     kind: str
     disk: DiskInfo
@@ -476,6 +488,131 @@ def collect_checks(
     return checks
 
 
+def _partition_number(name: str) -> int:
+    digits = ""
+    for ch in reversed(name):
+        if ch.isdigit():
+            digits = ch + digits
+        else:
+            break
+    return int(digits) if digits else 0
+
+
+def cfdisk_command(disk_path: str) -> list[str]:
+    """Return the privileged command used to open the interactive editor."""
+
+    return ["sudo", "-n", "cfdisk", disk_path]
+
+
+def _chart_bar(width: int, segments: list[tuple[str, int]]) -> str:
+    total = sum(size for _char, size in segments if size > 0)
+    if total <= 0 or width <= 0:
+        return "░" * max(0, width)
+    widths = [0] * len(segments)
+    for index, (_char, size) in enumerate(segments):
+        if size <= 0:
+            continue
+        widths[index] = max(1, int(round(width * size / total)))
+    # Rebalance while keeping every non-empty segment visible when possible.
+    while sum(widths) > width:
+        index = max(range(len(widths)), key=lambda i: widths[i])
+        if widths[index] <= 1:
+            break
+        widths[index] -= 1
+    while sum(widths) < width:
+        index = max(
+            (i for i, (_c, size) in enumerate(segments) if size > 0),
+            key=lambda i: width * segments[i][1] / total - widths[i],
+        )
+        widths[index] += 1
+    return "".join(char * count for (char, _size), count in zip(segments, widths))
+
+
+def disk_chart_lines(
+    disk: DiskInfo,
+    partitions: Iterable[PartitionInfo] | None = None,
+    *,
+    target_path: str = "",
+    planned: bool = False,
+    root_filesystem: str = "btrfs",
+    width: int = 72,
+) -> list[str]:
+    """Return a compact monochrome disk map plus per-segment legend.
+
+    ``planned=True`` renders the automatic GPT whole-disk layout. Otherwise the
+    current partition table is drawn (including free gaps), marking the chosen
+    root target and any EFI System Partition.
+    """
+
+    segments: list[tuple[str, int]] = []
+    legend: list[str] = []
+    bar_width = max(12, min(64, max(12, width - 2)))
+    if planned:
+        heading = f"DISK MAP  {disk.path}  ·  {disk.size_human}  ·  PLANNED GPT"
+        specs = layout_for(disk, root_filesystem=root_filesystem)
+        used = 0
+        for spec in specs:
+            if spec.role == "esp":
+                char = "▓"
+                role = "ESP"
+            elif spec.role == "root":
+                char = "█"
+                role = "root target"
+            else:
+                char = "▒"
+                role = "BIOS boot"
+            segments.append((char, spec.size_bytes))
+            used += spec.size_bytes
+            legend.append(
+                f"  {spec.device_suffix:>2}  {spec.size_human:>9}  "
+                f"{spec.filesystem.split()[0]:<10} {role}"
+            )
+        free = max(0, disk.size_bytes - used)
+        if free:
+            segments.append(("░", free))
+            legend.append(f"  ·  {format_size(free):>9}  free reserve")
+    else:
+        heading = f"DISK MAP  {disk.path}  ·  {disk.size_human}  ·  CURRENT LAYOUT"
+        parts = sorted(
+            list(partitions or ()),
+            key=lambda p: (
+                p.start_bytes if p.start_bytes > 0 else 10**18,
+                _partition_number(p.name),
+            ),
+        )
+        cursor = 0
+        for part in parts:
+            start = part.start_bytes if part.start_bytes > 0 else cursor
+            if start > cursor:
+                gap = start - cursor
+                segments.append(("░", gap))
+                legend.append(f"  ·  {format_size(gap):>9}  free")
+            if part.path == target_path:
+                char, role = "█", "root target"
+            elif part.is_esp:
+                char = "▓"
+                role = "ESP format" if not part.fstype.strip() else "ESP keep"
+            else:
+                char, role = "▒", "kept"
+            segments.append((char, part.size_bytes))
+            fs = (part.fstype or "raw")[:8]
+            legend.append(
+                f"  {_partition_number(part.name):>2}  {part.path:<15} "
+                f"{format_size(part.size_bytes):>9}  {fs:<8} {role}"
+            )
+            cursor = max(cursor, start + part.size_bytes)
+        if cursor < disk.size_bytes:
+            gap = disk.size_bytes - cursor
+            segments.append(("░", gap))
+            legend.append(f"  ·  {format_size(gap):>9}  free")
+        if not parts:
+            segments.append(("░", disk.size_bytes))
+            legend.append(f"  ·  {disk.size_human:>9}  free")
+    if not segments:
+        segments.append(("░", max(disk.size_bytes, 1)))
+    return [heading, "  " + _chart_bar(bar_width, segments), *legend]
+
+
 class InstallerUI:
     def __init__(self, stdscr=None) -> None:
         self.stdscr = stdscr
@@ -490,6 +627,12 @@ class InstallerUI:
         self.target_options: list[TargetOption] = []
         self.selectable: list[TargetOption] = []
         self.disk_cursor = 0
+        self.partition_targets: list[TargetOption] = []
+        self.partition_selectable: list[TargetOption] = []
+        self.partition_cursor = 0
+        self.partition_disk: DiskInfo | None = None
+        self.editor_disk: DiskInfo | None = None
+        self.disk_message = ""
         self.selected_option: TargetOption | None = None
         self.selected_disk: DiskInfo | None = None
         self.selected_partition: PartitionInfo | None = None
@@ -726,6 +869,10 @@ class InstallerUI:
             self._draw_checks()
         elif self.screen == "disk":
             self._draw_disks()
+        elif self.screen == "partition-tool":
+            self._draw_partition_tool()
+        elif self.screen == "partitions":
+            self._draw_partition_review()
         elif self.screen == "account":
             self._draw_account()
         elif self.screen == "passwords":
@@ -857,28 +1004,20 @@ class InstallerUI:
 
     def _target_rows(self) -> list[tuple[str, object]]:
         rows: list[tuple[str, object]] = []
-        rows.append(("header", "DISK  ·  erase a whole disk, automatic GPT layout"))
+        rows.append(("header", "ENTIRE DISK  ·  erase disk, automatic GPT layout"))
         for option in self.target_options:
             if option.kind == "disk":
                 rows.append(("option", option))
         rows.append(("blank", ""))
-        rows.append(("header", "PARTITION  ·  format one partition, keep the rest"))
-        partitions = [o for o in self.target_options if o.kind == "partition"]
-        if partitions:
-            for option in partitions:
-                rows.append(("option", option))
-        else:
-            rows.append(("note", "No non-ESP partitions found."))
-        rows.append(("blank", ""))
         rows.append(
-            ("header", "RESIZE  ·  shrink a partition, keep its data, install beside it")
+            ("header", "PARTITIONING  ·  cfdisk (create / resize / delete)")
         )
-        resizes = [o for o in self.target_options if o.kind == "resize"]
-        if resizes:
-            for option in resizes:
+        editors = [o for o in self.target_options if o.kind == "editor"]
+        if editors:
+            for option in editors:
                 rows.append(("option", option))
         else:
-            rows.append(("note", "No shrinkable partition found."))
+            rows.append(("note", "No disk available for partitioning."))
         return rows
 
     def _option_line(self, option: TargetOption) -> str:
@@ -894,6 +1033,8 @@ class InstallerUI:
             line = f"{option.path:<15} {option.size_human:>9}  {fstype:<10}"
             if option.esp is not None:
                 line += f" → ESP {option.esp.path}"
+        elif option.kind == "editor":
+            line = f"{option.path:<15} {option.size_human:>9}  {option.display_name}  → cfdisk"
         else:
             line = f"{option.path:<15} {option.size_human:>9}  {option.display_name}"
         if option.reason:
@@ -907,9 +1048,9 @@ class InstallerUI:
         left, right, content_width = self._content()
         self._put(top, left, "Choose installation target", curses.A_BOLD)
         subtitle = (
-            "Format one partition and keep the rest of the disk intact."
-            if any(option.kind == "partition" for option in self.target_options)
-            else "Connect a disk or existing partition to install ZNERTIA."
+            "Erase an entire disk automatically, or edit partitions in cfdisk first."
+            if self.target_options
+            else "Connect an unmounted disk (minimum 12 GiB) to install ZNERTIA."
         )
         self._put(top + 1, left, subtitle[:content_width], curses.A_DIM)
         rows = self._target_rows()
@@ -968,10 +1109,10 @@ class InstallerUI:
                         )
             y += 1
         if selected is not None:
-            if selected.kind == "resize" and selected.partition is not None:
+            if selected.kind == "editor":
                 hint = (
-                    f"{selected.partition.path} shrinks and keeps its data · "
-                    f"new partition {selected.path} is formatted."
+                    f"Open cfdisk on {selected.path} · create/resize partitions, "
+                    "then choose the root partition."
                 )
             elif selected.kind == "partition":
                 hint = f"Only {selected.path} is formatted · other partitions stay intact."
@@ -983,6 +1124,192 @@ class InstallerUI:
             hint = "No block devices found. Connect a disk (minimum 12 GiB) and press R."
         self._put(height - 4, left, hint[:content_width], curses.A_DIM)
         self._footer("[↑/↓] select   [Enter] choose   [R] rescan   [Esc] back", "OFFLINE")
+
+    def _draw_partition_tool(self) -> None:
+        self.stdscr.erase()
+        height, _width = self._size()
+        top = self._step_header("PARTITION", 2)
+        left, _right, content_width = self._content()
+        disk = self.editor_disk
+        if disk is None:
+            self._put(top, left, "No disk selected for partitioning.", curses.A_BOLD)
+            self._footer("[Esc] back", "OFFLINE")
+            return
+        self._put(top, left, "Partitioning tool · cfdisk", curses.A_BOLD)
+        self._put(
+            top + 1,
+            left,
+            f"{disk.path}  ·  {disk.size_human}  ·  {disk.display_name}"[:content_width],
+            curses.A_DIM,
+        )
+        guide = [
+            "cfdisk opens in this terminal to create, resize, or delete partitions.",
+            "For a fresh disk choose a GPT label, add an EFI System Partition",
+            "(512 MiB+, type EFI System) and a Linux root partition (12 GiB+).",
+            "Choose Write, then Quit. Partition-table changes apply immediately.",
+            "The next screen shows the resulting disk chart before you choose the root.",
+        ]
+        row = top + 3
+        for line in guide:
+            if row >= height - 8:
+                break
+            wrapped = self._wrap(line, content_width)
+            for piece in wrapped:
+                if row >= height - 8:
+                    break
+                self._put(row, left, piece[:content_width], curses.A_DIM)
+                row += 1
+        if self.disk_message and row < height - 7:
+            row += 1
+            for piece in self._wrap(self.disk_message, content_width)[:2]:
+                if row >= height - 7:
+                    break
+                self._put(row, left, piece[:content_width], curses.A_BOLD)
+                row += 1
+        menu_y = max(row + 1, height - 7)
+        self._draw_menu(
+            menu_y,
+            ["Open cfdisk", "Back to storage choices"],
+            min(self.menu_index, 1),
+        )
+        self._footer("[↑/↓] move   [Enter] select   [Esc] back", "OFFLINE")
+
+    def _draw_partition_review(self) -> None:
+        self.stdscr.erase()
+        height, _width = self._size()
+        top = self._step_header("LAYOUT", 2)
+        left, right, content_width = self._content()
+        disk = self.partition_disk
+        if disk is None:
+            self._put(top, left, "No partition layout to review.", curses.A_BOLD)
+            self._footer("[Esc] back", "OFFLINE")
+            return
+        self._put(top, left, f"Review partitions · {disk.path}", curses.A_BOLD)
+        selected = (
+            self.partition_selectable[self.partition_cursor]
+            if self.partition_selectable
+            and 0 <= self.partition_cursor < len(self.partition_selectable)
+            else None
+        )
+        disk_parts = [p for p in self.partitions if p.disk_name == disk.name]
+        chart = disk_chart_lines(
+            disk,
+            disk_parts,
+            target_path=(
+                selected.partition.path
+                if selected is not None and selected.partition is not None
+                else ""
+            ),
+            width=content_width,
+        )
+        row = top + 1
+        chart_limit = max(row + 2, height - 10)
+        for index, line in enumerate(chart):
+            if row >= chart_limit:
+                break
+            attr = curses.A_BOLD if index == 0 else (curses.A_DIM if index >= 2 else 0)
+            self._put(row, left, line[:content_width], attr)
+            row += 1
+        row += 1
+        if row < height - 5:
+            self._put(
+                row,
+                left,
+                "ROOT PARTITION  ·  chosen partition is formatted; others kept",
+                curses.A_BOLD,
+            )
+            row += 1
+        list_top = row
+        list_bottom = max(list_top, height - 5)
+        options = self.partition_targets
+        if options:
+            selected_row = 0
+            for index, option in enumerate(options):
+                if option is selected:
+                    selected_row = index
+                    break
+            visible = max(1, list_bottom - list_top)
+            scroll = 0
+            if len(options) > visible:
+                scroll = max(
+                    0,
+                    min(selected_row - visible // 2, len(options) - visible),
+                )
+            for index in range(scroll, min(len(options), scroll + visible)):
+                option = options[index]
+                part = option.partition
+                y = list_top + (index - scroll)
+                active = option is selected
+                fstype = (
+                    (part.fstype or "unformatted")
+                    if part is not None
+                    else ""
+                )
+                text = f"{option.path:<15} {option.size_human:>9}  {fstype:<11}"
+                if option.reason:
+                    text += f" — {option.reason}"
+                if active:
+                    self._put(
+                        y,
+                        left,
+                        ("▸ " + text)[:content_width],
+                        curses.A_BOLD | curses.A_UNDERLINE,
+                    )
+                else:
+                    self._put(
+                        y,
+                        left,
+                        ("  " + text)[:content_width],
+                        curses.A_DIM if option.reason else 0,
+                    )
+                if option.eligible:
+                    selectable_index = next(
+                        (
+                            i
+                            for i, candidate in enumerate(self.partition_selectable)
+                            if candidate is option
+                        ),
+                        -1,
+                    )
+                    if selectable_index >= 0:
+                        self._click_regions.append(
+                            (
+                                y,
+                                left,
+                                right + 1,
+                                "partition_target",
+                                selectable_index,
+                            )
+                        )
+        elif list_top < height - 5:
+            self._put(
+                list_top,
+                left,
+                "No partitions found — press C to open cfdisk and create one.",
+                curses.A_DIM,
+            )
+        if self.disk_message:
+            hint = self.disk_message
+        elif selected is not None and selected.partition is not None:
+            esp = selected.esp
+            esp_path = esp.path if esp is not None else "?"
+            esp_mode = (
+                "new ESP formatted"
+                if esp is not None and not esp.fstype.strip()
+                else "existing ESP kept"
+            )
+            hint = (
+                f"{selected.path} will be formatted · {esp_path} · {esp_mode}."
+            )
+        elif options:
+            hint = "No eligible root partition yet — adjust in cfdisk (C) or rescan (R)."
+        else:
+            hint = "Create a Linux root partition and an EFI System Partition in cfdisk (C)."
+        self._put(height - 4, left, hint[:content_width], curses.A_DIM)
+        self._footer(
+            "[↑/↓] select   [Enter] choose   [C] cfdisk   [R] rescan   [Esc] back",
+            "OFFLINE",
+        )
 
     def _draw_account(self) -> None:
         self.stdscr.erase()
@@ -1154,7 +1481,9 @@ class InstallerUI:
         self._put(summary_y, left, summary[:content_width], curses.A_DIM)
         self._footer("[Type] filter   [↑/↓ PgUp/PgDn] move   [Enter] choose   [Esc] cancel")
 
-    def _confirm_lines(self, compact: bool, ultra: bool) -> list[tuple[str, int]]:
+    def _confirm_lines(
+        self, compact: bool, ultra: bool, *, width: int = 86
+    ) -> list[tuple[str, int]]:
         option = self.selected_option
         disk = option.disk if option is not None else self.selected_disk
         partition = option.partition if option is not None else self.selected_partition
@@ -1171,6 +1500,31 @@ class InstallerUI:
             else partition.size_human if partition is not None else disk.size_human
         )
         display = disk.display_name
+        disk_parts = (
+            [p for p in self.partitions if p.disk_name == disk.name]
+            if is_partition
+            else []
+        )
+        if is_partition and not disk_parts:
+            disk_parts = [
+                p
+                for p in (esp, partition)
+                if p is not None and p.disk_name == disk.name
+            ]
+        chart = disk_chart_lines(
+            disk,
+            disk_parts,
+            target_path=target_path if is_partition else "",
+            planned=not is_partition,
+            root_filesystem=chosen_fs,
+            width=width,
+        )
+        format_esp = bool(
+            is_partition
+            and esp is not None
+            and (esp.fstype or "").strip().lower()
+            not in {"vfat", "fat", "fat32", "msdos"}
+        )
         if is_resize and partition is not None:
             warning = (
                 f"! {partition.path} will shrink (data preserved); "
@@ -1178,19 +1532,19 @@ class InstallerUI:
             )
         else:
             warning = f"! All data on {target_path} will be erased."
+        mode_line = (
+            "  Resize · source data preserved"
+            if is_resize
+            else "  Partition · other partitions preserved"
+            if is_partition
+            else "  Whole disk · GPT automatic layout"
+        )
         if ultra:
             lines: list[tuple[str, int]] = [
                 ("TARGET", curses.A_BOLD),
                 (f"  {target_path}  ·  {target_size}  ·  {display}", 0),
-                (
-                    "  Resize · source data preserved"
-                    if is_resize
-                    else "  Partition · other partitions preserved"
-                    if is_partition
-                    else "  Whole disk · GPT automatic layout",
-                    curses.A_DIM,
-                ),
-                ("LAYOUT", curses.A_BOLD),
+                (mode_line, curses.A_DIM),
+                (chart[1] if len(chart) > 1 else "", 0),
                 (
                     f"  {chosen_fs} on {target_path} · ESP {esp.path if esp else '?'}"
                     if is_partition
@@ -1208,15 +1562,15 @@ class InstallerUI:
         lines = [
             ("TARGET", curses.A_BOLD),
             (f"  {target_path}   {target_size}   {display}", 0),
-            (
-                "  Resize mode · shrink source, keep its data"
-                if is_resize
-                else "  Partition mode · other partitions preserved"
-                if is_partition
-                else "  Whole disk · automatic GPT layout",
-                curses.A_DIM,
-            ),
+            (mode_line, curses.A_DIM),
         ]
+        if not compact:
+            lines.append(("", 0))
+        lines.append((chart[0], curses.A_BOLD))
+        if len(chart) > 1:
+            lines.append((chart[1], 0))
+        for chart_line in chart[2:]:
+            lines.append((chart_line, curses.A_DIM))
         if not compact:
             lines.append(("", 0))
         lines.append(("LAYOUT" if not is_partition else "LAYOUT & BOOT", curses.A_BOLD))
@@ -1231,12 +1585,17 @@ class InstallerUI:
                 lines.append((f"  Btrfs on {partition.path} · subvolumes @, @home, @snapshots", 0))
             else:
                 lines.append((f"  {chosen_fs} on {partition.path} (no snapshot rollback)", 0))
+            esp_note = (
+                "new ESP · formatted during install"
+                if format_esp
+                else "existing ESP · kept"
+            )
             lines.append((
                 f"  ESP {esp.path if esp else '?'} · "
-                f"{esp.size_human if esp else '?'} · mounted at /boot/efi",
+                f"{esp.size_human if esp else '?'} · {esp_note}",
                 0,
             ))
-            lines.append(("  GRUB UEFI install to the existing ESP; other boot entries preserved.", curses.A_DIM))
+            lines.append(("  GRUB UEFI install to the ESP; other boot entries preserved.", curses.A_DIM))
         else:
             for spec in layout_for(
                 disk,
@@ -1265,6 +1624,17 @@ class InstallerUI:
                 f"{self.form.get('locale', '')}",
                 0,
             ))
+            summary_options = [chosen_fs, "passwords set"]
+            if self.luks_enabled:
+                summary_options.append("LUKS on")
+            if self.raid_enabled:
+                summary_options.append("RAID1 " + ",".join(self._raid_member_names()))
+            if self.extra_users:
+                summary_options.append(
+                    "extra: " + ",".join(user["username"] for user in self.extra_users)
+                )
+            summary_options.append("ZRAM 2×RAM")
+            lines.append(("  " + " · ".join(summary_options), curses.A_DIM))
         else:
             lines.append((f"  User       {self.form.get('full_name', '')} ({self.form.get('username', '')})", 0))
             lines.append((f"  Host       {self.form.get('hostname', '')}", 0))
@@ -1290,17 +1660,21 @@ class InstallerUI:
         if not compact:
             lines.append(("", 0))
         lines.append((warning, curses.A_BOLD))
-        if not compact:
-            if is_resize:
-                lines.append(
-                    ("  The source partition keeps its files; only its tail is freed.", curses.A_DIM)
+        if is_resize:
+            lines.append(
+                ("  The source partition keeps its files; only its tail is freed.", curses.A_DIM)
+            )
+        elif is_partition:
+            lines.append(
+                ("  Other partitions and existing boot entries are preserved.", curses.A_DIM)
+            )
+        elif not compact:
+            lines.append(
+                (
+                    f"  The disk is repartitioned into BIOS boot, ESP, and {chosen_fs} root.",
+                    curses.A_DIM,
                 )
-            elif is_partition:
-                lines.append(
-                    ("  Other partitions and existing boot entries are preserved.", curses.A_DIM)
-                )
-            else:
-                lines.append((f"  The disk is repartitioned into BIOS boot, ESP, and {chosen_fs} root.", curses.A_DIM))
+            )
         return lines
 
     def _draw_confirm(self) -> None:
@@ -1316,11 +1690,11 @@ class InstallerUI:
         input_y = status_y - 1
         phrase_y = input_y - 1
         available = max(1, (phrase_y - 2) - content_top + 1)
-        lines = self._confirm_lines(compact=False, ultra=False)
+        lines = self._confirm_lines(compact=False, ultra=False, width=content_width)
         if len(lines) > available:
-            lines = self._confirm_lines(compact=True, ultra=False)
+            lines = self._confirm_lines(compact=True, ultra=False, width=content_width)
         if len(lines) > available:
-            lines = self._confirm_lines(compact=True, ultra=True)
+            lines = self._confirm_lines(compact=True, ultra=True, width=content_width)
         for offset, (text, attr) in enumerate(lines[:available]):
             self._put(content_top + offset, left, text[:content_width], attr)
         phrase = self._selected_target_phrase()
@@ -1370,27 +1744,42 @@ class InstallerUI:
         height, _width = self._size()
         top = self._step_header("INSTALL", 7)
         left, _right, content_width = self._content()
-        self._put(top, left, "Installing ZNERTIA", curses.A_BOLD)
-        steps = self.progress_steps
-        total = max(len(steps), 1)
-        done_count = sum(1 for sid, _label in steps if sid in self.progress_done)
-        bar_width = max(12, min(40, content_width // 2 - 8))
-        filled = int(round(bar_width * (done_count / total))) if steps else 0
-        self._put(top + 2, left, "━" * filled, curses.A_BOLD)
-        self._put(top + 2, left + filled, "─" * (bar_width - filled), curses.A_DIM)
-        self._put(top + 2, left + bar_width + 2, f"{done_count} / {total} steps", curses.A_DIM)
-        row = top + 4
-        latest_height = min(5, max(2, height // 6))
-        latest_title_y = max(row + 2, height - 4 - latest_height)
-        steps_bottom = latest_title_y - 2
-        if not steps:
-            self._put(row, left, "Starting installer backend…", curses.A_DIM)
+        plan = list(INSTALL_STEP_PLAN)
+        labels = dict(plan)
+        started: set[str] = set()
+        for sid, label in self.progress_steps:
+            labels[sid] = label
+            started.add(sid)
+        total = len(plan)
+        done_count = sum(1 for sid, _label in plan if sid in self.progress_done)
         current_id = next(
-            (sid for sid, _label in steps if sid not in self.progress_done), None
+            (
+                sid
+                for sid, _label in plan
+                if sid in started and sid not in self.progress_done
+            ),
+            None,
         )
-        for sid, label in steps:
-            if row > steps_bottom:
+        compact = height < 24
+        if not compact:
+            self._put(top, left, "Installing ZNERTIA", curses.A_BOLD)
+            bar_y = top + 1
+            step_start = bar_y + 2
+        else:
+            bar_y = top
+            step_start = top + 2
+        count_text = f"{done_count} / {total} steps"
+        bar_width = max(8, min(40, content_width - len(count_text) - 4))
+        filled = int(round(bar_width * done_count / max(1, total)))
+        self._put(bar_y, left, "━" * filled, curses.A_BOLD)
+        self._put(bar_y, left + filled, "─" * (bar_width - filled), curses.A_DIM)
+        self._put(bar_y, left + bar_width + 2, count_text, curses.A_DIM)
+
+        row = step_start
+        for sid, default_label in plan:
+            if row >= height - 4:
                 break
+            label = labels.get(sid, default_label)
             if sid in self.progress_done:
                 marker, attr = "✓", curses.A_DIM
             elif sid == current_id:
@@ -1408,16 +1797,20 @@ class InstallerUI:
             else:
                 self._put(row, left, text[:content_width], attr)
             row += 1
-        self._put(latest_title_y, left, "LATEST", curses.A_DIM)
-        shown = self._display_log_lines()[-latest_height:]
-        if not shown:
-            shown = ["Waiting for output…"]
-        for offset, text in enumerate(shown):
-            y = latest_title_y + 1 + offset
-            if y >= height - 3:
-                break
-            self._put(y, left, ("  " + text)[:content_width], curses.A_DIM)
-        self._footer("Installation in progress — do not remove the installation media")
+
+        latest_title_y = step_start + total + 1
+        if latest_title_y < height - 3:
+            self._put(latest_title_y, left, "LATEST", curses.A_DIM)
+            max_lines = max(1, min(6, height - 3 - (latest_title_y + 1)))
+            shown = self._display_log_lines()[-max_lines:]
+            if not shown:
+                shown = ["Waiting for output…"]
+            for offset, text in enumerate(shown):
+                y = latest_title_y + 1 + offset
+                if y >= height - 3:
+                    break
+                self._put(y, left, ("  " + text)[:content_width], curses.A_DIM)
+        self._footer("Installing — do not remove the installation media")
 
     def _draw_failed(self) -> None:
         self.stdscr.erase()
@@ -1524,80 +1917,138 @@ class InstallerUI:
     def _refresh_targets(self) -> None:
         self.target_options = []
         for disk in self.disks:
-            reasons = "; ".join(disk.ineligibility_reasons())
+            disk_reasons = "; ".join(disk.ineligibility_reasons())
             self.target_options.append(
-                TargetOption(kind="disk", disk=disk, reason=reasons)
+                TargetOption(kind="disk", disk=disk, reason=disk_reasons)
             )
-        for partition in self.partitions:
-            if partition.is_esp:
-                continue
-            parent = next((d for d in self.disks if d.name == partition.disk_name), None)
-            if parent is None:
-                continue
-            esp = esp_for_disk(self.partitions, parent.name)
-            reasons: list[str] = []
+            editor_reasons = list(disk.ineligibility_reasons())
             if not self.uefi_boot:
-                reasons.append("UEFI boot required for partition install")
-            reasons.extend(partition.ineligibility_reasons())
-            if esp is None:
-                reasons.append("no EFI System Partition on this disk")
+                editor_reasons.append("UEFI boot required for partition install")
             self.target_options.append(
                 TargetOption(
+                    kind="editor",
+                    disk=disk,
+                    reason="; ".join(editor_reasons),
+                )
+            )
+        self.selectable = [option for option in self.target_options if option.eligible]
+        self.disk_cursor = max(0, min(self.disk_cursor, max(0, len(self.selectable) - 1)))
+
+    def _refresh_partition_targets(self, disk: DiskInfo) -> None:
+        self.partition_targets = []
+        esp = esp_for_disk(self.partitions, disk.name)
+        partitions = sorted(
+            [
+                part
+                for part in self.partitions
+                if part.disk_name == disk.name and not part.is_esp
+            ],
+            key=lambda part: (
+                part.start_bytes if part.start_bytes > 0 else 10**18,
+                _partition_number(part.name),
+            ),
+        )
+        for partition in partitions:
+            reasons = list(partition.ineligibility_reasons())
+            if not self.uefi_boot:
+                reasons.append("UEFI boot required for partition install")
+            if esp is None:
+                reasons.append("no EFI System Partition on this disk")
+            elif esp.read_only:
+                reasons.append("EFI System Partition is read-only")
+            self.partition_targets.append(
+                TargetOption(
                     kind="partition",
-                    disk=parent,
+                    disk=disk,
                     partition=partition,
                     esp=esp,
                     reason="; ".join(reasons),
                 )
             )
-            # Non-destructive resize scheme: shrink this partition (data
-            # kept), install into the freed half. Only shrinkable
-            # filesystems, only when both halves stay install-sized.
-            resize_reasons = list(reasons)
-            spec_name = FSTYPE_ALIASES.get((partition.fstype or "").lower(), "")
-            spec = ROOT_FILESYSTEMS.get(spec_name)
-            if spec is None or not spec.shrink:
-                resize_reasons.append(
-                    f"{partition.fstype or 'unknown'} cannot be shrunk"
-                )
-            if partition.mounted:
-                resize_reasons.append("unmount to resize")
-            if partition.start_bytes <= 0:
-                resize_reasons.append("partition start offset unknown")
-            half = (partition.size_bytes // 2 // (1024 * 1024)) * (1024 * 1024)
-            if half < MIN_INSTALL_DISK_BYTES:
-                resize_reasons.append(
-                    f"needs >= {format_size(2 * MIN_INSTALL_DISK_BYTES)} to split"
-                )
-            siblings = [
-                p for p in self.partitions if p.disk_name == parent.name
-            ]
-            def _num(pname: str) -> int:
-                tail = ""
-                for ch in reversed(pname):
-                    if ch.isdigit():
-                        tail = ch + tail
-                    else:
-                        break
-                return int(tail) if tail else 0
+        self.partition_selectable = [
+            option for option in self.partition_targets if option.eligible
+        ]
+        self.partition_cursor = max(
+            0, min(self.partition_cursor, max(0, len(self.partition_selectable) - 1))
+        )
 
-            new_number = max((_num(p.name) for p in siblings), default=0) + 1
-            prefix = parent.name + ("p" if parent.name[-1:].isdigit() else "")
-            new_name = f"{prefix}{new_number}"
-            self.target_options.append(
-                TargetOption(
-                    kind="resize",
-                    disk=parent,
-                    partition=partition,
-                    esp=esp,
-                    reason="; ".join(resize_reasons),
-                    resize_new_name=new_name,
-                    resize_new_path=f"/dev/{new_name}",
-                    resize_new_size=half,
-                )
+    def _enter_partition_tool(self, disk: DiskInfo) -> None:
+        self.editor_disk = disk
+        self.disk_message = ""
+        self.menu_index = 0
+        self.screen = "partition-tool"
+
+    def _open_partition_review(self, disk: DiskInfo) -> None:
+        self.partition_disk = disk
+        self.partition_cursor = 0
+        self._refresh_partition_targets(disk)
+        self.menu_index = 0
+        self.screen = "partitions"
+
+    def _run_partition_editor(self, disk: DiskInfo) -> None:
+        self.disk_message = ""
+        if self.stdscr is not None:
+            try:
+                curses.def_prog_mode()
+            except curses.error:
+                pass
+            try:
+                curses.endwin()
+            except curses.error:
+                pass
+        result = None
+        try:
+            result = subprocess.run(cfdisk_command(disk.path), check=False)
+        except OSError as exc:
+            self.disk_message = f"Could not launch cfdisk: {exc}"
+            self._log(f"cfdisk launch failed for {disk.path}: {exc}")
+            return
+        finally:
+            if self.stdscr is not None:
+                try:
+                    curses.reset_prog_mode()
+                except curses.error:
+                    pass
+                try:
+                    self.stdscr.refresh()
+                except curses.error:
+                    pass
+        self._log(f"cfdisk closed for {disk.path} with status {result.returncode}")
+        if result.returncode != 0:
+            self.disk_message = (
+                f"cfdisk exited with status {result.returncode}; review the layout."
             )
-        self.selectable = [option for option in self.target_options if option.eligible]
-        self.disk_cursor = max(0, min(self.disk_cursor, max(0, len(self.selectable) - 1)))
+        self._after_partition_editor(disk)
+
+    def _after_partition_editor(self, disk: DiskInfo) -> None:
+        self.disks = discover_disks()
+        self.partitions = discover_partitions()
+        updated = next((item for item in self.disks if item.name == disk.name), None)
+        if updated is None:
+            self.disk_message = f"{disk.path} is no longer available."
+            self._refresh_targets()
+            self.screen = "disk"
+            self.menu_index = 0
+            return
+        self._refresh_targets()
+        self._log(
+            f"partition layout refreshed for {updated.path}: "
+            f"{len([p for p in self.partitions if p.disk_name == updated.name])} partition(s)"
+        )
+        self._open_partition_review(updated)
+
+    def _select_partition_option(self, option: TargetOption) -> None:
+        if not option.eligible:
+            return
+        self.selected_option = option
+        self.selected_disk = option.disk
+        self.selected_partition = option.partition
+        self.selected_esp = option.esp
+        self._log(
+            f"partition target selected: {option.path} "
+            f"({option.display_name}, {option.size_human})"
+        )
+        self._enter_account()
 
     def _enter_disks(self) -> None:
         self.disks = discover_disks()
@@ -1605,6 +2056,9 @@ class InstallerUI:
         self._refresh_targets()
         self.disk_cursor = 0
         self.menu_index = 0
+        self.disk_message = ""
+        self.partition_disk = None
+        self.editor_disk = None
         self.screen = "disk"
         self._log(
             f"target selection opened ({len(self.disks)} disk(s), "
@@ -2426,6 +2880,12 @@ class InstallerUI:
             target_kind = "partition"
         else:
             target_kind = "disk"
+        format_esp = bool(
+            target_kind == "partition"
+            and esp is not None
+            and (esp.fstype or "").strip().lower()
+            not in {"vfat", "fat", "fat32", "msdos"}
+        )
         return InstallPlan(
             disk_name=disk.name,
             disk_path=disk.path,
@@ -2451,6 +2911,7 @@ class InstallerUI:
             esp_name=esp.name if esp is not None else "",
             esp_path=esp.path if esp is not None else "",
             esp_size_bytes=esp.size_bytes if esp is not None else 0,
+            format_esp=format_esp,
             root_filesystem=str(self.form.get("root_filesystem", "btrfs")),
             encryption="luks" if self.luks_enabled else "none",
             luks_passphrase=self.luks_passphrase if self.luks_enabled else "",
@@ -2560,7 +3021,12 @@ class InstallerUI:
             parts = item.split("|")
             kind = parts[0]
             if kind == "STEP" and len(parts) >= 3:
-                self.progress_steps.append((parts[1], parts[2]))
+                for index, (existing, _label) in enumerate(self.progress_steps):
+                    if existing == parts[1]:
+                        self.progress_steps[index] = (parts[1], parts[2])
+                        break
+                else:
+                    self.progress_steps.append((parts[1], parts[2]))
             elif kind == "DONE" and len(parts) >= 2:
                 self.progress_done.add(parts[1])
             elif kind == "WARN" and len(parts) >= 2:
@@ -2598,6 +3064,9 @@ class InstallerUI:
             return
         self.disk_cursor = index
         option = self.selectable[index]
+        if option.kind == "editor":
+            self._enter_partition_tool(option.disk)
+            return
         self.selected_option = option
         self.selected_disk = option.disk
         self.selected_partition = option.partition
@@ -2623,6 +3092,10 @@ class InstallerUI:
                 self._submit_passwords()
         elif kind == "disk":
             self._choose_target(index)
+        elif kind == "partition_target":
+            if 0 <= index < len(self.partition_selectable):
+                self.partition_cursor = index
+                self._select_partition_option(self.partition_selectable[index])
         elif kind == "picker":
             if 0 <= index < len(self.picker_filtered):
                 self.picker_cursor = index
@@ -2752,6 +3225,55 @@ class InstallerUI:
                 self.screen = "checks"
                 self.menu_index = 0
 
+        elif self.screen == "partition-tool":
+            if self._handle_common_nav(ch, 2):
+                return
+            if ch in ("\n", "\r", curses.KEY_ENTER):
+                if self.menu_index == 0 and self.editor_disk is not None:
+                    self._run_partition_editor(self.editor_disk)
+                else:
+                    self.screen = "disk"
+                    self.menu_index = 0
+                    self._refresh_targets()
+            elif ch in ("c", "C") and self.editor_disk is not None:
+                self._run_partition_editor(self.editor_disk)
+            elif ch == "\x1b":
+                self.screen = "disk"
+                self.menu_index = 0
+                self._refresh_targets()
+
+        elif self.screen == "partitions":
+            count = max(1, len(self.partition_selectable))
+            if ch in (curses.KEY_UP, "k"):
+                self.partition_cursor = (self.partition_cursor - 1) % count
+                self.disk_message = ""
+            elif ch in (curses.KEY_DOWN, "j"):
+                self.partition_cursor = (self.partition_cursor + 1) % count
+                self.disk_message = ""
+            elif ch in ("\n", "\r", curses.KEY_ENTER):
+                if self.partition_selectable:
+                    self._select_partition_option(
+                        self.partition_selectable[self.partition_cursor]
+                    )
+            elif ch in ("c", "C"):
+                if self.partition_disk is not None:
+                    self._enter_partition_tool(self.partition_disk)
+            elif ch in ("r", "R"):
+                if self.partition_disk is not None:
+                    self._after_partition_editor(self.partition_disk)
+            elif ch == "\x1b":
+                self.menu_index = 0
+                self._refresh_targets()
+                if self.partition_disk is not None:
+                    for index, option in enumerate(self.selectable):
+                        if (
+                            option.kind == "editor"
+                            and option.disk.name == self.partition_disk.name
+                        ):
+                            self.disk_cursor = index
+                            break
+                self.screen = "disk"
+
         elif self.screen == "account":
             fields = self._system_fields()
             total = len(fields) + 1
@@ -2776,8 +3298,15 @@ class InstallerUI:
             elif ch == "\x15":
                 self._clear_account_field()
             elif ch == "\x1b":
-                self.screen = "disk"
-                self.menu_index = 0
+                if (
+                    self.selected_option is not None
+                    and self.selected_option.kind == "partition"
+                    and self.selected_disk is not None
+                ):
+                    self._open_partition_review(self.selected_disk)
+                else:
+                    self.screen = "disk"
+                    self.menu_index = 0
             elif isinstance(ch, str) and len(ch) == 1:
                 self._edit_account_char(ch)
 

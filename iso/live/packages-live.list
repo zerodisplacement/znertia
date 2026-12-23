@@ -81,6 +81,7 @@ dmidecode
 # carry an offline payload. They do not make the installer partition disks.
 parted
 gdisk
+fdisk
 dosfstools
 btrfs-progs
 pkexec

@@ -56,7 +56,7 @@ ZNERTIA is being prepared for its first public release. The repository contains 
 | Stage D - Deployment | Implemented, unit-tested | Manifest-driven planning/apply with conflict detection, backups, ownership state, and rollback. |
 | Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and configures graphical login (greetd + cage + gtkgreet). |
 | Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
-| Automated test suite | Passing locally | `665` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-23. |
+| Automated test suite | Passing locally | `676` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-23. |
 | Whole-distro system updates | Implemented, unit-tested | Verified staged revisions, phased helper transactions, signed `main` release tags, exact-commit `develop`, declared-only APT policy, preserved overrides/conflicts, migrations, and crash recovery; QEMU lifecycle acceptance pending. |
 | Btrfs snapshots and boot rollback | Implemented, unit-tested | New installs use Btrfs `@`/`@home`/`@snapshots`; rollback success requires reboot into the rollback subvolume and verification; QEMU acceptance pending on a new ISO. |
 | ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; GitHub Actions ISO build and VM smoke verification | Debian 13 amd64 UEFI live-build image with a monochrome offline disk installer, automatic GPT partitioning, account creation, full rootfs deployment, GRUB UEFI bootloader, and offline payload. Physical hardware acceptance pending. |
@@ -81,7 +81,7 @@ The features below reflect code and manifests present in this repository.
 - **User-local runtime management** - Walker/Elephant/provider/font artifacts are pinned by version and SHA-256 in [`bootstrap/upstream.toml`](bootstrap/upstream.toml).
 - **Branding assets** - ZNERTIA wordmark and Plymouth theme source under [`src/branding/`](src/branding/).
 - **Whole-distro update system** - Phased transactional updates with verified root staging, signed stable release tags, conservative Debian package policy, system-layer overrides/conflicts, declarative migrations, crash recovery, and Btrfs snapshots with boot-verified rollback. Interactive updates default to a theme-coloured live terminal stream with reconnaissance summary, confirmation, live APT/helper output, phase rail, package/file stats, and a persistent transcript log (`--tui` keeps the framed dashboard). QEMU lifecycle acceptance is pending on a new ISO.
-- **ZNERTIA installer ISO** - Debian 13 amd64 UEFI live-build configuration, cage/foot monochrome editorial kiosk installer (borderless canvas, progress rail, compact selection pills, underlined active fields), safe disk backend, selectable root filesystems (Btrfs/ext4/ext3/ext2/XFS/f2fs), non-destructive resize installs, optional LUKS2 root encryption/RAID1/additional users/live networking, automatic ZRAM-only swap (2x physical RAM, zstd), ZNERTIA Plymouth/GRUB branding, update support seeding, and a complete offline payload. See [`iso/README.md`](iso/README.md).
+- **ZNERTIA installer ISO** - Debian 13 amd64 UEFI live-build configuration, cage/foot monochrome editorial kiosk installer (borderless canvas, progress rail, compact selection pills, underlined active fields), safe disk backend, selectable root filesystems (Btrfs/ext4/ext3/ext2/XFS/f2fs), cfdisk-style manual partitioning with a pre-install disk chart, optional LUKS2 root encryption/RAID1/additional users/live networking, automatic ZRAM-only swap (2x physical RAM, zstd), ZNERTIA Plymouth/GRUB branding, update support seeding, and a complete offline payload. See [`iso/README.md`](iso/README.md).
 
 ## Visual identity
 
@@ -152,15 +152,17 @@ For details and limitations, see [`docs/install.md`](docs/install.md).
 
 The [`iso/`](iso/README.md) tree builds a Debian 13 amd64 UEFI live ISO that
 boots directly into a black/white kiosk installer. The installer discovers
-whole disks read-only, runs compatibility checks, requires explicit target
-selection and an exact `ERASE <device>` confirmation, partitions the disk
-automatically (GPT: BIOS boot + 512 MiB EFI System FAT32 + root partition; Btrfs is the default with `@`, `@home`, and `@snapshots` subvolumes, and other root filesystems are selectable), creates
-the user account, copies the complete Debian/ZNERTIA base and desktop
-filesystem, deploys the ZNERTIA desktop and graphical login offline, and
-installs GRUB UEFI with removable fallback. Optional features include
-non-destructive resize installs, LUKS2 root encryption, RAID1, additional
-users, and live Wi-Fi setup. Swap is always ZRAM-only (twice physical RAM,
-zstd, priority 100). No network is required during installation.
+whole disks read-only, runs compatibility checks, and offers two explicit
+storage modes: erase an entire disk with an automatic GPT layout (BIOS boot +
+512 MiB EFI System FAT32 + root; Btrfs is the default with `@`, `@home`, and
+`@snapshots` subvolumes, other root filesystems selectable), or open a
+cfdisk-style partition editor to create, resize, or delete partitions and then
+choose the root partition. After partitioning it shows a disk-layout chart and
+the final confirmation summarises the layout and system choices before the
+explicit `ERASE <device>` phrase is accepted. Optional features include LUKS2
+root encryption, RAID1, additional users, and live Wi-Fi setup. Swap is always
+ZRAM-only (twice physical RAM, zstd, priority 100). No network is required
+during installation.
 
 The existing installer also exposes direct offline mode:
 
@@ -182,14 +184,13 @@ the same image in a privileged `debian:trixie` container and uploads the ISO
 and SHA-256 checksum as workflow artifacts. It does not publish a release.
 
 **Important limitation:** the installer can erase a selected whole disk using a
-fixed automatic GPT layout, format one existing Linux partition on a UEFI
-system using that disk's existing EFI System Partition while preserving the
-other partitions, or perform a non-destructive resize install into freed space
-on a shrinkable Btrfs/ext partition. Root filesystem, LUKS2 root encryption,
-RAID1, additional users, and optional live networking are available from the
-installer. LVM roots, RAID levels other than RAID1, manual partition sizing
-beyond the resize split, and Secure Boot ZNERTIA key signing are not
-implemented. Physical hardware boot/install acceptance is still required
+fixed automatic GPT layout, or launch cfdisk to create/resize/delete
+partitions and install into a chosen Linux root partition on a UEFI system
+using an existing or newly created EFI System Partition while preserving the
+other partitions. Root filesystem, LUKS2 root encryption, RAID1, additional
+users, and optional live networking are available from the installer. LVM
+roots, RAID levels other than RAID1, and Secure Boot ZNERTIA key signing are
+not implemented. Physical hardware boot/install acceptance is still required
 before treating the image as release-ready.
 
 ### Stable release channel (not yet published)

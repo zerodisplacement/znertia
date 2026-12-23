@@ -240,6 +240,45 @@ class DeviceDiscoveryTests(unittest.TestCase):
             self.assertEqual(find_partition(partitions, "/dev/sda3"), by_name["sda3"])
             self.assertEqual(esp_for_disk(partitions, "sda"), by_name["sda1"])
 
+    def test_unformatted_efi_type_is_reserved_as_esp(self) -> None:
+        from installer.disk.devices import discover_partitions, esp_for_disk
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_disk(root, "sda", gib=20, partitions=(1, 2))
+            block = root / "sys" / "block" / "sda"
+            for number, gib in ((1, 0.5), (2, 12)):
+                part = block / f"sda{number}"
+                (part / "size").write_text(
+                    str(int(gib * 1024 ** 3 // 512)) + "\n", encoding="utf-8"
+                )
+                (part / "ro").write_text("0\n", encoding="utf-8")
+            (root / "proc" / "self").mkdir(parents=True)
+            (root / "proc" / "self" / "mountinfo").write_text("", encoding="utf-8")
+            (root / "proc" / "swaps").write_text(
+                "Filename Type Size Used Priority\n", encoding="utf-8"
+            )
+            metadata = {
+                "sda1": ("", "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"),
+                "sda2": ("", "0fc63daf-8483-4772-8e79-3d69d8477de4"),
+            }
+            partitions = discover_partitions(
+                sys_block_root=root / "sys" / "block",
+                dev_root=Path("/dev"),
+                mountinfo_path=root / "proc" / "self" / "mountinfo",
+                swaps_path=root / "proc" / "swaps",
+                probe=lambda: metadata,
+            )
+            by_name = {part.name: part for part in partitions}
+            self.assertTrue(by_name["sda1"].is_esp)
+            self.assertIn(
+                "EFI System Partition",
+                " ".join(by_name["sda1"].ineligibility_reasons()),
+            )
+            self.assertFalse(by_name["sda2"].is_esp)
+            self.assertTrue(by_name["sda2"].eligible)
+            self.assertEqual(esp_for_disk(partitions, "sda"), by_name["sda1"])
+
     def test_format_size_and_find_disk(self) -> None:
         self.assertEqual(format_size(20 * 1024 ** 3), "20.0 GiB")
         with tempfile.TemporaryDirectory() as tmp:

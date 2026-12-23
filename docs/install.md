@@ -89,19 +89,21 @@ python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-o
 python3 -m installer --offline --payload-path /opt/znertia/payload --install --dry-run
 ```
 
-**Targets:** the installer can erase a selected whole disk with a fixed GPT
-layout (1 MiB BIOS boot + 512 MiB EFI System FAT32 + root; Btrfs is the
-default with `@`, `@home`, and `@snapshots` subvolumes, and ext4/ext3/ext2/XFS/
-f2fs are selectable), format one existing Linux partition on a UEFI system
-using that disk's existing EFI System Partition while preserving all other
-partitions, or non-destructively shrink an unmounted Btrfs/ext2/ext3/ext4
-partition and install into the freed half. Every target requires an exact
-`ERASE <device>` confirmation. Optional features include LUKS2 root encryption,
-RAID1 across whole disks, additional login accounts, and live Wi-Fi setup.
-Swap is automatic ZRAM (twice physical RAM, zstd, priority 100); no swap
-partition is created. LVM roots, RAID levels other than 1, manual partition
-sizing beyond the resize split, and Secure Boot key signing are not
-implemented. Physical hardware acceptance remains pending.
+**Targets:** the installer offers two storage modes. It can erase a selected
+whole disk with a fixed GPT layout (1 MiB BIOS boot + 512 MiB EFI System FAT32
++ root; Btrfs is the default with `@`, `@home`, and `@snapshots` subvolumes,
+and ext4/ext3/ext2/XFS/f2fs are selectable), or open a cfdisk-style partition
+editor for a disk where you can create, resize, or delete partitions, then
+review a disk-layout chart and choose the Linux root partition. Partition
+installs require UEFI boot, preserve other partitions, and format the selected
+root plus a newly created/unformatted EFI System Partition when needed. Every
+target requires an exact `ERASE <device>` confirmation and shows the final
+layout chart on the confirmation screen. Optional features include LUKS2 root
+encryption, RAID1 across whole disks, additional login accounts, and live
+Wi-Fi setup. Swap is automatic ZRAM (twice physical RAM, zstd, priority 100);
+no swap partition is created. LVM roots, RAID levels other than 1, and Secure
+Boot key signing are not implemented. Physical hardware acceptance remains
+pending.
 
 ### 5. Signed stable release bootstrap (planned, not ready)
 
@@ -198,7 +200,7 @@ after the restored clone boots and passes verification. See
 ## Known limitations (current)
 
 - Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
-- Whole-disk installation uses a fixed automatic GPT layout; installing to an existing partition requires UEFI boot and an existing EFI System Partition (other partitions are preserved); resize installs require an unmounted shrinkable Btrfs/ext2/ext3/ext4 source partition. Root filesystem selection, LUKS2 root encryption, RAID1, additional users, optional live networking, and ZRAM-only swap are implemented and unit-tested; LVM roots, RAID levels other than 1, manual partition sizing beyond the resize split, and Secure Boot key signing are not implemented.
+- Whole-disk installation uses a fixed automatic GPT layout; the second storage mode launches cfdisk to create/resize/delete partitions and installs into a selected Linux root partition on UEFI systems (other partitions are preserved; a new/unformatted EFI System Partition is formatted during install). Root filesystem selection, LUKS2 root encryption, RAID1, additional users, optional live networking, and ZRAM-only swap are implemented and unit-tested; LVM roots, RAID levels other than 1, and Secure Boot key signing are not implemented.
 - Public stable release/bootstrap channel is **not published** (signed `main` release-tag verification and promotion workflow exist, but no signed stable release has been approved or published, and the QEMU update/rollback acceptance run is pending on a new ISO).
 - Waybar, Walker, and the shipped desktop launch `nmrs-tui` and `bluetui` for Wi-Fi/Bluetooth configuration (falling back to `nmtui`/`bluetoothctl`), and include the bundled ZNERTIA Software package manager, fastfetch, and btop customizations.
 - Desktop components not provided by Debian 13 (Walker, Elephant, Neovim, LocalSend, Satty, bluetui, nmrs-tui, Nerd Fonts) are pinned user-local runtimes; other desktop packages use the declared Debian runtime/backports set.

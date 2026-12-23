@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **665 tests** (verified on 2026-12-23 with
+The current suite contains **676 tests** (verified on 2026-12-23 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
 library (tests that inspect a throwaway ISO, verify PGP tags, or exercise the
 real APT solver skip when the optional tool is unavailable). It does not
@@ -173,7 +173,7 @@ acceptance remains pending on ANTON.
 | New Btrfs ISO install | Target disk uses `@`, `@home`, `@snapshots`; update helper/policy/timer/state seeded; installed system boots standalone | Implementation/unit-tested; not yet rebuilt into ISO or verified in QEMU (pending final implementation batch) |
 | Whole-distro update lifecycle | Fresh ISO install → signed/dev verified update → package/runtime changes → preserved user edit/override → interrupted update recovery → rollback → reboot verification → second check up-to-date | Implemented and unit-tested with fakes/local repos; QEMU acceptance pending on the new ISO. Rollback success must not be reported until boot verification passes |
 | Complete offline target-disk install | Explicit disk selection + confirmation installs base/desktop/user/root password/timezone/locale/bootloader and boots independently | Verified in QEMU/OVMF 2026-12-20 on 20 GiB `/dev/vda` from a USB-storage ISO: timezone/keyboard/locale pickers, hostname, full name, user and root password setup, `ERASE /dev/vda` confirmation, install completion, and automatic installed-disk UEFI boot to greetd login and Hyprland desktop; physical hardware pending on ANTON |
-| Root filesystem/LUKS/RAID/resize/ZRAM | Implemented and unit-tested: root filesystem choice (Btrfs/ext4/ext3/ext2/XFS/f2fs), LUKS2 root encryption, RAID1, resize installs, extra users, optional live networking, automatic 2x-RAM zstd ZRAM swap | Manual partition sizing beyond resize split, LVM roots, RAID levels other than 1, and physical-hardware/QEMU boot acceptance for the new features pending |
+| Root filesystem/LUKS/RAID/partitioning/ZRAM | Implemented and unit-tested: root filesystem choice (Btrfs/ext4/ext3/ext2/XFS/f2fs), LUKS2 root encryption, RAID1, cfdisk-style manual partitioning with disk chart/new-ESP formatting, extra users, optional live networking, automatic 2x-RAM zstd ZRAM swap | LVM roots, RAID levels other than 1, and physical-hardware/QEMU boot acceptance for the new features pending |
 
 ## Acceptance test
 

@@ -26,14 +26,14 @@ PROGRAM = "ZNERTIA // UPDATE"
 PHASES: tuple[tuple[str, str, str], ...] = (
     ("verify", "VERIFY", "remote revision + signature policy"),
     ("snapshot", "SNAPSHOT", "pre-update restore point"),
-    ("packages", "PACKAGES", "Debian package transaction"),
+    ("packages", "PACKAGES", "Debian package updates"),
     ("system", "SYSTEM", "root helper + system files"),
     ("runtime", "RUNTIME", "verified user runtimes"),
     ("user", "USERSPACE", "desktop config + preserved edits"),
     ("migrations", "MIGRATIONS", "idempotent state migrations"),
     ("validation", "VALIDATION", "system + desktop checks"),
     ("services", "SERVICES", "affected unit restarts"),
-    ("finalize", "FINALIZE", "journal + installed revision"),
+    ("finalize", "FINALIZE", "final journal + installed revision"),
 )
 PHASE_LABELS = {key: label for key, label, _desc in PHASES}
 PHASE_ORDER = {key: index for index, (key, _label, _desc) in enumerate(PHASES, start=1)}

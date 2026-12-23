@@ -516,7 +516,7 @@ def test_update_button_starts_one_combined_update_without_review_modal() -> None
     assert "Everything is up to date" in frame
 
 
-def test_default_mode_uses_clean_landing_then_hands_off_to_live(monkeypatch: Any) -> None:
+def test_default_mode_stays_in_same_framed_ui(monkeypatch: Any) -> None:
     tui = load_tui()
     import io
 
@@ -529,37 +529,8 @@ def test_default_mode_uses_clean_landing_then_hands_off_to_live(monkeypatch: Any
     monkeypatch.setattr(
         tui,
         "run_tui",
-        lambda engine, **kwargs: calls.append(("landing", kwargs)) or tui.TUI_LIVE_REQUESTED,
+        lambda engine, **kwargs: calls.append(kwargs) or 0,
     )
-    monkeypatch.setattr(
-        tui,
-        "_LIVE",
-        type(
-            "LiveStub",
-            (),
-            {"run_live": staticmethod(lambda engine, theme=None: calls.append(("live", theme)) or 0)},
-        ),
-    )
-    monkeypatch.setattr(tui.shutil, "which", lambda name: "/usr/bin/git" if name == "git" else None)
-    monkeypatch.setattr(tui.sys, "stdin", TTY())
-    monkeypatch.setattr(tui.sys, "stdout", TTY())
-    code = tui.main([])
-    assert code == 0
-    assert calls[0] == ("landing", {"handoff_live": True})
-    assert calls[1] == ("live", tui._THEME)
-
-
-def test_default_landing_cancel_does_not_start_live(monkeypatch: Any) -> None:
-    tui = load_tui()
-    import io
-
-    class TTY(io.StringIO):
-        def isatty(self) -> bool:
-            return True
-
-    calls: list[Any] = []
-    monkeypatch.setattr(tui, "_make_engine", lambda: object())
-    monkeypatch.setattr(tui, "run_tui", lambda engine, **kwargs: calls.append("landing") or 0)
     monkeypatch.setattr(
         tui,
         "_LIVE",
@@ -569,4 +540,75 @@ def test_default_landing_cancel_does_not_start_live(monkeypatch: Any) -> None:
     monkeypatch.setattr(tui.sys, "stdin", TTY())
     monkeypatch.setattr(tui.sys, "stdout", TTY())
     assert tui.main([]) == 0
-    assert calls == ["landing"]
+    assert calls == [{}]
+
+
+def test_terminal_flag_still_allows_direct_live_mode(monkeypatch: Any) -> None:
+    tui = load_tui()
+    import io
+
+    class TTY(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    calls: list[Any] = []
+    monkeypatch.setattr(tui, "_make_engine", lambda: object())
+    monkeypatch.setattr(
+        tui,
+        "_LIVE",
+        type("LiveStub", (), {"run_live": staticmethod(lambda engine, theme=None: calls.append(theme) or 0)}),
+    )
+    monkeypatch.setattr(tui.shutil, "which", lambda name: "/usr/bin/git")
+    monkeypatch.setattr(tui.sys, "stdin", TTY())
+    monkeypatch.setattr(tui.sys, "stdout", TTY())
+    assert tui.main(["--terminal"]) == 0
+    assert calls == [tui._THEME]
+
+
+def test_busy_frame_shows_live_stream_panel_underneath_controls() -> None:
+    tui = load_tui()
+    view = tui.View(
+        busy=True,
+        status="APPLYING",
+        progress=[
+            "Package phase: upgrade",
+            "upgrade: Unpacking curl (8.14.1)",
+            "Packages: 2 changed (0 new, 2 upgraded)",
+        ],
+        live_phase="packages",
+    )
+    frame = tui.render_frame(view, 110, 36)
+    text = "\n".join(frame)
+    assert "LIVE UPDATE STREAM" in text
+    assert "03/10 PACKAGES" in text
+    assert "Unpacking curl (8.14.1)" in text
+    assert "event(s) streaming" in text
+    assert "transaction" not in text.lower()
+    panel = [line for line in frame if "LIVE UPDATE STREAM" in line]
+    assert panel and panel[0].index("LIVE UPDATE STREAM") < 110 // 2
+    assert all(len(line) <= 110 for line in frame)
+
+
+def test_completed_frame_keeps_stats_underneath() -> None:
+    tui = load_tui()
+    view = tui.View(status="UPDATED", checked=True)
+    tui._apply_result(
+        view,
+        tui.UpdateResult(
+            ok=True,
+            status="updated",
+            previous_revision="a" * 40,
+            installed_revision="b" * 40,
+            target_revision="b" * 40,
+            changed=["x", "y"],
+            validation=["ok"],
+            message="Updated ZNERTIA.",
+            packages_updated=3,
+        ),
+    )
+    frame = "\n".join(tui.render_frame(view, 110, 36))
+    assert "LIVE UPDATE STREAM" in frame
+    assert "3 package(s) updated" in frame
+    assert "2 file(s) changed" in frame
+    assert "Update complete" in frame
+    assert "transaction" not in frame.lower()

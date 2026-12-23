@@ -29,7 +29,6 @@ REPO_NAME = "zerodisplacement/znertia"
 CHANNELS = ("main", "develop")
 REPO_REF = "main"
 PROGRAM_TITLE = "ZNERTIA / UPDATE"
-TUI_LIVE_REQUESTED = 2
 
 # Locate the installed checkout only to import ZNERTIA's shared deployment
 # package. UpdateEngine itself fetches a verified temporary checkout; it never
@@ -114,6 +113,7 @@ class View:
     changed_components: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     progress: list[str] = field(default_factory=list)
+    live_phase: str = ""
     stats: str = ""
     result: str = ""
     error: str = ""
@@ -512,6 +512,113 @@ def _paint_modal(surface: Any, view: View, width: int, height: int) -> None:
                 "window_accent", True, inner_width)
 
 
+def _live_phase_for(message: str) -> str:
+    if _LIVE is not None and hasattr(_LIVE, "phase_for_message"):
+        try:
+            return str(_LIVE.phase_for_message(message) or "")
+        except Exception:  # noqa: BLE001 - presentation only
+            return ""
+    return ""
+
+
+def _show_live_panel(view: View) -> bool:
+    status = (view.status or "").upper()
+    if view.busy or view.stats:
+        return True
+    return status in {
+        "UPDATED",
+        "UP TO DATE",
+        "ROLLED BACK",
+        "FAILED",
+        "ROLLBACK PENDING",
+    }
+
+
+def _paint_live_panel(surface: Any, view: View, width: int, height: int,
+                      geometry: _Geometry) -> None:
+    if not _show_live_panel(view):
+        return
+    top = geometry.controls_y + 2
+    bottom = height - 3
+    panel_height = bottom - top + 1
+    panel_width = min(width - geometry.card_x - 2, 96)
+    if panel_height < 5 or panel_width < 44:
+        return
+    x = geometry.card_x
+    inner_x = x + 3
+    inner_width = panel_width - 6
+    status = (view.status or "").upper()
+    busy = bool(view.busy)
+    spinner = ("◐", "◓", "◑", "◒")[int(time.monotonic() * 8) % 4] if busy else "◆"
+    state_label = "LIVE" if busy else ("COMPLETE" if not view.error else "FAULT")
+    hint = f" {spinner} {state_label} "
+    _rounded_box(surface, top, x, panel_height, panel_width,
+                 "LIVE UPDATE STREAM", hint=hint,
+                 title_pair="window_accent")
+    # Phase header row
+    header_y = top + 1
+    phase_key = view.live_phase
+    if busy:
+        phase_key = phase_key or "verify"
+    if phase_key and _LIVE is not None:
+        labels = getattr(_LIVE, "PHASE_LABELS", {})
+        order = getattr(_LIVE, "PHASE_ORDER", {})
+        label = str(labels.get(phase_key, phase_key.upper()))
+        number = int(order.get(phase_key, 0) or 0)
+        desc = ""
+        for key, _lab, item_desc in getattr(_LIVE, "PHASES", ()):
+            if key == phase_key:
+                desc = str(item_desc)
+                break
+        head = f"━━ {number:02d}/10 {label}  ·  {desc}" if number else f"◆ {label}"
+    else:
+        head = "━━ LIVE UPDATE FEED" if busy else "◆ UPDATE COMPLETE"
+    pair = "window_accent" if busy or not view.error else "window_error"
+    surface.put(header_y, inner_x, _clip(head, inner_width), pair, True, inner_width)
+
+    # Scrolling log lines
+    log_top = top + 2
+    log_rows = panel_height - 4
+    lines = list(view.progress)
+    if lines and log_rows > 0:
+        offset = max(0, int(view.detail_scroll or 0))
+        start = max(0, len(lines) - log_rows - offset)
+        shown = lines[start:start + log_rows]
+        for index, message in enumerate(shown):
+            row = log_top + index
+            latest = index == len(shown) - 1
+            lower = str(message).lower()
+            if "failed" in lower or "mismatch" in lower or "conflict" in lower:
+                line_pair = "window_error"
+            elif lower.startswith(("packages:", "system layer:", "system files:",
+                                   "user files:", "migrations:", "validation:",
+                                   "services:", "snapshot ready:")):
+                line_pair = "window_info"
+            elif latest and busy:
+                line_pair = "window_accent"
+            else:
+                line_pair = "window_soft"
+            prefix = "› " if latest else "  "
+            surface.put(row, inner_x, _clip(prefix + str(message), inner_width),
+                        line_pair, latest and busy, inner_width)
+
+    # Bottom stats / summary row
+    stats_y = top + panel_height - 2
+    if view.stats:
+        summary = f"▸ {view.stats}"
+        summary_pair = "window_info"
+    elif view.error:
+        summary = f"! {view.error}"
+        summary_pair = "window_error"
+    elif busy:
+        summary = f"▸ {len(lines)} event(s) streaming · press Q only when finished"
+        summary_pair = "window_subtle"
+    else:
+        summary = f"▸ {view.result or 'Update finished.'}"
+        summary_pair = "window_soft"
+    surface.put(stats_y, inner_x, _clip(summary, inner_width), summary_pair, True, inner_width)
+
+
 def _paint(surface: Any, view: View, width: int, height: int) -> None:
     width = max(32, int(width))
     height = max(12, int(height))
@@ -580,6 +687,7 @@ def _paint(surface: Any, view: View, width: int, height: int) -> None:
     )
 
     _paint_controls(surface, view, g)
+    _paint_live_panel(surface, view, width, height, g)
     surface.put(
         height - 2,
         g.card_x,
@@ -715,6 +823,7 @@ def _start_update(view: View, events: queue.Queue[tuple[str, Any]], engine: Upda
     view.recovery = ""
     view.result = ""
     view.progress = ["Checking GitHub and Debian…"]
+    view.live_phase = "verify"
     view.stats = ""
 
     def progress(message: str) -> None:
@@ -743,6 +852,7 @@ def _start_check(view: View, events: queue.Queue[tuple[str, Any]], engine: Updat
     view.recovery = ""
     view.result = ""
     view.progress = ["Rendering local status…"]
+    view.live_phase = "verify"
     view.stats = ""
 
     def progress(message: str) -> None:
@@ -848,7 +958,10 @@ def _drain_events(view: View, events: queue.Queue[tuple[str, Any]]) -> None:
             return
         if kind == "progress":
             message = _clip(payload, 180)
-            view.progress = (view.progress + [message])[-30:]
+            view.progress = (view.progress + [message])[-200:]
+            phase_key = _live_phase_for(message)
+            if phase_key:
+                view.live_phase = phase_key
         elif kind == "check_done":
             view.busy = False
             _apply_check(view, payload)
@@ -870,7 +983,7 @@ def _drain_events(view: View, events: queue.Queue[tuple[str, Any]]) -> None:
             view.result = "Update was not applied; recovery was attempted."
 
 
-def run_tui(engine: UpdateEngine, *, handoff_live: bool = False) -> int:
+def run_tui(engine: UpdateEngine) -> int:
     view = View(
         installed_revision=engine.installed_revision(),
         last_successful_update=engine.last_successful_update(),
@@ -880,14 +993,6 @@ def run_tui(engine: UpdateEngine, *, handoff_live: bool = False) -> int:
     )
 
     def curses_main(screen: Any) -> int:
-        def request_update() -> bool:
-            if view.busy:
-                return False
-            if handoff_live:
-                return True
-            _start_update(view, events, engine)
-            return False
-
         try:
             curses.curs_set(0)
         except curses.error:
@@ -994,8 +1099,7 @@ def run_tui(engine: UpdateEngine, *, handoff_live: bool = False) -> int:
                         elif not view.busy:
                             top, left, bottom, right = update_box
                             if top <= mouse_y <= bottom and left <= mouse_x <= right:
-                                if request_update():
-                                    return TUI_LIVE_REQUESTED
+                                _start_update(view, events, engine)
                             else:
                                 top, left, bottom, right = branch_box
                                 if top <= mouse_y <= bottom and left <= mouse_x <= right:
@@ -1054,8 +1158,7 @@ def run_tui(engine: UpdateEngine, *, handoff_live: bool = False) -> int:
             elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
                 _switch_channel(view, engine)
             elif key in (10, 13, curses.KEY_ENTER):
-                if request_update():
-                    return TUI_LIVE_REQUESTED
+                _start_update(view, events, engine)
             # `timeout(100)` keeps progress responsive without a busy loop.
             time.sleep(0.001)
 
@@ -1154,20 +1257,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     if shutil.which("git") is None:
         print("ZNERTIA Updates requires git.", file=sys.stderr)
         return 1
-    if args.tui:
-        return run_tui(engine)
     if args.terminal:
         if _LIVE is not None:
             return _LIVE.run_live(engine, theme=_THEME)
         return run_tui(engine)
-    # Default: clean landing panel; pressing Update ZNERTIA (or Enter / click)
-    # leaves curses and starts the live terminal transaction stream.
-    outcome = run_tui(engine, handoff_live=True)
-    if outcome == TUI_LIVE_REQUESTED and _LIVE is not None:
-        return _LIVE.run_live(engine, theme=_THEME)
-    if outcome == TUI_LIVE_REQUESTED:
-        return run_tui(engine)
-    return outcome
+    # Default: clean landing panel; Update ZNERTIA / Enter / click runs the
+    # transaction inside the same framed UI with live stats underneath.
+    return run_tui(engine)
 
 
 if __name__ == "__main__":

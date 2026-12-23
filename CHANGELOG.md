@@ -30,6 +30,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Tests expanded for LazyVim defaults, installer visual layout, helper authorization fallback, and active theme state resolution.
 
 ### Fixed
+- Nautilus visual polish: borderless modern chrome with no grid lines or nested boxes, unified soft geometry (`4px/6px/8px`), one neutral light-grey hover/selection surface per item, compact flat header controls without split-button seams, accent-tinted selected sidebar icons/path crumb, clean column-aligned list rows, and borderless elevated menus/popovers/floating status bar.
 - Launcher Escape is now origin-aware: a direct `Super + Space` launcher closes immediately via Walker's native Escape, while a launcher opened from `System Control -> Apps` returns in place to System Control using the synchronous provider opener (no async `menus:parent`, serialized escape lock).
 - Setup and its category menus use meaningful icons: the Setup entry is now a gear; Hyprland uses the official Hyprland logo mark (new theme-tinted brand asset) in both the Setup list and Hyprland submenu; Waybar, Walker, Elephant, monitors, mouse/input, autostart, environment, appearance, animations, layouts, window rules, keybindings, and scripts each have their own semantic icons.
 - Removed redundant Back/Cancel rows from every System Control submenu and generated selector menu (confirmation dialogs keep their explicit Cancel); Escape continues to use Walker's clean top-level close without async `menus:parent` transitions.

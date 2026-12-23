@@ -2,9 +2,12 @@
  * Source: templates/gtk/gtk-4.css.template
  * Nautilus 48 / GTK4/libadwaita visual layer.
  *
- * Design intent: premium dark, minimal, sharp, restrained. Palette is sourced
- * entirely from theme-system semantic tokens. No new dependencies or parallel
- * theme system; this remains the GTK4 CSS hook used by theme-engine.
+ * Design intent: quiet, modern, opinionated. No grid lines, no nested boxes:
+ * one soft light-grey surface marks hover/selection, one consistent radius
+ * scale keeps controls crisp but friendly, and spacing/hierarchy come from
+ * layout and tone rather than borders. Palette is sourced entirely from
+ * theme-system semantic tokens. No new dependencies or parallel theme system;
+ * this remains the GTK4 CSS hook used by theme-engine.
  */
 @define-color window_bg_color {{ palette.background.primary }};
 @define-color window_fg_color {{ palette.foreground.primary }};
@@ -48,11 +51,9 @@ window {
   --headerbar-bg-color: color-mix(in srgb, {{ palette.background.primary }} 88%, {{ palette.surface.primary }} 12%);
   --headerbar-fg-color: {{ palette.foreground.primary }};
   --headerbar-backdrop-color: color-mix(in srgb, {{ palette.background.primary }} 94%, {{ palette.surface.primary }} 6%);
-  --headerbar-border-color: color-mix(in srgb, {{ palette.border.inactive }} 55%, transparent);
-  --sidebar-bg-color: color-mix(in srgb, {{ palette.background.secondary }} 90%, {{ palette.background.primary }} 10%);
+  --sidebar-bg-color: color-mix(in srgb, {{ palette.background.secondary }} 91%, {{ palette.background.primary }} 9%);
   --sidebar-fg-color: {{ palette.foreground.primary }};
   --sidebar-backdrop-color: var(--sidebar-bg-color);
-  --sidebar-border-color: color-mix(in srgb, {{ palette.border.inactive }} 45%, transparent);
   --card-bg-color: color-mix(in srgb, {{ palette.surface.secondary }} 92%, {{ palette.background.primary }} 8%);
   --card-fg-color: {{ palette.foreground.primary }};
   --popover-bg-color: color-mix(in srgb, {{ palette.surface.elevated }} 96%, {{ palette.background.primary }} 4%);
@@ -65,13 +66,18 @@ window {
   --success-bg-color: {{ palette.status.success }};
   --warning-bg-color: {{ palette.status.warning }};
   --error-bg-color: {{ palette.status.error }};
-  --border-color: color-mix(in srgb, {{ palette.border.inactive }} 52%, transparent);
-  --border-strong: color-mix(in srgb, {{ palette.border.active }} 45%, {{ palette.border.inactive }} 55%);
   --shade-color: color-mix(in srgb, {{ palette.background.primary }} 72%, transparent);
-  --selection-bg: color-mix(in srgb, {{ palette.accent.primary }} 18%, transparent);
-  --selection-bg-strong: color-mix(in srgb, {{ palette.accent.primary }} 24%, transparent);
-  --hover-bg: color-mix(in srgb, {{ palette.foreground.primary }} 5%, transparent);
-  --radius: 2px;
+  --hover-bg: color-mix(in srgb, {{ palette.foreground.primary }} 6%, transparent);
+  --selected-bg: color-mix(in srgb, {{ palette.foreground.primary }} 11%, transparent);
+  --selected-bg-hover: color-mix(in srgb, {{ palette.foreground.primary }} 14%, transparent);
+  --press-bg: color-mix(in srgb, {{ palette.foreground.primary }} 16%, transparent);
+  --field-bg: color-mix(in srgb, {{ palette.surface.primary }} 86%, {{ palette.background.primary }} 14%);
+  --focus-ring: color-mix(in srgb, {{ palette.accent.primary }} 62%, transparent);
+  --shadow-soft: 0 10px 28px color-mix(in srgb, {{ palette.background.primary }} 46%, transparent);
+  /* Crisp controls with just a little rounding. */
+  --radius-xs: 4px;
+  --radius: 6px;
+  --radius-lg: 8px;
 }
 
 /* Global typography - restrained, technical, readable. */
@@ -81,7 +87,7 @@ window {
   letter-spacing: 0.1px;
 }
 
-/* Window / chrome */
+/* Window / chrome: tone changes define the layout, not divider lines. */
 window.nautilus-window {
   background: var(--window-bg-color);
   color: var(--window-fg-color);
@@ -89,11 +95,9 @@ window.nautilus-window {
 
 window.nautilus-window headerbar,
 window.nautilus-window .top-bar headerbar {
-  min-height: 42px;
-  padding: 0 6px;
   background: var(--headerbar-bg-color);
   color: var(--headerbar-fg-color);
-  border-bottom: 1px solid var(--headerbar-border-color);
+  border: none;
   box-shadow: none;
 }
 
@@ -102,143 +106,254 @@ window.nautilus-window headerbar:backdrop {
   color: color-mix(in srgb, var(--headerbar-fg-color) 72%, transparent);
 }
 
-window.nautilus-window .title,
+window.nautilus-window .title {
+  font-weight: 600;
+}
+
 window.nautilus-window .subtitle {
   font-weight: 500;
 }
 
-/* Navigation / path controls - understated */
-window.nautilus-window .nautilus-path-bar button,
-window.nautilus-window #NautilusPathBar button,
-window.nautilus-window .path-buttons button {
+/* Header controls: compact native sizing, one flat hover surface. */
+window.nautilus-window headerbar button,
+window.nautilus-window headerbar menubutton > button {
+  border-radius: var(--radius);
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--headerbar-fg-color) 88%, transparent);
+  box-shadow: none;
+}
+
+window.nautilus-window headerbar button:hover,
+window.nautilus-window headerbar menubutton > button:hover {
+  background: var(--hover-bg);
+  color: var(--headerbar-fg-color);
+}
+
+window.nautilus-window headerbar button:checked,
+window.nautilus-window headerbar button:active,
+window.nautilus-window headerbar menubutton > button:checked,
+window.nautilus-window headerbar menubutton > button:active {
+  background: var(--selected-bg);
+  color: var(--headerbar-fg-color);
+}
+
+window.nautilus-window headerbar button:disabled,
+window.nautilus-window headerbar menubutton > button:disabled {
+  opacity: 0.42;
+}
+
+/* Split buttons stay a single clean control: no seam line, no inflated box. */
+window.nautilus-window headerbar splitbutton,
+window.nautilus-window headerbar splitbutton.flat {
+  border-radius: var(--radius);
+  background: transparent;
+  box-shadow: none;
+}
+
+window.nautilus-window headerbar splitbutton > separator {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  background: none;
+  border: none;
+}
+
+window.nautilus-window headerbar splitbutton > button,
+window.nautilus-window headerbar splitbutton > menubutton > button {
+  min-width: 28px;
   min-height: 28px;
-  padding: 0 10px;
-  margin: 4px 1px;
+  padding: 0 6px;
   border-radius: var(--radius);
+  border: none;
   background: transparent;
-  color: color-mix(in srgb, var(--window-fg-color) 88%, transparent);
-  border: 1px solid transparent;
   box-shadow: none;
 }
 
-window.nautilus-window .nautilus-path-bar button:hover,
-window.nautilus-window .path-buttons button:hover {
+window.nautilus-window headerbar splitbutton > button:hover,
+window.nautilus-window headerbar splitbutton > menubutton > button:hover {
   background: var(--hover-bg);
-  border-color: color-mix(in srgb, var(--border-color) 55%, transparent);
 }
 
-window.nautilus-window .nautilus-path-bar button:checked,
-window.nautilus-window .nautilus-path-bar button.current-dir,
-window.nautilus-window .path-buttons button:checked {
-  background: var(--selection-bg);
-  color: var(--window-fg-color);
-  border-color: color-mix(in srgb, var(--accent-bg-color) 28%, var(--border-color));
-}
-
-/* Toolbar buttons - quiet by default */
-window.nautilus-window button.flat,
-window.nautilus-window button.image-button,
-window.nautilus-window .toolbar button {
-  min-height: 30px;
-  min-width: 30px;
-  margin: 3px 1px;
-  padding: 0 8px;
+/* Window controls: rounded-square like the other header controls. */
+window.nautilus-window headerbar windowcontrols button,
+window.nautilus-window headerbar button.titlebutton {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
   border-radius: var(--radius);
-  border: 1px solid transparent;
+  border: none;
   background: transparent;
-  color: color-mix(in srgb, var(--window-fg-color) 90%, transparent);
+  color: color-mix(in srgb, var(--headerbar-fg-color) 86%, transparent);
   box-shadow: none;
 }
 
-window.nautilus-window button.flat:hover,
-window.nautilus-window button.image-button:hover,
-window.nautilus-window .toolbar button:hover {
+window.nautilus-window headerbar windowcontrols > button > image,
+window.nautilus-window headerbar button.titlebutton > image {
+  background: none;
+  border: none;
+  border-radius: var(--radius-xs);
+  padding: 0;
+  box-shadow: none;
+}
+
+window.nautilus-window headerbar windowcontrols > button:hover > image,
+window.nautilus-window headerbar windowcontrols > button:active > image,
+window.nautilus-window headerbar button.titlebutton:hover > image {
+  background: none;
+}
+
+window.nautilus-window headerbar windowcontrols button:hover,
+window.nautilus-window headerbar button.titlebutton:hover {
   background: var(--hover-bg);
-  border-color: color-mix(in srgb, var(--border-color) 45%, transparent);
+  color: var(--headerbar-fg-color);
 }
 
-window.nautilus-window button.flat:checked,
-window.nautilus-window button.image-button:checked,
-window.nautilus-window button.suggested-action {
-  background: var(--selection-bg-strong);
+window.nautilus-window headerbar windowcontrols button.close:hover,
+window.nautilus-window headerbar button.titlebutton.close:hover {
+  background: color-mix(in srgb, {{ palette.status.error }} 28%, transparent);
+  color: {{ palette.foreground.primary }};
+}
+
+/* Path bar: no nested container box; only the active/hovered crumb gets a pill. */
+#NautilusPathBar {
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+#NautilusPathBar > menubutton {
+  margin: 0;
+}
+
+#NautilusPathBar button,
+#NautilusPathButton {
+  min-width: 0;
+  min-height: 28px;
+  margin: 0 1px;
+  padding: 0 7px;
+  border-radius: var(--radius);
+  border: none;
+  background: transparent;
   color: var(--window-fg-color);
-  border-color: color-mix(in srgb, var(--accent-bg-color) 32%, var(--border-color));
+  box-shadow: none;
 }
 
-window.nautilus-window button:focus-visible,
-window.nautilus-window row:focus-visible,
-window.nautilus-window entry:focus-within {
-  outline: 1px solid color-mix(in srgb, var(--accent-bg-color) 45%, transparent);
-  outline-offset: -1px;
+#NautilusPathBar button:hover,
+#NautilusPathButton:hover {
+  background: transparent;
+  color: var(--window-fg-color);
+}
+
+#NautilusPathBar button:checked,
+#NautilusPathButton.current-dir,
+#NautilusPathButton.current-dir:hover {
+  background: transparent;
+  color: var(--accent-bg-color);
+}
+
+#NautilusPathBar > scrolledwindow undershoot.left,
+#NautilusPathBar > scrolledwindow undershoot.right {
+  background: none;
+  border: none;
 }
 
 /* Search / entries */
 window.nautilus-window entry,
 window.nautilus-window searchentry,
-window.nautilus-window .nautilus-query-editor {
-  min-height: 30px;
+window.nautilus-window .nautilus-query-editor,
+#NautilusLocationEntry {
+  min-height: 32px;
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--view-bg-color) 88%, {{ palette.background.primary }} 12%);
+  background: var(--field-bg);
   color: var(--view-fg-color);
-  border: 1px solid color-mix(in srgb, var(--border-color) 60%, transparent);
+  border: 1px solid transparent;
   box-shadow: none;
-  padding: 0 8px;
+  padding: 0 10px;
 }
 
 window.nautilus-window entry:focus-within,
 window.nautilus-window searchentry:focus-within {
-  border-color: color-mix(in srgb, var(--accent-bg-color) 45%, var(--border-color));
-  background: color-mix(in srgb, var(--view-bg-color) 94%, {{ palette.background.primary }} 6%);
+  border-color: var(--focus-ring);
 }
 
-/* Sidebar */
+window.nautilus-window button:focus-visible,
+window.nautilus-window row:focus-visible,
+window.nautilus-window entry:focus-within {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+/* Sidebar: clean tone shift, no divider line or row borders. */
 window.nautilus-window placessidebar,
 window.nautilus-window .navigation-sidebar,
 window.nautilus-window .sidebar-pane {
   background: var(--sidebar-bg-color);
   color: var(--sidebar-fg-color);
-  border-right: 1px solid var(--sidebar-border-color);
+  border: none;
+  box-shadow: none;
 }
 
 window.nautilus-window placessidebar list,
 window.nautilus-window .navigation-sidebar {
   background: transparent;
-  padding: 6px;
+  padding: 8px 8px 10px 8px;
 }
 
 window.nautilus-window placessidebar row,
-window.nautilus-window .navigation-sidebar > row {
-  min-height: 32px;
-  margin: 1px 0;
-  padding: 2px 8px;
+window.nautilus-window .navigation-sidebar > row,
+window.nautilus-window .sidebar-row {
+  min-height: 36px;
+  margin: 2px 0;
+  padding: 0 10px;
   border-radius: var(--radius);
+  border: none;
   color: color-mix(in srgb, var(--sidebar-fg-color) 88%, transparent);
-  border: 1px solid transparent;
 }
 
 window.nautilus-window placessidebar row image,
-window.nautilus-window .navigation-sidebar row image {
+window.nautilus-window .sidebar-icon {
+  -gtk-icon-size: 16px;
   opacity: 0.88;
-  margin-right: 2px;
+  margin-right: 4px;
 }
 
 window.nautilus-window placessidebar row:hover,
-window.nautilus-window .navigation-sidebar > row:hover {
+window.nautilus-window .navigation-sidebar > row:hover,
+window.nautilus-window .sidebar-row:hover {
   background: var(--hover-bg);
   color: var(--sidebar-fg-color);
 }
 
 window.nautilus-window placessidebar row:selected,
 window.nautilus-window .navigation-sidebar > row:selected,
-window.nautilus-window .navigation-sidebar > row.activatable:selected {
-  background: var(--selection-bg);
+window.nautilus-window .navigation-sidebar > row.activatable:selected,
+window.nautilus-window .sidebar-row:selected {
+  background: var(--selected-bg);
   color: var(--window-fg-color);
-  border-color: color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
+}
+
+window.nautilus-window placessidebar row:selected:hover,
+window.nautilus-window .sidebar-row:selected:hover {
+  background: var(--selected-bg-hover);
 }
 
 window.nautilus-window placessidebar row:selected image,
-window.nautilus-window .navigation-sidebar > row:selected image {
+window.nautilus-window .sidebar-row:selected image {
   opacity: 1;
+  color: var(--accent-bg-color);
+}
+
+window.nautilus-window placessidebar separator,
+window.nautilus-window separator {
+  background: transparent;
+  border: none;
+  min-width: 0;
+  min-height: 0;
 }
 
 /* Main view */
@@ -252,13 +367,13 @@ window.nautilus-window .view {
   color: var(--view-fg-color);
 }
 
-/* List view rows */
+/* List view: flat rows, no cell grid, one soft fill on hover/selection. */
 window.nautilus-window .nautilus-list-view columnview > listview > row,
 window.nautilus-window .nautilus-list-view listview > row {
-  min-height: 34px;
-  padding: 0 6px;
+  min-height: 36px;
   border-radius: var(--radius);
-  margin: 0 4px;
+  border: none;
+  box-shadow: none;
 }
 
 window.nautilus-window .nautilus-list-view columnview > listview > row:hover,
@@ -267,67 +382,125 @@ window.nautilus-window .nautilus-list-view listview > row:hover {
 }
 
 window.nautilus-window .nautilus-list-view columnview > listview > row:selected,
-window.nautilus-window .nautilus-list-view listview > row:selected {
-  background: var(--selection-bg-strong);
-  color: var(--window-fg-color);
-  outline: 1px solid color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
-  outline-offset: -1px;
+window.nautilus-window .nautilus-list-view columnview > listview > row:selected:hover,
+window.nautilus-window .nautilus-list-view listview > row:selected,
+window.nautilus-window .nautilus-list-view listview > row:selected:hover {
+  background: var(--selected-bg);
+  color: var(--view-fg-color);
 }
 
-/* Grid view */
+window.nautilus-window .nautilus-list-view columnview > listview > row > cell,
+window.nautilus-window columnview > listview > row > cell,
+window.nautilus-window .nautilus-list-view columnview > header > button,
+window.nautilus-window columnview > header > button {
+  border: none;
+  border-left: none;
+  border-right: none;
+}
+
+window.nautilus-window .nautilus-list-view columnview > listview.separators > row:not(.separator),
+window.nautilus-window columnview > listview > row {
+  border: none;
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+}
+
+window.nautilus-window .nautilus-list-view #NautilusViewCell,
+window.nautilus-window .nautilus-list-view #NautilusViewCell:hover,
+window.nautilus-window .nautilus-list-view #NautilusViewCell:selected {
+  background: none;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+/* Grid view: exactly one soft surface per item on hover/selection. */
+window.nautilus-window .nautilus-grid-view gridview {
+  padding: 16px;
+  border-spacing: 6px;
+}
+
 window.nautilus-window .nautilus-grid-view gridview > child,
-window.nautilus-window gridview > child {
-  padding: 6px;
-  margin: 2px;
-  border-radius: var(--radius);
+window.nautilus-window .nautilus-grid-view gridview > child:hover,
+window.nautilus-window .nautilus-grid-view gridview > child:selected,
+window.nautilus-window .nautilus-grid-view gridview > child:selected:hover {
+  padding: 0;
+  margin: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  border-radius: var(--radius-lg);
+  background: transparent;
 }
 
-window.nautilus-window .nautilus-grid-view gridview > child:hover,
-window.nautilus-window gridview > child:hover {
+window.nautilus-window .nautilus-grid-view gridview > child:selected {
+  background: var(--selected-bg);
+}
+
+window.nautilus-window .nautilus-grid-view gridview > child:selected:hover {
+  background: var(--selected-bg-hover);
+}
+
+window.nautilus-window .nautilus-grid-view #NautilusViewCell,
+window.nautilus-window gridview #NautilusViewCell {
+  padding: 6px;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  border-radius: var(--radius-lg);
+  background: transparent;
+}
+
+window.nautilus-window .nautilus-grid-view #NautilusViewCell:hover,
+window.nautilus-window gridview #NautilusViewCell:hover {
   background: var(--hover-bg);
 }
 
-window.nautilus-window .nautilus-grid-view gridview > child:selected,
-window.nautilus-window gridview > child:selected,
-window.nautilus-window .nautilus-grid-view #NautilusViewCell:selected {
-  background: var(--selection-bg-strong);
-  outline: 1px solid color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
-  outline-offset: -1px;
+window.nautilus-window .nautilus-grid-view gridview > child:selected #NautilusViewCell,
+window.nautilus-window .nautilus-grid-view gridview > child:selected #NautilusViewCell:hover {
+  background: transparent;
 }
 
 window.nautilus-window .nautilus-grid-view #NautilusViewCell .icon-ui-labels-box,
 window.nautilus-window .nautilus-grid-view .caption {
-  margin-top: 4px;
-  font-size: 0.95em;
+  margin-top: 6px;
+  font-size: 0.94em;
 }
 
-/* Selection accent without neon */
-window.nautilus-window selection,
-window.nautilus-window *:selected {
-  background-color: color-mix(in srgb, var(--accent-bg-color) 28%, transparent);
+/* Text selection */
+window.nautilus-window selection {
+  background-color: var(--selected-bg-hover);
   color: var(--window-fg-color);
 }
 
-/* Statusbar / bottom bar */
-window.nautilus-window .floating-bar,
-window.nautilus-window .bottom-bar,
-window.nautilus-window statusbar {
-  background: color-mix(in srgb, var(--headerbar-bg-color) 92%, transparent);
-  color: color-mix(in srgb, var(--window-fg-color) 80%, transparent);
-  border-top: 1px solid var(--headerbar-border-color);
-  padding: 2px 8px;
+/* Floating status pill / bottom bar */
+window.nautilus-window .floating-bar {
+  background: var(--popover-bg-color);
+  color: var(--popover-fg-color);
+  border: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  padding: 4px 10px;
 }
 
-/* Popovers, menus, dialogs */
+window.nautilus-window .bottom-bar,
+window.nautilus-window statusbar {
+  background: transparent;
+  color: color-mix(in srgb, var(--window-fg-color) 76%, transparent);
+  border: none;
+  padding: 4px 10px;
+}
+
+/* Popovers, menus, dialogs - elevated surfaces, no outline boxes. */
 popover > contents,
 popover > arrow,
 menu,
 .context-menu {
   background: var(--popover-bg-color);
   color: var(--popover-fg-color);
-  border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 24px color-mix(in srgb, {{ palette.background.primary }} 42%, transparent);
+  border: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
 }
 
 popover modelbutton,
@@ -335,12 +508,12 @@ menuitem,
 .menuitem {
   min-height: 30px;
   padding: 4px 10px;
-  border-radius: 1px;
+  border-radius: var(--radius-xs);
 }
 
 popover modelbutton:hover,
 menuitem:hover {
-  background: var(--selection-bg);
+  background: var(--selected-bg);
 }
 
 dialog,
@@ -348,35 +521,44 @@ messagedialog,
 window.dialog {
   background: var(--dialog-bg-color);
   color: var(--dialog-fg-color);
+  border: none;
+  border-radius: var(--radius-lg);
 }
 
 tooltip {
-  background: color-mix(in srgb, {{ palette.surface.elevated }} 96%, {{ palette.background.primary }} 4%);
-  color: {{ palette.foreground.primary }};
-  border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+  background: var(--popover-bg-color);
+  color: var(--popover-fg-color);
+  border: none;
   border-radius: var(--radius);
 }
 
 tooltip label {
-  padding: 4px 6px;
+  padding: 4px 7px;
   font-size: 11px;
 }
 
-/* Scrollbars - subtle */
+/* Scrollbars - slim, subtle, softly rounded. */
+scrollbar {
+  background: transparent;
+  border: none;
+}
+
 scrollbar slider {
-  min-width: 4px;
-  min-height: 4px;
-  border-radius: 0;
-  background: color-mix(in srgb, {{ palette.foreground.muted }} 35%, transparent);
+  min-width: 6px;
+  min-height: 6px;
+  margin: 2px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, {{ palette.foreground.muted }} 36%, transparent);
+  border: none;
 }
 
 scrollbar slider:hover {
-  background: color-mix(in srgb, {{ palette.accent.primary }} 35%, {{ palette.foreground.muted }} 30%);
+  background: color-mix(in srgb, {{ palette.accent.primary }} 42%, {{ palette.foreground.muted }} 28%);
 }
 
-/* Separators */
+/* Generic separators remain barely-there hairlines outside Nautilus. */
 separator {
-  background: color-mix(in srgb, var(--border-color) 55%, transparent);
+  background: color-mix(in srgb, {{ palette.border.inactive }} 36%, transparent);
   min-width: 1px;
   min-height: 1px;
 }

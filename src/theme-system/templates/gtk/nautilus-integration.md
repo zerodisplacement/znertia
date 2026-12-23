@@ -31,6 +31,30 @@ The `color-mix()` tints are derived only from existing semantic palette tokens. 
 
 No palette schema change was needed. Both themes keep the same 19 semantic keys.
 
+## Visual language (borderless, single-surface)
+
+`gtk-4.css.template` uses layout and tonal hierarchy instead of outlines:
+
+- No grid lines: header-bar bottom borders, sidebar dividers, list cell/row
+  separators, sidebar separators and split-button seams are removed. Regions
+  are separated by their palette-derived surface tones only.
+- One soft light-grey surface per hover/selection state, never nested boxes:
+  `--hover-bg` (6% foreground) for hover and `--selected-bg` (11% foreground,
+  14% when hovered) for selection. Sidebar rows, path-bar current location,
+  list rows and grid cards all share this neutral language; selected sidebar
+  icons and the current path crumb use the accent colour as a restrained cue.
+- Grid cards: hover paints the inner `#NautilusViewCell` only; selection paints
+  the outer `gridview > child` only and forces the inner cell transparent, so
+  there can never be a box inside a box.
+- List view: rigid cell-grid lines are removed; rows remain aligned to their
+  columns and use a single rounded fill on hover/selection.
+- Soft geometry: `--radius-xs: 4px` (menu rows, scrollbar thumbs),
+  `--radius: 6px` (sidebar/list rows, header controls, entries, path crumbs)
+  and `--radius-lg: 8px` (grid cards, popovers, dialogs, floating status pill).
+- Header controls keep native compact sizing; no oversized padding, margins or
+  button boxes. Popovers, tooltips, dialogs and the floating status bar are
+  borderless elevated surfaces with a soft shadow.
+
 ## Preserved settings
 
 The following interface values are intentionally left unchanged:

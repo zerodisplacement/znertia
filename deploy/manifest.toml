@@ -269,6 +269,20 @@ class = "link"
 strategy = "symlink"
 target = "~/.local/share/znertia/applications/org.localsend.localsend_app.desktop"
 
+[[paths]]
+component = "imv"
+live = "~/.local/share/znertia/applications/imv.desktop"
+repo = "src/applications/imv.desktop"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "imv"
+live = "~/.local/share/applications/imv.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/imv.desktop"
+
 # --- Core defaults (rendered, under ~/.local/share/znertia/defaults) --------
 
 [[paths]]

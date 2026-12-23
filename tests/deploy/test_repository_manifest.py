@@ -109,6 +109,11 @@ class RepositoryManifestPlanTests(unittest.TestCase):
             str(self.home / ".local/share/applications/org.localsend.localsend_app.desktop"),
             lives,
         )
+        self.assertIn(
+            str(self.home / ".local/share/znertia/applications/imv.desktop"),
+            lives,
+        )
+        self.assertIn(str(self.home / ".local/share/applications/imv.desktop"), lives)
         self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-launcher"), lives)
         self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-bluetui"), lives)
         self.assertIn(str(self.home / ".local/share/znertia/system-control/bin/open-updates"), lives)
@@ -140,6 +145,34 @@ class RepositoryManifestPlanTests(unittest.TestCase):
             f"Icon={self.home}/.local/share/localsend/current/data/flutter_assets/assets/img/logo-256.png",
             desktop_text,
         )
+
+    def test_imv_desktop_entry_is_hidden_and_covers_image_types(self) -> None:
+        operations = {operation.live: operation for operation in self.plan.operations}
+        desktop = operations[
+            self.home / ".local/share/znertia/applications/imv.desktop"
+        ]
+        self.assertIsNotNone(desktop.content)
+        text = (desktop.content or b"").decode("utf-8")
+        self.assertIn("Name=imv", text)
+        self.assertIn("Exec=/usr/libexec/imv/imv %F", text)
+        self.assertIn("NoDisplay=true", text)
+        for mime in (
+            "image/avif",
+            "image/bmp",
+            "image/gif",
+            "image/heif",
+            "image/jpeg",
+            "image/png",
+            "image/svg+xml",
+            "image/tiff",
+            "image/webp",
+        ):
+            with self.subTest(mime=mime):
+                self.assertIn(mime, text)
+        link = operations[self.home / ".local/share/applications/imv.desktop"]
+        self.assertTrue(link.target)
+        for menu in sorted((REPO_ROOT / "src" / "elephant" / "menus").glob("*.toml")):
+            self.assertNotIn("imv", menu.read_text(encoding="utf-8").lower())
 
     def test_runtime_entries_are_not_deployed_as_files(self) -> None:
         for operation in self.plan.operations:

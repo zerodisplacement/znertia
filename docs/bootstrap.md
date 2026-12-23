@@ -76,8 +76,12 @@ sign in as your normal user. No autologin is configured.
 A one-shot `znertia-first-login.service` then:
 
 - creates standard XDG user directories without forcing or renaming anything;
-- adds only missing Firefox, Nautilus, imv, Evince, and File Roller MIME
-  defaults, preserving existing associations and comments;
+- adds only missing Firefox, Nautilus, Evince, and File Roller MIME defaults,
+  plus imv as the default browser-free image viewer for PNG, JPEG, GIF, WebP,
+  SVG, BMP, TIFF, AVIF, HEIF and other imv-supported image types; existing
+  associations and comments are preserved, and the pass reruns on every login
+  so existing installs still receive newly added defaults; imv stays hidden
+  from Walker because its desktop entry has `NoDisplay=true`;
 - applies the initial Nord theme only when no theme was previously selected;
 - writes `~/.local/state/znertia/first-login.json` so later logins do no work.
 

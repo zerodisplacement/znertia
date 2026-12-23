@@ -56,6 +56,20 @@ class MimeDefaultsTests(unittest.TestCase):
             self.assertIn("application/zip=org.gnome.FileRoller.desktop", text)
             self.assertLess(text.index("application/pdf="), text.index("[Added Associations]"))
             self.assertIn("video/mp4=custom-player.desktop", text)
+            for image_mime in (
+                "image/avif",
+                "image/bmp",
+                "image/gif",
+                "image/heif",
+                "image/jpeg",
+                "image/svg+xml",
+                "image/tiff",
+                "image/webp",
+            ):
+                with self.subTest(image_mime=image_mime):
+                    self.assertIn(f"{image_mime}=imv.desktop", text)
+                    self.assertIn(image_mime, added)
+            self.assertEqual(text.count("image/png="), 1)
 
             before = path.read_bytes()
             self.assertEqual(module.merge_default_applications(path), [])
@@ -149,6 +163,26 @@ class FirstLoginRunTests(unittest.TestCase):
             self.call_lines(),
             ["xdg-user-dirs-update", "theme-engine set nord"],
         )
+
+    def test_completed_first_login_still_adds_new_image_defaults(self) -> None:
+        marker = self.state / "znertia" / "first-login.json"
+        marker.parent.mkdir(parents=True)
+        marker.write_text(json.dumps({"complete": True}) + "\n", encoding="utf-8")
+        mimeapps = self.config / "mimeapps.list"
+        mimeapps.write_text(
+            "[Default Applications]\nimage/png=custom-image.desktop\n",
+            encoding="utf-8",
+        )
+
+        result = self.run_first_login()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("already complete", result.stdout)
+        text = mimeapps.read_text(encoding="utf-8")
+        self.assertIn("image/png=custom-image.desktop", text)
+        for image_mime in ("image/avif", "image/gif", "image/svg+xml", "image/webp"):
+            with self.subTest(image_mime=image_mime):
+                self.assertIn(f"{image_mime}=imv.desktop", text)
+        self.assertEqual(self.call_lines(), ["xdg-user-dirs-update"])
 
     def test_existing_theme_is_never_replaced(self) -> None:
         state = self.state / "znertia" / "theme" / "state"

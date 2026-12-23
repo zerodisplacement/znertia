@@ -20,16 +20,39 @@ import tempfile
 import time
 
 DEFAULT_THEME = "nord"
+# Debian 13 imv's desktop entry and freeimage/librsvg/libwebp loaders cover
+# these image types. Register all of them as defaults so Nautilus/xdg-open
+# open images with imv instead of falling back to a browser.
+IMAGE_MIME_TYPES: tuple[str, ...] = (
+    "image/avif",
+    "image/bmp",
+    "image/gif",
+    "image/heif",
+    "image/jpeg",
+    "image/jpg",
+    "image/pjpeg",
+    "image/png",
+    "image/svg+xml",
+    "image/tiff",
+    "image/webp",
+    "image/x-bmp",
+    "image/x-icon",
+    "image/x-pcx",
+    "image/x-png",
+    "image/x-portable-anymap",
+    "image/x-portable-bitmap",
+    "image/x-portable-graymap",
+    "image/x-portable-pixmap",
+    "image/x-tga",
+    "image/x-xbitmap",
+    "image/vnd.microsoft.icon",
+)
 DEFAULT_APPLICATIONS: tuple[tuple[str, str], ...] = (
     ("text/html", "firefox-esr.desktop"),
     ("x-scheme-handler/http", "firefox-esr.desktop"),
     ("x-scheme-handler/https", "firefox-esr.desktop"),
     ("inode/directory", "org.gnome.Nautilus.desktop"),
-    ("image/png", "imv.desktop"),
-    ("image/jpeg", "imv.desktop"),
-    ("image/gif", "imv.desktop"),
-    ("image/webp", "imv.desktop"),
-    ("image/svg+xml", "imv.desktop"),
+    *((mime, "imv.desktop") for mime in IMAGE_MIME_TYPES),
     ("application/pdf", "org.gnome.Evince.desktop"),
     ("application/zip", "org.gnome.FileRoller.desktop"),
     ("application/x-tar", "org.gnome.FileRoller.desktop"),
@@ -241,15 +264,19 @@ def ensure_xdg_user_dirs() -> None:
 
 def main() -> int:
     ensure_xdg_user_dirs()
+    # Run on every login: inserts only still-missing defaults, so existing
+    # installs receive new associations (for example imv image defaults) while
+    # user-chosen associations remain untouched.
+    added = merge_default_applications(config_home() / "mimeapps.list")
     marker = state_home() / "znertia" / "first-login.json"
     try:
         if json.loads(marker.read_text(encoding="utf-8")).get("complete") is True:
-            print("ZNERTIA first-login setup is already complete.")
+            extra = f" ({len(added)} MIME defaults added)" if added else ""
+            print(f"ZNERTIA first-login setup is already complete.{extra}")
             return 0
     except FileNotFoundError:
         pass
 
-    added = merge_default_applications(config_home() / "mimeapps.list")
     theme = os.environ.get("ZNERTIA_THEME", DEFAULT_THEME)
     applied = apply_initial_theme(theme)
     payload = {

@@ -8,6 +8,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Added
+- **imv is now the default image viewer** for PNG, JPEG, GIF, WebP, SVG, BMP, TIFF, AVIF, HEIF and other imv-supported image formats via a hidden (`NoDisplay=true`) user desktop entry and comprehensive MIME defaults; existing installs pick up new defaults on login while user-chosen associations remain untouched, and imv is not added to the Walker menu.
 - LazyVim is now the default Neovim experience: the manifest seeds a complete LazyVim starter at `~/.config/nvim` with pinned `lazy-lock.json`; a bundled plugin loads the generated `theme-system` colorscheme and re-applies it when the desktop theme switches between Nord and Everforest.
 - Installer visual refresh: borderless monochrome editorial layout with a thin progress rail in every step header, compact inverted selection pills, underlined active fields and input lines, a clean welcome composition, and a calmer completion screen while preserving every existing screen and keyboard/mouse workflow.
 - Installer **Additional features** (all optional, off by default): root filesystem choice (Btrfs/ext4/ext3/ext2/XFS/f2fs — vfat remains ESP-only), LUKS2 root encryption, RAID1 mirror across eligible disks, and additional user accounts (add/delete in the installer).

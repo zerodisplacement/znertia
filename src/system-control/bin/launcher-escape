@@ -32,20 +32,15 @@ if command -v flock >/dev/null 2>&1; then
     fi
 fi
 
-# Invalidate the launcher watcher before closing, then wait for Walker's layer
-# to disappear. Reusing the running Walker process for a different provider
-# leaves old query/render state around and can scramble the menu; a fresh
-# process started by open-control-center is the only state-safe switch.
+# Invalidate the launcher watcher, leave the launcher submap, then switch the
+# visible Walker provider in place to System Control. This is a single clean
+# CLI provider activation (not an async menus:parent update), so it is instant
+# and cannot mix old/new list state or race rapid Escape repeats.
 rm -f "$WALKER_LAUNCH_TOKEN_FILE"
-close_walker
-ZNERTIA_WALKER_CLOSED=1
-export ZNERTIA_WALKER_CLOSED
 hyprctl dispatch submap reset >/dev/null 2>&1 || true
 if command -v flock >/dev/null 2>&1; then
     # Closing FD 8 releases the lock without spawning `flock -u`.
     exec 8>&- 2>/dev/null || true
 fi
-# Call the shared opener directly: avoids an extra shell exec, duplicate lock
-# and redundant layer query on the Esc -> System Control hot path.
 open_walker_provider control-center menus:control-center "System Control" \
   --width 460 --height 460

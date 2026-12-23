@@ -105,6 +105,18 @@ class ElephantMenuNavigationTests(unittest.TestCase):
                 self.assertIn('text = "Back"', text)
                 self.assertIn('submenu = "control-style"', text)
 
+    def test_walker_layer_has_instant_animations_disabled(self) -> None:
+        appearance = (
+            REPO_ROOT
+            / "src"
+            / "znertia"
+            / "config"
+            / "hyprland"
+            / "appearance.conf"
+        ).read_text(encoding="utf-8")
+        self.assertIn("layerrule = no_anim on, match:namespace walker", appearance)
+        self.assertIn("layerrule = blur on, ignore_alpha 0, match:namespace walker", appearance)
+
     def test_walker_clean_item_layouts_cover_apps_and_menus(self) -> None:
         items = REPO_ROOT / "src" / "walker" / "items"
         providers = {"desktopapplications", "providerlist"}
@@ -322,7 +334,7 @@ exit 0
         )
         return self.calls.read_text(encoding="utf-8").splitlines()
 
-    def test_external_openers_close_and_drain_before_opening(self) -> None:
+    def test_external_openers_switch_provider_in_place(self) -> None:
         providers = {
             "open-control-center": "menus:control-center",
             "open-theme-selector": "menus:theme-selector",
@@ -332,9 +344,9 @@ exit 0
         for script, provider in providers.items():
             with self.subTest(script=script):
                 calls = self._run_opener(script, visible=True)
-                self.assertEqual(calls[0], "walker -q")
-                self.assertGreaterEqual(len(calls), 2)
-                self.assertTrue(calls[1].startswith(f"walker --provider {provider} "))
+                self.assertEqual(len(calls), 1)
+                self.assertTrue(calls[0].startswith(f"walker --provider {provider} "), calls)
+                self.assertFalse(any(" -q" in call for call in calls))
 
     def test_external_opener_does_not_send_close_when_already_hidden(self) -> None:
         calls = self._run_opener("open-control-center", visible=False)
@@ -342,17 +354,21 @@ exit 0
         self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
         self.assertNotIn("walker -q", calls)
 
-    def test_launcher_arms_escape_only_after_old_walker_is_closed(self) -> None:
+    def test_launcher_switches_in_place_and_arms_escape_after_visible(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "open-launcher").read_text(encoding="utf-8")
-        close = script.index("close_walker")
-        submap = script.index("hyprctl dispatch submap walker-launcher")
-        watcher = script.index('"$SCRIPT_DIR/walker-submap-watcher"')
-        provider = script.index("exec walker --provider desktopapplications")
-        self.assertLess(close, submap)
+        self.assertNotIn("close_walker", script)
+        token = script.index('"$WALKER_LAUNCH_TOKEN_FILE"')
+        provider = script.index("walker --provider desktopapplications")
+        visible = script.index("walker_is_visible", provider)
+        submap = script.index("hyprctl dispatch submap walker-launcher", visible)
+        watcher = script.index('"$SCRIPT_DIR/walker-submap-watcher"', submap)
+        self.assertLess(token, provider)
+        self.assertLess(provider, visible)
+        self.assertLess(visible, submap)
         self.assertLess(submap, watcher)
-        self.assertLess(watcher, provider)
         self.assertIn('"$SCRIPT_DIR/walker-submap-watcher" "$launch_token"', script)
         self.assertIn("WALKER_LAUNCH_TOKEN_FILE", script)
+        self.assertNotIn("walker -q", script)
 
     def test_launcher_watcher_does_not_disarm_a_superseded_launcher(self) -> None:
         state_dir = self.runtime / "system-control-walker"
@@ -405,23 +421,20 @@ exit 0
         lines = self.hypr_calls.read_text(encoding="utf-8").splitlines()
         self.assertIn("hyprctl dispatch submap reset", lines)
 
-    def test_other_direct_openers_close_before_exec(self) -> None:
+    def test_other_direct_openers_switch_in_place(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "open-power-profiles").read_text(
             encoding="utf-8"
         )
-        self.assertLess(
-            script.index("close_walker"),
-            script.index("exec walker --provider menus:control-power-profiles"),
-        )
+        self.assertNotIn("close_walker", script)
+        self.assertIn("walker --provider menus:control-power-profiles", script)
 
-    def test_launcher_escape_cleanly_closes_before_opening_control_center(self) -> None:
+    def test_launcher_escape_switches_in_place_to_control_center(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "launcher-escape").read_text(encoding="utf-8")
-        close = script.index("close_walker")
-        reset = script.index("hyprctl dispatch submap reset", close)
+        self.assertNotIn("close_walker", script)
+        reset = script.index("hyprctl dispatch submap reset")
         opener = script.index(
             'open_walker_provider control-center menus:control-center "System Control"'
         )
-        self.assertLess(close, reset)
         self.assertLess(reset, opener)
         self.assertNotIn("walker --provider", script)
         self.assertNotIn("elephant menu control-center", script)
@@ -435,9 +448,10 @@ exit 0
         token.write_text("old-token\n", encoding="utf-8")
         calls = self._run_opener("launcher-escape", visible=True)
 
-        self.assertEqual(calls[0], "walker -q")
-        self.assertTrue(calls[-1].startswith("walker --provider menus:control-center "))
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
         self.assertNotIn("elephant menu control-center", calls)
+        self.assertFalse(any(" -q" in call for call in calls))
         self.assertTrue(mode.read_text(encoding="utf-8").startswith("control-center "))
         self.assertFalse(token.exists())
         self.assertIn(
@@ -455,9 +469,9 @@ exit 0
         mode_dir.mkdir()
         (mode_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
         calls = self._run_opener("launcher-escape", visible=True)
-        self.assertEqual(calls[0], "walker -q")
-        self.assertTrue(calls[-1].startswith("walker --provider menus:control-center "))
-        self.assertRegex(calls[-1], r"--placeholder System Control")
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
+        self.assertRegex(calls[0], r"--placeholder System Control")
         self.assertRegex(calls[-1], r"--width 460 --height 460")
 
     def test_launcher_escape_ignores_hidden_stale_launcher_state(self) -> None:

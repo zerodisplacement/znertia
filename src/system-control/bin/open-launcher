@@ -7,19 +7,25 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 refresh_graphical_env
 require_walker
 walker_transition_lock || exit 0
-set_walker_mode launcher
 
-# Tag this launcher invocation before closing anything. An older watcher sees a
-# different token and can never reset the submap of this new launcher.
+# Tag this launcher invocation before requesting the provider. An older watcher
+# sees a different token and can never reset the submap of this new launcher.
 launch_token="$$-$(date +%s%N)"
 mkdir -p "$WALKER_STATE_DIR"
 printf '%s\n' "$launch_token" >"$WALKER_LAUNCH_TOKEN_FILE"
-close_walker
+set_walker_mode launcher
 
-# Arm Escape only after the previous Walker layer is gone. Starting the watcher
-# before that close could reset the new launcher's submap prematurely.
-hyprctl dispatch submap walker-launcher >/dev/null 2>&1 || true
-"$SCRIPT_DIR/walker-submap-watcher" "$launch_token" >/dev/null 2>&1 &
+# In-place provider switch when another Walker menu is visible; opens fresh
+# when hidden; same-provider activation toggles the launcher closed.
+walker --provider desktopapplications --placeholder Applications \
+  --nohints --hideqa --width 460 --height 460 >/dev/null 2>&1 || true
+
+# Arm Escape only after Walker is actually visible as the launcher. Starting
+# the watcher earlier could reset a closed/toggled submap prematurely.
+if walker_is_visible && [ "$(walker_mode)" = launcher ]; then
+    hyprctl dispatch submap walker-launcher >/dev/null 2>&1 || true
+    "$SCRIPT_DIR/walker-submap-watcher" "$launch_token" >/dev/null 2>&1 &
+else
+    rm -f "$WALKER_LAUNCH_TOKEN_FILE"
+fi
 walker_transition_unlock
-exec walker --provider desktopapplications --placeholder Applications \
-  --nohints --hideqa --width 460 --height 460

@@ -42,7 +42,9 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Kept LazyVim's generated theme-system colorscheme synced on theme changes while anchoring its timer handle safely.
 
 ### Performance
-- Menu → Apps and Apps → menu transitions are now near-instant: graphical environment validation is a pure-shell stat fast path when already attached to live Hyprland, Walker close polling runs at 10 ms, Escape-to-System-Control opens the shared provider path directly without an extra shell hop or redundant lock/layer query, submap watching polls at 20 ms, and Apps menu actions launch `open-launcher` directly.
+- Walker menus now switch providers **in place** instead of closing and relaunching the service: menu → Apps and Apps → System Control complete in a single ~57 ms Walker activation; same-provider activation still toggles closed.
+- Added `layerrule = no_anim on, match:namespace walker`, eliminating Hyprland's ~700 ms layer fade (the main source of perceived lag on open/close/Escape).
+- Graphical environment validation is a pure-shell stat fast path when already attached to live Hyprland; transition/escape locks serialize rapid inputs; submap watching polls at 20 ms; Apps menu actions launch `open-launcher` directly.
 
 ### Notes
 - No public ZNERTIA release has been published yet.

@@ -1,4 +1,18 @@
 #!/bin/sh
 # User-local LocalSend launcher. The runtime is replaced by changing the
 # versioned directory behind ~/.local/share/localsend/current.
+# Ensure XDG user directories are initialized before LocalSend resolves its
+# default receive directory; otherwise received files land in $HOME.
+XDG_DIRS_HELPER="{{HOME}}/.local/share/znertia/system-control/bin/znertia-xdg-dirs"
+if [ -x "$XDG_DIRS_HELPER" ]; then
+    "$XDG_DIRS_HELPER" --quiet >/dev/null 2>&1 || true
+fi
+if [ ! -f "{{HOME}}/.config/user-dirs.dirs" ]; then
+    mkdir -p "{{HOME}}/.config" "{{HOME}}/Downloads" "{{HOME}}/Pictures" 2>/dev/null || true
+    cat > "{{HOME}}/.config/user-dirs.dirs" <<'XDGUSERDIRS'
+XDG_DOWNLOAD_DIR="$HOME/Downloads"
+XDG_PICTURES_DIR="$HOME/Pictures"
+XDGUSERDIRS
+fi
+mkdir -p "{{HOME}}/Downloads" "{{HOME}}/Pictures" 2>/dev/null || true
 exec "{{HOME}}/.local/share/localsend/current/localsend_app" "$@"

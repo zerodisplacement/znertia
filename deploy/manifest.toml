@@ -159,6 +159,13 @@ strategy = "preserve"
 
 [[paths]]
 component = "wrappers"
+live = "~/.local/share/znertia/bin/nvim"
+repo = "src/bin/nvim.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
 live = "~/.local/share/znertia/bin/walker"
 repo = "src/bin/walker.template"
 class = "source"
@@ -198,6 +205,13 @@ live = "~/.local/share/znertia/bin/localsend"
 repo = "src/bin/localsend.template"
 class = "source"
 strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/nvim"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/nvim"
 
 [[paths]]
 component = "wrappers"
@@ -627,6 +641,13 @@ live = "~/.config/elephant/providers/*.so"
 class = "runtime"
 strategy = "fetch-with-checksum"
 notes = "Walker/Elephant provider libraries are third-party runtime artifacts."
+
+[[paths]]
+component = "runtime"
+live = "~/.local/share/nvim-runtime/"
+class = "runtime"
+strategy = "fetch-with-checksum"
+notes = "Pinned Neovim runtime supporting the LazyVim starter on Debian 13."
 
 [[paths]]
 component = "runtime"

@@ -711,6 +711,10 @@ class UpdateHelper:
         paths_to_snapshot: list[str] = [str(self.paths.migrations_marker)]
         for migration in pending:
             for action in migration.actions:
+                # Directory creation is idempotent and cannot be snapshotted as
+                # a file; only file/symlink targets need restore backups.
+                if action.get("type") == "ensure_dir":
+                    continue
                 path = str(action.get("path", ""))
                 if path and path not in paths_to_snapshot:
                     paths_to_snapshot.append(path)

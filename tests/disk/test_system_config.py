@@ -49,7 +49,10 @@ def make_plan() -> InstallPlan:
 
 class SystemConfigTests(unittest.TestCase):
     def test_renderers(self) -> None:
-        self.assertIn("UUID=root-uuid / btrfs subvol=@,", render_fstab("root-uuid", "esp-uuid"))
+        btrfs_fstab = render_fstab("root-uuid", "esp-uuid")
+        self.assertIn("UUID=root-uuid / btrfs subvol=@,", btrfs_fstab)
+        # Btrfs rejects the ext4-only errors=remount-ro option, leaving / ro.
+        self.assertNotIn("errors=remount-ro", btrfs_fstab)
         self.assertIn("UUID=root-uuid /home btrfs subvol=@home,", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("UUID=root-uuid /.snapshots btrfs subvol=@snapshots,", render_fstab("root-uuid", "esp-uuid"))
         self.assertIn("UUID=esp-uuid /boot/efi vfat", render_fstab("root-uuid", "esp-uuid"))

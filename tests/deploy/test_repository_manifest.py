@@ -96,6 +96,8 @@ class RepositoryManifestPlanTests(unittest.TestCase):
     def test_theme_engine_and_wrappers_are_declared(self) -> None:
         lives = {str(op.live) for op in self.plan.operations}
         self.assertIn(str(self.home / ".local/share/znertia/theme-system/bin/theme-engine.py"), lives)
+        self.assertIn(str(self.home / ".local/bin/nvim"), lives)
+        self.assertIn(str(self.home / ".local/share/znertia/bin/nvim"), lives)
         self.assertIn(str(self.home / ".local/bin/walker"), lives)
         self.assertIn(str(self.home / ".local/bin/elephant"), lives)
         self.assertIn(str(self.home / ".local/bin/satty"), lives)
@@ -120,6 +122,7 @@ class RepositoryManifestPlanTests(unittest.TestCase):
         wrapper = operations[self.home / ".local/share/znertia/bin/localsend"]
         self.assertIsNotNone(wrapper.content)
         wrapper_text = (wrapper.content or b"").decode("utf-8")
+        self.assertIn("znertia-xdg-dirs", wrapper_text)
         self.assertIn(
             f'exec "{self.home}/.local/share/localsend/current/localsend_app" "$@"',
             wrapper_text,

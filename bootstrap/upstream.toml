@@ -133,8 +133,27 @@ optional = []
 
 # User-local runtimes. These are upstream software, not ZNERTIA source.
 # Every entry below is pinned to a release asset whose SHA-256 was verified.
-# Debian packages cover Waybar, foot, mako, swaybg, and Neovim; the audited
-# newer versions remain available through a future local overlay.
+# Debian packages cover Waybar, foot, mako, and swaybg. Neovim is pinned as a
+# local runtime because Debian 13 ships 0.10.x while the pinned LazyVim
+# starter requires Neovim >= 0.11.2.
+
+[[runtime]]
+name = "neovim"
+kind = "binary-release"
+version = "0.12.6"
+install_root = "~/.local/share/nvim-runtime"
+current_link = "~/.local/share/nvim-runtime/current"
+command = "nvim"
+binary = "nvim"
+source = "upstream-release"
+license = "Apache-2.0"
+url = "https://github.com/neovim/neovim/releases/download/v0.12.6/nvim-linux-x86_64.tar.gz"
+sha256 = "474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87"
+checksum = "474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87"
+archive = "nvim-linux-x86_64.tar.gz"
+strip_components = 1
+committed = false
+notes = "Pinned Neovim runtime so LazyVim works on Debian 13; the wrapper lives at ~/.local/bin/nvim."
 
 [[runtime]]
 name = "walker"
@@ -325,7 +344,7 @@ required = [
     "file-roller",
     "firefox-esr",
     "gnome-calculator",
-    "imv",
+    "imv-wayland",
     "iotas",
     "localsend",
     "nmrs-tui",
@@ -341,7 +360,6 @@ names = [
     "nvim",
     "btop",
     "fastfetch",
-    "imv",
     "rsvg-convert",
     "gdk-pixbuf-thumbnailer",
 ]
@@ -351,6 +369,7 @@ names = [
 items = [
     "Debian waybar 0.12.0 is used on a clean system; the audited desktop used 0.16.0.",
     "Debian foot, mako, and swaybg are used instead of the audited user-local builds; the theme engine adapts its generated config to the installed foot dialect.",
+    "Neovim is a pinned user-local runtime (0.12.6) because Debian 13 ships 0.10.x while the pinned LazyVim starter requires Neovim >= 0.11.2.",
     "Waybar network/Bluetooth actions and Walker Trigger launch nmrs-tui and bluetui with nmtui/bluetoothctl fallbacks.",
     "Graphical login is greetd + gtkgreet under cage; Stage E owns /etc/greetd and does not configure autologin.",
     "The greeter uses the active theme-system font rendered into /etc/greetd/znertia-greeter.css; rerun the login stage after changing fonts to refresh system-owned greeter assets.",

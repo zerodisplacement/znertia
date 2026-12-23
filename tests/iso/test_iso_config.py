@@ -426,6 +426,11 @@ class LiveSessionAndSetupTests(unittest.TestCase):
             self.assertEqual(deploy_call.call_args.kwargs["session_id"], "znertia")
             stored = json.loads((home / ".local/state/znertia/live-setup.json").read_text())
             self.assertTrue(stored["complete"])
+            self.assertTrue((home / "Downloads").is_dir())
+            self.assertIn(
+                'XDG_DOWNLOAD_DIR="$HOME/Downloads"',
+                (home / ".config/user-dirs.dirs").read_text(encoding="utf-8"),
+            )
 
             # A completed setup is a no-op on rerun once the deployed entry
             # point exists (as it does after a successful Stage D).

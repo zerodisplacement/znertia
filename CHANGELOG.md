@@ -29,6 +29,12 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Tests expanded for LazyVim defaults, installer visual layout, helper authorization fallback, and active theme state resolution.
 
 ### Fixed
+- Fixed fresh-install root filesystem staying read-only: removed the ext4-only `errors=remount-ro` option from Btrfs `/etc/fstab` root entries.
+- Fixed update-manager migration crashes on fresh installs by skipping idempotent `ensure_dir` migration targets when snapshotting file/symlink restore paths.
+- Fixed update validation on Debian 13 by checking the real `imv-wayland` command (the package remains `imv`).
+- Added complete Walker icon mappings for every static menu entry (including `Back -> action.cancel` and the legacy wallpaper menu) so theme/icon validation succeeds.
+- Fixed LazyVim startup errors: restored the missing `local lazypath` declaration, moved the libuv theme-sync timer out of `vim.g`, set leader keys, and pinned Neovim 0.12.6 as a verified user-local runtime because Debian 13 ships 0.10.x while the pinned LazyVim starter requires >=0.11.2.
+- Fixed LocalSend received files disappearing into Flatpak's private home: added an XDG user-directory helper that creates `~/.config/user-dirs.dirs` and standard directories, now invoked by first-login, installer/live setup, and the LocalSend launcher.
 - Fixed scrambled Walker rendering after pressing Escape in the application launcher by removing async parent updates and serializing in-place provider switches.
 - Removed async `menus:parent` from Escape entirely (Escape now always closes Walker cleanly); every submenu exposes an explicit Back/Cancel entry, and Walker launcher transitions are serialized with file locks to survive rapid key repeats.
 - Fixed menu-launched GUI tools (update manager, Wi-Fi/Bluetooth TUIs, btop, fastfetch) failing to open with `failed to connect to wayland`: `graphical-env` now resolves the active Hyprland instance and socket via `hyprctl instances`, every user-triggered action refreshes that environment, and Hyprland restarts the resident Elephant/Walker services once the real compositor is up.

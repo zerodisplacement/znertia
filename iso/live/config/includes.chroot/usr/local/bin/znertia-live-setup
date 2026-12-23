@@ -25,6 +25,7 @@ import configparser
 import datetime as dt
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -167,6 +168,18 @@ def setup_live_home(
                 ),
             )
         logger.ok(payload.summary())
+
+        xdg_helper = Path(repo_root) / "src" / "system-control" / "bin" / "znertia-xdg-dirs"
+        if xdg_helper.is_file():
+            subprocess.run(
+                [sys.executable, str(xdg_helper), "--quiet"],
+                env=active_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=30,
+                check=False,
+            )
 
         logger.info("installing verified user runtimes from the offline payload")
         runtime = run_runtime(

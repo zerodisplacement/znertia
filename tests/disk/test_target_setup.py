@@ -78,6 +78,11 @@ class TargetSetupTests(unittest.TestCase):
             link = home / ".config/systemd/user/default.target.wants/walker.service"
             self.assertTrue(link.is_symlink())
             self.assertTrue((home / ".local/state/znertia/install.log").is_file())
+            self.assertTrue((home / "Downloads").is_dir())
+            self.assertIn(
+                'XDG_DOWNLOAD_DIR="$HOME/Downloads"',
+                (home / ".config/user-dirs.dirs").read_text(encoding="utf-8"),
+            )
 
 
     def test_update_state_uses_build_channel_and_revision_marker(self) -> None:

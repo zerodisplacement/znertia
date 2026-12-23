@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Ensure XDG user directories and ``~/.config/user-dirs.dirs`` exist.
+
+Desktop apps (LocalSend, browsers, file pickers, screenshots) resolve their
+save locations through ``xdg-user-dir``. Without ``user-dirs.dirs``,
+``xdg-user-dir DOWNLOAD`` falls back to ``$HOME``, so received files appear in
+the home directory instead of ``~/Downloads``. Hyprland does not run the XDG
+autostart helper, so this script is called by first-login, installer stages,
+and app wrappers that need user directories to be dependable.
+
+The file is created only when missing (or contains no recognizable XDG
+directory entries); existing user customisations are preserved. Every
+configured directory, plus the standard fallback directories, is created if
+missing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+DEFAULT_DIRS: tuple[tuple[str, str], ...] = (
+    ("XDG_DESKTOP_DIR", "Desktop"),
+    ("XDG_DOWNLOAD_DIR", "Downloads"),
+    ("XDG_TEMPLATES_DIR", "Templates"),
+    ("XDG_PUBLICSHARE_DIR", "Public"),
+    ("XDG_DOCUMENTS_DIR", "Documents"),
+    ("XDG_MUSIC_DIR", "Music"),
+    ("XDG_PICTURES_DIR", "Pictures"),
+    ("XDG_VIDEOS_DIR", "Videos"),
+)
+_LINE_RE = re.compile(r'^\s*(XDG_[A-Z_]+_DIR)\s*=\s*"([^"]*)"\s*$')
+
+
+def default_config_text() -> str:
+    lines = [
+        "# This file is written by ZNERTIA / xdg-user-dirs-update.",
+        "# All local changes are preserved on later runs.",
+    ]
+    for key, name in DEFAULT_DIRS:
+        lines.append(f'{key}="$HOME/{name}"')
+    return "\n".join(lines) + "\n"
+
+
+def _resolve_config_home(home: Path, env: dict[str, str]) -> Path:
+    configured = env.get("XDG_CONFIG_HOME", "").strip()
+    if configured:
+        candidate = Path(configured)
+        if candidate.is_absolute():
+            return candidate
+    return home / ".config"
+
+
+def _atomic_write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _expand_home(raw: str, home: Path) -> Path | None:
+    value = raw.strip()
+    if value in {"$HOME", "${HOME}", "~"}:
+        return home
+    for prefix in ("$HOME/", "${HOME}/", "~/"):
+        if value.startswith(prefix):
+            relative = value[len(prefix):]
+            if relative:
+                candidate = home / relative
+                return candidate if candidate.is_absolute() else None
+    path = Path(value)
+    if path.is_absolute():
+        return path
+    return None
+
+
+def parse_user_dirs(text: str, home: Path) -> dict[str, Path]:
+    configured: dict[str, Path] = {}
+    for line in text.splitlines():
+        match = _LINE_RE.match(line)
+        if not match:
+            continue
+        key, raw = match.groups()
+        if key not in _DIR_KEYS:
+            continue
+        resolved = _expand_home(raw, home)
+        if resolved is not None:
+            configured[key] = resolved
+    return configured
+
+
+_DIR_KEYS = {key for key, _name in DEFAULT_DIRS}
+
+
+def _run_xdg_updater(env: dict[str, str]) -> bool:
+    updater = shutil.which("xdg-user-dirs-update", path=env.get("PATH", os.defpath))
+    if not updater:
+        return False
+    try:
+        result = subprocess.run(
+            [updater],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
+def ensure_user_dirs(
+    *,
+    home: Path | None = None,
+    config_home: Path | None = None,
+    env: dict[str, str] | None = None,
+    run_updater: bool = True,
+) -> dict[str, Path]:
+    active_env = dict(os.environ if env is None else env)
+    home_path = Path(home) if home is not None else Path(
+        active_env.get("HOME", str(Path.home()))
+    )
+    active_env.setdefault("HOME", str(home_path))
+    config_dir = Path(config_home) if config_home is not None else _resolve_config_home(
+        home_path, active_env
+    )
+    config_path = config_dir / "user-dirs.dirs"
+
+    configured: dict[str, Path] = {}
+    if config_path.is_file():
+        try:
+            configured = parse_user_dirs(
+                config_path.read_text(encoding="utf-8", errors="replace"), home_path
+            )
+        except OSError:
+            configured = {}
+
+    # Only initialize when there is no usable configuration. Never run
+    # xdg-user-dirs-update against an existing config: if a directory was
+    # removed it rewrites that entry to $HOME instead of recreating it.
+    if not configured:
+        if run_updater:
+            _run_xdg_updater(active_env)
+        if config_path.is_file():
+            try:
+                configured = parse_user_dirs(
+                    config_path.read_text(encoding="utf-8", errors="replace"),
+                    home_path,
+                )
+            except OSError:
+                configured = {}
+        if not configured:
+            _atomic_write(config_path, default_config_text())
+            configured = {key: home_path / name for key, name in DEFAULT_DIRS}
+
+    directories = dict(configured)
+    # Always ensure Downloads and Pictures exist even if an existing custom
+    # config omitted one of them; screenshots and file pickers expect them.
+    directories.setdefault("XDG_DOWNLOAD_DIR", home_path / "Downloads")
+    directories.setdefault("XDG_PICTURES_DIR", home_path / "Pictures")
+    for directory in directories.values():
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
+    return directories
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--quiet", action="store_true", help="suppress success output")
+    args = parser.parse_args(argv)
+    try:
+        directories = ensure_user_dirs()
+    except OSError as exc:
+        print(f"znertia-xdg-dirs: {exc}", file=sys.stderr)
+        return 1
+    if not args.quiet:
+        print(f"XDG downloads: {directories.get('XDG_DOWNLOAD_DIR', '')}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

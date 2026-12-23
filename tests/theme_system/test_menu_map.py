@@ -107,5 +107,35 @@ class ControlSystemMenuMapTests(unittest.TestCase):
         self.assertEqual(control_system["icon"], "menu.system.power")
 
 
+class AllMenuMappingsTests(unittest.TestCase):
+    def test_every_static_menu_entry_has_an_icon_mapping(self) -> None:
+        menu_map = load_menu_map()
+        by_file = {menu["file"]: menu for menu in menu_map.get("menus", [])}
+        menus = sorted((REPO_ROOT / "src" / "elephant" / "menus").glob("*.toml"))
+        self.assertTrue(menus)
+        for path in menus:
+            with path.open("rb") as handle:
+                document = tomllib.load(handle)
+            entries = [
+                entry
+                for entry in document.get("entries", [])
+                if isinstance(entry, dict) and entry.get("text")
+            ]
+            if not entries:
+                continue
+            with self.subTest(menu=path.name):
+                self.assertIn(path.name, by_file, f"menu missing from map: {path.name}")
+                mapped = {
+                    entry["text"]: entry.get("icon")
+                    for entry in by_file[path.name].get("entries", [])
+                    if isinstance(entry, dict) and entry.get("text")
+                }
+                for entry in entries:
+                    text = str(entry["text"])
+                    with self.subTest(menu=path.name, entry=text):
+                        self.assertIn(text, mapped)
+                        self.assertTrue(mapped[text])
+
+
 if __name__ == "__main__":
     unittest.main()

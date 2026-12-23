@@ -1089,6 +1089,56 @@ class SnapshotRollbackTests(unittest.TestCase):
         self.assertEqual(marker["filesystem"], "btrfs")
 
 
+class HelperMigrationSnapshotTests(unittest.TestCase):
+    def test_pending_ensure_dir_migration_does_not_snapshot_directory_path(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="znertia-helper-migrations-") as tmp:
+            root = Path(tmp) / "root"
+            repo = Path(tmp) / "repo"
+            state_dir = root / "var/lib/znertia"
+            state_dir.mkdir(parents=True)
+            _write(
+                repo / "migrations" / "0001-dirs.toml",
+                """
+schema_version = 1
+
+[[migration]]
+id = "0001-dirs"
+description = "Create restricted update state directories"
+[[migration.actions]]
+type = "ensure_dir"
+path = "/var/lib/znertia"
+mode = "0700"
+""",
+            )
+            paths = HelperPaths(root=root, state_dir=state_dir, repo_root=repo)
+            helper_obj = UpdateHelper(paths)
+            target = "3" * 40
+            journal = Journal.begin(
+                paths.transaction_path,
+                channel="develop",
+                previous_revision="1" * 40,
+                target_revision=target,
+            )
+            with mock.patch.object(
+                helper_obj, "_staged_for_journal", return_value=(repo, target)
+            ):
+                result = helper_obj.migrate(
+                    transaction_id=journal.id,
+                    channel="develop",
+                    revision=target,
+                )
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["migrations"]["applied"], ["0001-dirs"])
+            self.assertTrue((state_dir / "migrations.json").is_file())
+            loaded = Journal.load(paths.transaction_path)
+            snapshot_paths = [
+                entry.get("path")
+                for entry in loaded.metadata.get("migration_snapshot", [])
+            ]
+            self.assertIn(str(state_dir / "migrations.json"), snapshot_paths)
+            self.assertNotIn("/var/lib/znertia", snapshot_paths)
+
+
 class HelperFinalizeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory(prefix="znertia-finalize-")

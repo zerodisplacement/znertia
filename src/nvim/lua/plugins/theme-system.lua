@@ -11,7 +11,7 @@ local theme_file = vim.fn.stdpath("config") .. "/colors/theme-system.lua"
 local uv = vim.uv or vim.loop
 
 local function start_sync()
-  local existing = vim.g.znertia_theme_sync_timer
+  local existing = _G.znertia_theme_sync_timer
   if existing then
     pcall(function()
       existing:stop()
@@ -24,8 +24,9 @@ local function start_sync()
   if not timer then
     return
   end
-  -- Keep the libuv handle anchored while the timer is active.
-  vim.g.znertia_theme_sync_timer = timer
+  -- Keep the libuv handle anchored in Lua while the timer is active.
+  -- (libuv userdata cannot be stored in Vimscript globals via vim.g.)
+  _G.znertia_theme_sync_timer = timer
   timer:start(1000, 1000, function()
     local mtime = vim.fn.getftime(theme_file)
     if mtime == last_mtime then

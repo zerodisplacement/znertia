@@ -133,6 +133,11 @@ class FirstLoginRunTests(unittest.TestCase):
             ["xdg-user-dirs-update", "theme-engine set nord"],
         )
         self.assertIn("text/html=firefox-esr.desktop", (self.config / "mimeapps.list").read_text())
+        self.assertTrue((self.home / "Downloads").is_dir())
+        self.assertIn(
+            'XDG_DOWNLOAD_DIR="$HOME/Downloads"',
+            (self.config / "user-dirs.dirs").read_text(encoding="utf-8"),
+        )
         marker = json.loads((self.state / "znertia" / "first-login.json").read_text())
         self.assertTrue(marker["complete"])
         self.assertTrue(marker["theme_applied"])
@@ -189,7 +194,7 @@ class InstallerBaselineTests(unittest.TestCase):
             "file-roller",
             "firefox-esr",
             "gnome-calculator",
-            "imv",
+            "imv-wayland",
             "iotas",
             "localsend",
             "nmrs-tui",
@@ -203,6 +208,9 @@ class InstallerBaselineTests(unittest.TestCase):
                 self.assertIn(command, commands)
         self.assertNotIn("gnome-software", packages)
         self.assertNotIn("gnome-software", commands)
+        # Debian 13's imv package exposes imv-wayland, not an imv command.
+        self.assertNotIn("imv", commands)
+        self.assertNotIn("imv", upstream["commands"].get("optional", {}).get("names", []))
         desktopapps = (REPO_ROOT / "src" / "elephant" / "desktopapplications.toml").read_text()
         self.assertIn("'^btop$'", desktopapps)
         self.assertIn("'^vim$'", desktopapps)

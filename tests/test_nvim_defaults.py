@@ -17,7 +17,8 @@ class DefaultNvimConfigurationTests(unittest.TestCase):
         lazy = (NVIM_ROOT / "lua" / "config" / "lazy.lua").read_text(
             encoding="utf-8"
         )
-        self.assertIn("lazypath", lazy)
+        self.assertIn("local lazypath = vim.fn.stdpath(\"data\") .. \"/lazy/lazy.nvim\"", lazy)
+        self.assertIn("vim.opt.rtp:prepend(lazypath)", lazy)
         self.assertIn('{ "LazyVim/LazyVim", import = "lazyvim.plugins" }', lazy)
         self.assertIn('{ import = "plugins" }', lazy)
         for relative in (
@@ -43,10 +44,47 @@ class DefaultNvimConfigurationTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('colors/theme-system.lua', plugin)
         self.assertIn('colorscheme = "theme-system"', plugin)
-        self.assertIn("znertia_theme_sync_timer", plugin)
+        self.assertIn("_G.znertia_theme_sync_timer = timer", plugin)
+        self.assertNotIn("vim.g.znertia_theme_sync_timer", plugin)
         self.assertIn("timer:start(1000, 1000", plugin)
         self.assertIn('vim.cmd.colorscheme', plugin)
         self.assertIn('"LazyVim/LazyVim"', plugin)
+
+    def test_options_set_leader_before_lazyvim(self) -> None:
+        options = (NVIM_ROOT / "lua" / "config" / "options.lua").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('vim.g.mapleader = " "', options)
+        self.assertIn('vim.g.maplocalleader = "\\\\"', options)
+
+    def test_neovim_runtime_is_pinned_for_lazyvim_compatibility(self) -> None:
+        with (REPO_ROOT / "bootstrap" / "upstream.toml").open("rb") as handle:
+            upstream = tomllib.load(handle)
+        runtimes = {entry["name"]: entry for entry in upstream["runtime"]}
+        self.assertIn("neovim", runtimes)
+        entry = runtimes["neovim"]
+        self.assertEqual(entry["kind"], "binary-release")
+        self.assertEqual(entry["version"], "0.12.6")
+        self.assertEqual(entry["command"], "nvim")
+        self.assertEqual(entry["strip_components"], 1)
+        self.assertEqual(
+            entry["sha256"],
+            "474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87",
+        )
+        self.assertEqual(entry["checksum"], entry["sha256"])
+        self.assertFalse(entry["committed"])
+        with MANIFEST.open("rb") as handle:
+            manifest = tomllib.load(handle)
+        by_live = {item["live"]: item for item in manifest["paths"]}
+        self.assertEqual(by_live["~/.local/share/nvim-runtime/"]["class"], "runtime")
+        self.assertEqual(
+            by_live["~/.local/bin/nvim"]["target"],
+            "~/.local/share/znertia/bin/nvim",
+        )
+        wrapper = (REPO_ROOT / "src" / "bin" / "nvim.template").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("{{HOME}}/.local/share/nvim-runtime/current/bin/nvim", wrapper)
 
     def test_manifest_seeds_lazyvim_defaults_and_preserves_user_config(self) -> None:
         with MANIFEST.open("rb") as handle:

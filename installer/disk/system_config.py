@@ -135,13 +135,15 @@ def render_fstab(
     esp_line = f"UUID={esp_uuid} /boot/efi vfat umask=0077 0 1\n"
     if filesystem == "btrfs":
 
-        def options(subvolume: str, *, extra: tuple[str, ...] = ()) -> str:
-            values = (f"subvol={subvolume}", "noatime", "compress=zstd:3", *extra)
+        def options(subvolume: str) -> str:
+            # Btrfs has no errors=remount-ro mount option; adding an ext4-only
+            # option makes systemd-remount-fs fail and leaves / read-only.
+            values = (f"subvol={subvolume}", "noatime", "compress=zstd:3")
             return ",".join(values)
 
         return (
             header
-            + f"UUID={root_uuid} / btrfs {options(root_subvolume, extra=('errors=remount-ro',))} 0 1\n"
+            + f"UUID={root_uuid} / btrfs {options(root_subvolume)} 0 1\n"
             + f"UUID={root_uuid} /home btrfs {options(home_subvolume)} 0 2\n"
             + f"UUID={root_uuid} /.snapshots btrfs {options(snapshots_subvolume)} 0 2\n"
             + esp_line

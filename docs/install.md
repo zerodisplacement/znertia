@@ -113,7 +113,7 @@ The public development bootstrap above is separate from the planned stable relea
 |---|---|---|
 | A. Preflight | Validate host and target | Checks OS/arch/user/sudo/disk/network/conflicts; read-only. |
 | B. System preparation | Install system packages | Uses narrow `sudo apt-get` commands; configures backports when required; deploys Plymouth theme assets when applicable. |
-| C. Runtime installation | Install user-local runtimes | Verifies and installs declared runtime artifacts (Walker, Elephant, providers, LocalSend, Satty, bluetui, nmrs-tui, fonts) from the network or ISO offline payload into user-local versioned directories. |
+| C. Runtime installation | Install user-local runtimes | Verifies and installs declared runtime artifacts (Walker, Elephant, providers, Neovim, LocalSend, Satty, bluetui, nmrs-tui, fonts) from the network or ISO offline payload into user-local versioned directories. |
 | D. Deployment | Apply ZNERTIA desktop config | Renders/copies/links managed files from `src/` using `deploy/manifest.toml`; backups and rollback on failure. |
 | E. First-login/session preparation | Enable user services / login integration | Enables user units; configures graphical-login path (greetd + cage + gtkgreet) in code. |
 | F. Validation | Verify result | Checks commands, deployment state/drift, and theme validation. |
@@ -201,7 +201,7 @@ after the restored clone boots and passes verification. See
 - Whole-disk installation uses a fixed automatic GPT layout; installing to an existing partition requires UEFI boot and an existing EFI System Partition (other partitions are preserved); resize installs require an unmounted shrinkable Btrfs/ext2/ext3/ext4 source partition. Root filesystem selection, LUKS2 root encryption, RAID1, additional users, optional live networking, and ZRAM-only swap are implemented and unit-tested; LVM roots, RAID levels other than 1, manual partition sizing beyond the resize split, and Secure Boot key signing are not implemented.
 - Public stable release/bootstrap channel is **not published** (signed `main` release-tag verification and promotion workflow exist, but no signed stable release has been approved or published, and the QEMU update/rollback acceptance run is pending on a new ISO).
 - Waybar, Walker, and the shipped desktop launch `nmrs-tui` and `bluetui` for Wi-Fi/Bluetooth configuration (falling back to `nmtui`/`bluetoothctl`), and include the bundled ZNERTIA Software package manager, fastfetch, and btop customizations.
-- Desktop components not provided by Debian 13 (Walker, Elephant, LocalSend, Satty, bluetui, nmrs-tui, Nerd Fonts) are pinned user-local runtimes; other desktop packages use the declared Debian runtime/backports set.
+- Desktop components not provided by Debian 13 (Walker, Elephant, Neovim, LocalSend, Satty, bluetui, nmrs-tui, Nerd Fonts) are pinned user-local runtimes; other desktop packages use the declared Debian runtime/backports set.
 - `--resume` / `--repair` CLI commands are not implemented. Re-running the installer is the intended convergence path.
 
 ## Security and safety notes

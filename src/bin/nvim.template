@@ -1,0 +1,4 @@
+#!/bin/sh
+# User-local Neovim launcher. The runtime is replaced by changing the
+# versioned directory behind ~/.local/share/nvim-runtime/current.
+exec "{{HOME}}/.local/share/nvim-runtime/current/bin/nvim" "$@"

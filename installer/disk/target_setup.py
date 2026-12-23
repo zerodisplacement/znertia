@@ -68,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         if not status.ready:
             raise RuntimeError(status.summary())
         runner = Runner(logger=logger, env=env)
+        ensure_xdg_user_dirs(repo_root, home, env, logger)
         runtime = run_runtime(
             repo_root=repo_root,
             home=home,
@@ -112,6 +113,34 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         logger.close()
+
+
+def ensure_xdg_user_dirs(
+    repo_root: Path, home: Path, env: dict[str, str], logger: object
+) -> None:
+    """Create ~/.config/user-dirs.dirs and standard directories before login."""
+    import subprocess
+
+    helper = Path(repo_root) / "src" / "system-control" / "bin" / "znertia-xdg-dirs"
+    if not helper.is_file():
+        return
+    result = subprocess.run(
+        [sys.executable, str(helper), "--quiet"],
+        env={**env, "HOME": str(home)},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if result.returncode != 0:
+        warn = getattr(logger, "warn", None)
+        if callable(warn):
+            warn(
+                "could not initialize XDG user directories: "
+                + (result.stderr.strip() or f"exit {result.returncode}")
+            )
 
 
 def _seed_update_state(*, state_dir: Path, repo_root: Path, channel: str) -> bool:

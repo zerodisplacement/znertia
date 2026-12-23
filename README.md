@@ -56,7 +56,7 @@ ZNERTIA is being prepared for its first public release. The repository contains 
 | Stage D - Deployment | Implemented, unit-tested | Manifest-driven planning/apply with conflict detection, backups, ownership state, and rollback. |
 | Stage E - First-login/session preparation | Implemented, unit-tested | Enables user units and configures graphical login (greetd + cage + gtkgreet). |
 | Stage F - Validation | Implemented, unit-tested | Command/deployment/theme validation checks. |
-| Automated test suite | Passing locally | `641` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-23. |
+| Automated test suite | Passing locally | `648` tests pass (`python3 -m unittest discover -s tests -t .`) on 2026-12-23. |
 | Whole-distro system updates | Implemented, unit-tested | Verified staged revisions, phased helper transactions, signed `main` release tags, exact-commit `develop`, declared-only APT policy, preserved overrides/conflicts, migrations, and crash recovery; QEMU lifecycle acceptance pending. |
 | Btrfs snapshots and boot rollback | Implemented, unit-tested | New installs use Btrfs `@`/`@home`/`@snapshots`; rollback success requires reboot into the rollback subvolume and verification; QEMU acceptance pending on a new ISO. |
 | ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; GitHub Actions ISO build and VM smoke verification | Debian 13 amd64 UEFI live-build image with a monochrome offline disk installer, automatic GPT partitioning, account creation, full rootfs deployment, GRUB UEFI bootloader, and offline payload. Physical hardware acceptance pending. |
@@ -73,8 +73,8 @@ The features below reflect code and manifests present in this repository.
 - **Hyprland desktop foundation** - Debian 13 / Wayland session configuration, keybindings, Hyprlock integration, and desktop startup wiring.
 - **Curated shell components** - Waybar, Walker, Elephant, foot, mako, swaybg, and supporting desktop utilities declared in the project manifests.
 - **Theme system** - Palette-driven theme engine with templates, generated outputs, font selection, wallpaper selection, icon rendering, and rollback-aware state.
-- **Neovim** - LazyVim starter defaults seeded into `~/.config/nvim`; the generated theme-system colorscheme loads automatically and follows desktop theme switches.
-- **System Control** - Menu-driven control actions for common desktop tasks (theme/font/wallpaper/style, system actions, status, and utilities) exposed through Walker/Elephant menus. Launcher Escape and provider switches always start a clean Walker instance to avoid stale menu state.
+- **Neovim** - LazyVim starter defaults seeded into `~/.config/nvim`, backed by a pinned Neovim 0.12.6 user-local runtime; the generated theme-system colorscheme loads automatically and follows desktop theme switches.
+- **System Control** - Menu-driven control actions for common desktop tasks (theme/font/wallpaper/style, system actions, status, and utilities) exposed through Walker/Elephant menus. Launcher Escape closes cleanly and provider switches are serialized in place to avoid stale menu state.
 - **Managed deployment** - A deployment manifest maps source files to live user paths with render/copy/link strategies, conflict detection, backups, and idempotent apply behavior.
 - **Clear core/config ownership** - ZNERTIA's versioned core, scripts, defaults, and generated theme output live under `~/.local/share/znertia/`. User configuration lives directly in `~/.config/` and is seeded once from the core defaults; existing user files are never overwritten by deployments or updates. Setup opens the actual user `.config` files. See [`docs/configuration.md`](docs/configuration.md).
 - **Installer pipeline** - Local-checkout installer (`install.sh` / `python3 -m installer`) with preflight, dry-run, install, logging, state journal, and lock handling.

@@ -219,7 +219,28 @@ def apply_initial_theme(theme: str) -> bool:
     return True
 
 
+def ensure_xdg_user_dirs() -> None:
+    """Initialize user dirs even on existing installs with a done marker.
+
+    Runs on every login so a missing ``~/.config/user-dirs.dirs`` is repaired;
+    the helper is idempotent and never rewrites an existing valid config.
+    """
+    helper = Path(__file__).resolve().with_name("znertia-xdg-dirs")
+    if helper.is_file():
+        subprocess.run(
+            [sys.executable, str(helper), "--quiet"],
+            env=dict(os.environ),
+            check=True,
+        )
+        return
+    xdg_update = shutil.which("xdg-user-dirs-update")
+    if xdg_update is None:
+        raise RuntimeError("xdg-user-dirs-update is not installed")
+    subprocess.run([xdg_update], env=dict(os.environ), check=True)
+
+
 def main() -> int:
+    ensure_xdg_user_dirs()
     marker = state_home() / "znertia" / "first-login.json"
     try:
         if json.loads(marker.read_text(encoding="utf-8")).get("complete") is True:
@@ -227,11 +248,6 @@ def main() -> int:
             return 0
     except FileNotFoundError:
         pass
-
-    xdg_update = shutil.which("xdg-user-dirs-update")
-    if xdg_update is None:
-        raise RuntimeError("xdg-user-dirs-update is not installed")
-    subprocess.run([xdg_update], env=dict(os.environ), check=True)
 
     added = merge_default_applications(config_home() / "mimeapps.list")
     theme = os.environ.get("ZNERTIA_THEME", DEFAULT_THEME)

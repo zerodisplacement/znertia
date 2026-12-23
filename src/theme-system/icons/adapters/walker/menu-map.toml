@@ -61,6 +61,10 @@ icon = "menu.apps"
 text = "Application launcher"
 icon = "menu.apps"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-trigger.toml"
 icon = "menu.trigger"
@@ -137,6 +141,10 @@ icon = "menu.font"
 text = "Wallpapers"
 icon = "menu.wallpaper"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-setup.toml"
 icon = "menu.setup"
@@ -164,6 +172,10 @@ icon = "menu.theme"
 [[menus.entries]]
 text = "System Control"
 icon = "action.config"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
 
 [[menus]]
 file = "control-setup-hyprland.toml"
@@ -217,6 +229,10 @@ icon = "action.config"
 text = "Keybindings"
 icon = "action.keyboard"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-setup-waybar.toml"
 icon = "menu.system"
@@ -229,6 +245,10 @@ icon = "action.config"
 text = "Network status script"
 icon = "action.config"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-setup-elephant.toml"
 icon = "menu.learn"
@@ -240,6 +260,10 @@ icon = "action.config"
 [[menus.entries]]
 text = "Theme selector menu"
 icon = "menu.theme"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
 
 [[menus]]
 file = "control-setup-theme.toml"
@@ -257,6 +281,10 @@ icon = "menu.theme"
 text = "Font registry"
 icon = "menu.font"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-install.toml"
 icon = "menu.install"
@@ -273,6 +301,10 @@ icon = "action.open-external"
 text = "Development tools"
 icon = "action.terminal"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-remove.toml"
 icon = "menu.remove"
@@ -285,6 +317,10 @@ icon = "menu.remove"
 text = "Unused configuration"
 icon = "action.config"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-update.toml"
 icon = "menu.update"
@@ -296,6 +332,10 @@ icon = "menu.update"
 [[menus.entries]]
 text = "Desktop themes"
 icon = "menu.theme"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
 
 [[menus]]
 file = "control-learn.toml"
@@ -321,6 +361,10 @@ icon = "action.open-external"
 text = "Migration notes"
 icon = "action.config"
 
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
 [[menus]]
 file = "control-about.toml"
 icon = "menu.about"
@@ -336,6 +380,10 @@ icon = "menu.theme"
 [[menus.entries]]
 text = "System information"
 icon = "menu.system.info"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
 
 [[menus]]
 file = "control-system.toml"
@@ -364,6 +412,10 @@ icon = "action.restart"
 [[menus.entries]]
 text = "Shutdown"
 icon = "action.shutdown"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
 
 [[menus]]
 file = "control-confirm-restart.toml"
@@ -417,3 +469,23 @@ icon = "menu.theme"
 [[menus.entries]]
 text = "Everforest"
 icon = "menu.theme"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"
+
+[[menus]]
+file = "control-wallpaper.toml"
+icon = "menu.wallpaper"
+
+[[menus.entries]]
+text = "Nord wallpaper"
+icon = "menu.wallpaper"
+
+[[menus.entries]]
+text = "Everforest wallpaper"
+icon = "menu.wallpaper"
+
+[[menus.entries]]
+text = "Back"
+icon = "action.cancel"

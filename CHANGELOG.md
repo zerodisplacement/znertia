@@ -29,6 +29,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Tests expanded for LazyVim defaults, installer visual layout, helper authorization fallback, and active theme state resolution.
 
 ### Fixed
+- Live terminal update UI refined with a framed futuristic header, clean phase rules, boxed reconnaissance/summary panels, and theme-palette colours only; Foot-launched updates now wait for Enter so results/failures remain readable instead of the window closing.
+- Update channel discovery now infers the single recorded channel from legacy `installed_revisions` state when no flat channel key exists, preventing old installs from probing `main` by mistake.
 - Update manager now has a ZNERTIA-native live terminal experience: reconnaissance summary + confirmation, theme-palette phase rail and bitstream header, live streamed helper progress and APT/dpkg output, per-phase completion markers, final package/file/validation/snapshot stats, and a timestamped transcript log. `--tui` keeps the framed dashboard with multi-line live progress.
 - Privileged update helper progress is forwarded line-by-line while commands run (no longer delivered as a post-exit burst); APT/dpkg output streams live with full output retained in records.
 - Fixed fresh-install root filesystem staying read-only: removed the ext4-only `errors=remount-ro` option from Btrfs `/etc/fstab` root entries.

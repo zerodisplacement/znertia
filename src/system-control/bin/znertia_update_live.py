@@ -101,10 +101,17 @@ class LiveConsole:
     completed_phases: list[str] = field(init=False, default_factory=list)
     failed_phase: str = field(init=False, default="")
     started_at: float = field(init=False, default_factory=time.monotonic)
+    width: int = field(init=False, default=78)
+    _in_frame: bool = field(init=False, default=False)
 
     def __post_init__(self) -> None:
         self.stream = self.stream or sys.stdout
         self.input_stream = self.input_stream or sys.stdin
+        try:
+            columns = shutil.get_terminal_size((88, 30)).columns
+        except OSError:
+            columns = 88
+        self.width = max(64, min(88, columns - 4))
         if self.theme is not None:
             getter = getattr(self.theme, "role_hexes", None)
             if callable(getter):
@@ -184,27 +191,75 @@ class LiveConsole:
 
     # -- presentation blocks ----------------------------------------------
 
+    def _frame_row(self, text: str, *, role: str = "soft", bold: bool = False) -> None:
+        content = self._clip(text, self.width - 2).ljust(self.width - 2)
+        self.plain(f"  │ {content} │", role=role, bold=bold)
+
+    def _frame_top(self, title: str, *, double: bool = False) -> None:
+        left, horiz, right = ("╔", "═", "╗") if double else ("┌", "─", "┐")
+        label = f"{horiz} {title} "
+        fill = horiz * max(0, self.width - len(label))
+        self.plain(f"  {left}{label}{fill}{right}", role="border")
+        self._in_frame = True
+
+    def _frame_bottom(self, *, double: bool = False) -> None:
+        left, horiz, right = ("╚", "═", "╝") if double else ("└", "─", "┘")
+        self.plain(f"  {left}{horiz * self.width}{right}", role="border")
+        self._in_frame = False
+
+    def _clip(self, text: str, width: int) -> str:
+        if width <= 0:
+            return ""
+        value = str(text)
+        if len(value) <= width:
+            return value
+        if width == 1:
+            return "…"
+        return value[: width - 1] + "…"
+
+    def _pair_row(self, left: str, right: str, *, role: str = "soft") -> None:
+        inner = self.width
+        gap = max(1, inner - len(left) - len(right) - 2)
+        text = f" {left}{' ' * gap}{right} "
+        content = self._clip(text, inner).ljust(inner)
+        self.plain(f"  ║{content}║", role=role)
+
     def banner(self, *, channel: str, installed: str) -> None:
+        channel_label = (channel or "main").upper()
         self.plain("")
-        self.plain("  ░▒▓█ ZNERTIA // SYSTEM UPDATE █▓▒░", role="accent", bold=True)
-        self.plain("  :: 0101 1100 1011 :: LIVE TRANSACTION STREAM :: 1011 0101 ::", role="subtle")
-        self.plain(
-            f"  ┌─ CHANNEL { (channel or 'main').upper() }  ·  LOCAL {_short(installed)}"
-            f"  ·  NODE {_hostname().upper()}",
+        self._frame_top("ZNERTIA // SYSTEM UPDATE", double=True)
+        self._pair_row(
+            "LIVE LINK ▸ 0101 1100 1011 0010 1110 0101 0110 1100",
+            f"CHANNEL {channel_label}",
             role="info",
         )
-        self.plain(f"  └─ LOG {self.log_location()}", role="subtle")
+        self._pair_row(
+            f"NODE {_hostname().upper()}  ·  LOCAL {_short(installed)}",
+            "STATUS ONLINE",
+            role="soft",
+        )
+        self._frame_bottom(double=True)
+        self.plain(f"  ├─ TRANSCRIPT  {self.log_location()}", role="subtle")
         self.plain("")
 
     def section(self, title: str) -> None:
-        self.plain(f"  ┌─[ {title} ]" + "─" * max(4, 58 - len(title)), role="border")
-        self.plain("")
+        label = f" {title} "
+        self.plain(
+            f"  ━━{label}" + "━" * max(4, self.width - len(label) - 2),
+            role="accent",
+            bold=True,
+        )
 
     def kv(self, key: str, value: str, *, role: str = "soft", bold: bool = False) -> None:
-        self.plain(f"  │ {key:<13} {value}", role=role, bold=bold)
+        line = f"{key:<12} {value}"
+        if self._in_frame:
+            self._frame_row(line, role=role, bold=bold)
+        else:
+            self.plain(f"  │ {line}", role=role, bold=bold)
 
     def note(self, message: str) -> None:
-        self.plain(f"  › {message}", role="muted")
+        for line in textwrap.wrap(f"▸ {message}", width=max(12, self.width - 4)) or [""]:
+            self.plain(f"  {line}", role="muted")
 
     def progress(self, message: str) -> None:
         text = message.strip()
@@ -222,7 +277,8 @@ class LiveConsole:
         elif text.startswith(("Packages:", "System layer:", "System files:", "User files:",
                               "Migrations:", "Validation:", "Services:", "Snapshot ready:")):
             role = "info"
-        self.plain(f"       │ {text}", role=role)
+        for line in textwrap.wrap(text, width=max(12, self.width - 8)) or [text]:
+            self.plain(f"       │ {line}", role=role)
 
     def enter_phase(self, phase: str) -> None:
         if phase == self.current_phase:
@@ -232,10 +288,10 @@ class LiveConsole:
         self.current_phase = phase
         index = PHASE_ORDER.get(phase, 0)
         desc = next((d for key, _l, d in PHASES if key == phase), "")
+        head = f"{index:02d}/{len(PHASES):02d}  {PHASE_LABELS.get(phase, phase.upper())}  ▸ {desc}"
         self.plain("")
         self.plain(
-            f"  [{index:02d}/{len(PHASES):02d}] ▶ {PHASE_LABELS.get(phase, phase.upper())}"
-            f"  ::  {desc}",
+            f"  ━━ {head} " + "━" * max(0, self.width - len(head) - 4),
             role="accent",
             bold=True,
         )
@@ -246,11 +302,11 @@ class LiveConsole:
         label = PHASE_LABELS.get(self.current_phase, self.current_phase.upper())
         if failed:
             self.failed_phase = self.current_phase
-            self.plain(f"  └─ ✖ {label} interrupted", role="error", bold=True)
+            self.plain(f"  └─ ✖ {label} :: interrupted", role="error", bold=True)
         else:
             if self.current_phase not in self.completed_phases:
                 self.completed_phases.append(self.current_phase)
-            self.plain(f"  └─ ✔ {label} online", role="success")
+            self.plain(f"  └─ ✔ {label} :: online", role="success")
         self.current_phase = ""
 
     def begin_apply(self) -> None:
@@ -258,6 +314,7 @@ class LiveConsole:
         self.completed_phases = []
         self.failed_phase = ""
         self.started_at = time.monotonic()
+        self.plain("")
         self.section("LIVE UPDATE STREAM")
         self.enter_phase("verify")
         self.plain("       │ Target verified during reconnaissance; opening transaction", role="info")
@@ -265,7 +322,8 @@ class LiveConsole:
     # -- check summary and confirmation -----------------------------------
 
     def show_check(self, check: Any) -> None:
-        self.section("RECONNAISSANCE")
+        self.plain("")
+        self._frame_top("RECONNAISSANCE")
         self.kv("STATUS", str(getattr(check, "status", "unknown")).upper(), role="accent", bold=True)
         self.kv("CHANNEL", str(getattr(check, "channel", "") or "main"), role="info")
         self.kv("LOCAL", _short(getattr(check, "installed_revision", "")))
@@ -282,24 +340,25 @@ class LiveConsole:
             if components:
                 self.kv("COMPONENTS", ", ".join(str(item) for item in components[:8]), role="soft")
             for item in files[:10]:
-                self.plain(f"  │   · {item}", role="muted")
+                self._frame_row(f"  · {item}", role="muted")
             if len(files) > 10:
-                self.plain(f"  │   … and {len(files) - 10} more", role="muted")
+                self._frame_row(f"  … and {len(files) - 10} more", role="muted")
             changelog = list(getattr(check, "changelog", []) or [])
             if changelog:
-                self.kv("CHANGELOG", str(changelog[0])[:100], role="subtle")
+                self.kv("CHANGELOG", str(changelog[0])[:80], role="subtle")
         elif status == "up_to_date":
             self.kv("SOURCE", "matches remote — Debian packages will still be refreshed", role="soft")
         conflicts = list(getattr(check, "conflicts", []) or [])
         for conflict in conflicts[:8]:
-            self.plain(f"  ! {conflict}", role="error")
+            self._frame_row(f"! {conflict}", role="error")
         warnings = list(getattr(check, "warnings", []) or [])
         for warning in warnings[:6]:
-            self.plain(f"  ! {warning}", role="warn")
+            self._frame_row(f"! {warning}", role="warn")
         if getattr(check, "error", ""):
-            self.plain(f"  ! {check.error}", role="error")
+            self._frame_row(f"! {check.error}", role="error")
         if getattr(check, "recovery", ""):
-            self.plain(f"  › {check.recovery}", role="warn")
+            self._frame_row(f"› {check.recovery}", role="warn")
+        self._frame_bottom()
         self.plain("")
 
     def ask(self, prompt: str, *, default: bool = True) -> bool:
@@ -307,7 +366,7 @@ class LiveConsole:
         assert self.stream is not None and self.input_stream is not None
         code = self._ansi("accent", bold=True)
         reset = "\x1b[0m" if code else ""
-        prompt_text = f"  {prompt} {suffix} › "
+        prompt_text = f"  ▶ {prompt} {suffix} › "
         self.stream.write(f"{code}{prompt_text}{reset}")
         self.stream.flush()
         try:
@@ -327,23 +386,40 @@ class LiveConsole:
             return default
         return answer in {"y", "yes"}
 
+    def wait_enter(self) -> None:
+        if not getattr(self.stream, "isatty", lambda: False)():
+            return
+        assert self.stream is not None and self.input_stream is not None
+        code = self._ansi("accent", bold=True)
+        reset = "\x1b[0m" if code else ""
+        self.plain("")
+        self.stream.write(f"{code}  ▶ PRESS ENTER TO CLOSE › {reset}")
+        self.stream.flush()
+        try:
+            self.input_stream.readline()
+        except OSError:
+            pass
+        self.stream.write("\n")
+        self.stream.flush()
+
     def fail(self, message: str, recovery: str = "") -> None:
         self._finish_current(failed=True)
         self.plain("")
-        self.section("SYSTEM FAULT")
-        for line in textwrap.wrap(message or "update failed", width=86) or [""]:
-            self.plain(f"  ! {line}", role="error", bold=True)
+        self._frame_top("SYSTEM FAULT")
+        for line in textwrap.wrap(message or "update failed", width=max(12, self.width - 6)) or [""]:
+            self._frame_row(f"! {line}", role="error", bold=True)
         if recovery:
-            self.plain("")
-            for line in textwrap.wrap(recovery, width=86) or [""]:
-                self.plain(f"  » {line}", role="warn")
-        self.plain(f"  » Full transcript: {self.log_location()}", role="subtle")
+            for line in textwrap.wrap(recovery, width=max(12, self.width - 6)) or [""]:
+                self._frame_row(f"› {line}", role="warn")
+        self._frame_row(f"› Transcript: {self.log_location()}", role="subtle")
+        self._frame_bottom()
+        self.plain("")
 
     def finish(self, result: Any) -> None:
         self._finish_current()
         elapsed = max(0.0, time.monotonic() - self.started_at)
         self.plain("")
-        self.section("TRANSACTION SUMMARY")
+        self._frame_top("TRANSACTION SUMMARY")
         status = str(getattr(result, "status", "") or "unknown").upper()
         ok = bool(getattr(result, "ok", False))
         self.kv("STATUS", status, role="success" if ok else "warn", bold=True)
@@ -356,12 +432,12 @@ class LiveConsole:
         if isinstance(changes, Mapping):
             names = [str(item) for item in (changes.get("packages") or [])]
             for chunk_start in range(0, min(len(names), 16), 6):
-                self.plain(
-                    "  │   · " + ", ".join(names[chunk_start:chunk_start + 6]),
+                self._frame_row(
+                    "             · " + ", ".join(names[chunk_start:chunk_start + 6]),
                     role="muted",
                 )
             if len(names) > 16:
-                self.plain(f"  │   … and {len(names) - 16} more package(s)", role="muted")
+                self._frame_row(f"             … and {len(names) - 16} more package(s)", role="muted")
         changed = list(getattr(result, "changed", []) or [])
         self.kv("FILES", f"{len(changed)} changed", role="soft")
         components = list(getattr(result, "changed_components", []) or [])
@@ -380,12 +456,13 @@ class LiveConsole:
             )
             self.kv("RAIL", rail, role="subtle")
         self.kv("ELAPSED", f"{elapsed:.1f}s", role="muted")
+        self.kv("TRANSCRIPT", self.log_location(), role="subtle")
+        self._frame_bottom()
         message = str(getattr(result, "message", "") or "")
         if message:
             self.plain("")
-            for line in textwrap.wrap(message, width=86) or [""]:
+            for line in textwrap.wrap(message, width=max(12, self.width - 4)) or [""]:
                 self.plain(f"  » {line}", role="accent")
-        self.plain(f"  » Transcript: {self.log_location()}", role="subtle")
         self.plain("")
 
 
@@ -401,6 +478,7 @@ def run_live(
     theme: Any = None,
     log_path: Path | None = None,
     use_color: bool | None = None,
+    hold: bool | None = None,
 ) -> int:
     """Run a checked, confirmed, fully-streamed update in the terminal."""
 
@@ -456,6 +534,13 @@ def run_live(
         ui.finish(result)
         return 0 if _phase_ok(str(getattr(result, "status", ""))) else 1
     finally:
+        should_hold = (
+            bool(os.environ.get("ZNERTIA_UPDATE_HOLD"))
+            if hold is None
+            else hold
+        )
+        if should_hold and getattr(ui.stream, "isatty", lambda: False)():
+            ui.wait_enter()
         ui.close()
 
 

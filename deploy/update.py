@@ -558,7 +558,24 @@ class UpdateEngine:
         self.deploy_state_path, self.backup_root, self.deploy_lock_path = self._deploy_paths()
 
         if remote_ref is None:
-            channel = str(self._load_state().get("channel") or DEFAULT_CHANNEL)
+            saved_state = self._load_state()
+            channel = str(saved_state.get("channel") or "").strip().lower()
+            if not channel:
+                # Pre-refactor/legacy state could track exactly one channel in
+                # installed_revisions without a flat channel key. Prefer that
+                # recorded channel instead of falling back to main and probing
+                # a branch the machine was never installed from.
+                revisions = saved_state.get("installed_revisions")
+                if isinstance(revisions, Mapping):
+                    recorded = [
+                        name
+                        for name in CHANNELS
+                        if _SHA_RE.fullmatch(str(revisions.get(name, "") or ""))
+                    ]
+                    if len(recorded) == 1:
+                        channel = recorded[0]
+            if not channel:
+                channel = DEFAULT_CHANNEL
         else:
             channel = remote_ref
         channel = channel.strip().lower()

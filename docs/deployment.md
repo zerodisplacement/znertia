@@ -207,13 +207,15 @@ the privileged helper; the local-file-only path remains available for explicit
 legacy/local tests and checkouts without installed metadata.
 
 Interactive `znertia-update` defaults to the terminal-native live stream
-(`znertia_update_live.py`): reconnaissance summary and confirmation, coloured
-phase rail, live helper/APT/dpkg output streamed through `HelperClient`, final
-package/file/validation statistics, and a plain transcript under
-`~/.local/state/znertia/logs/update-<stamp>.log`. `--tui` selects the framed
-curses dashboard, which also shows the newest progress lines live. The helper
-keeps stdout reserved for one JSON document; progress flows as
-`PROGRESS|...` lines on stderr, read by the client while the helper runs.
+(`znertia_update_live.py`): framed reconnaissance summary and confirmation,
+theme-palette phase rail, live helper/APT/dpkg output streamed through
+`HelperClient`, final package/file/validation/snapshot statistics, and a plain
+transcript under `~/.local/state/znertia/logs/update-<stamp>.log`. Foot-launched
+updates set `ZNERTIA_UPDATE_HOLD=1` so the terminal waits for Enter before
+closing. `--tui` selects the framed curses dashboard, which also shows the
+newest progress lines live. The helper keeps stdout reserved for one JSON
+document; progress flows as `PROGRESS|...` lines on stderr, read by the client
+while the helper runs.
 
 Update phases always run in this order:
 

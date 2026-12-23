@@ -7,6 +7,7 @@
 # regenerated whenever the theme switches. foot-float selects the alpha
 # section matching the installed Foot dialect.
 set -eu
+export ZNERTIA_UPDATE_HOLD=1
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"

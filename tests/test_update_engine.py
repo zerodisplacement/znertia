@@ -266,6 +266,18 @@ class UpdateEngineTests(unittest.TestCase):
         saved = json.loads((self.state_dir / "update-state.json").read_text(encoding="utf-8"))
         self.assertEqual(saved["channel"], "main")
 
+    def test_single_recorded_channel_is_used_when_state_channel_is_missing(self) -> None:
+        _atomic_write_json(
+            self.state_dir / "update-state.json",
+            {
+                "schema_version": SCHEMA_VERSION,
+                "installed_revisions": {"develop": "a" * 40},
+            },
+        )
+        engine = self.engine(remote_ref=None)
+        self.assertEqual(engine.channel, "develop")
+        self.assertEqual(engine.installed_revision(), "a" * 40)
+
     def test_channel_selection_persists_and_switching_back_restores_develop_tracking(self) -> None:
         engine = self.engine()
         self.render_revision(self.base_revision, engine)

@@ -76,9 +76,8 @@ class FontRegistryTests(unittest.TestCase):
             module = load_engine(Path(tmp))
             rendered = render(module, "nord")
         menu = rendered["elephant/font-selector.toml"]
-        self.assertEqual(menu.count("[[entries]]"), 3)
-        self.assertIn('text = "Back"', menu)
-        self.assertIn('submenu = "control-style"', menu)
+        self.assertEqual(menu.count("[[entries]]"), 2)
+        self.assertNotIn('text = "Back"', menu)
         for font_id, label in (
             ("caskaydia-cove", "CaskaydiaCove Nerd Font"),
             ("jetbrains-mono", "JetBrainsMono Nerd Font"),
@@ -212,34 +211,25 @@ class FontRegistryTests(unittest.TestCase):
         self.assertEqual(doc["name"], "font-selector")
         self.assertEqual(
             [entry["text"] for entry in doc["entries"]],
-            [
-                "CaskaydiaCove Nerd Font",
-                "JetBrainsMono Nerd Font",
-                "Back",
-            ],
+            ["CaskaydiaCove Nerd Font", "JetBrainsMono Nerd Font"],
         )
-        back = doc["entries"][-1]
-        self.assertEqual(back["submenu"], "control-style")
-        self.assertNotIn("actions", back)
-        self.assertNotIn("async", back)
-        for entry in doc["entries"][:-1]:
+        for entry in doc["entries"]:
             self.assertEqual(
                 entry["keywords"],
                 ["font", "typography", entry["value"].split(":", 1)[1]],
             )
             self.assertTrue(json.dumps(entry["keywords"]))
 
-    def test_generated_selector_back_entries_open_parent_without_actions(self) -> None:
+    def test_generated_selector_menus_have_no_back_entries(self) -> None:
         import tomllib
 
         with tempfile.TemporaryDirectory() as tmp:
             module = load_engine(Path(tmp))
             rendered = render(module, "nord")
-            document = tomllib.loads(rendered["elephant/font-selector.toml"])
-            self.assertEqual(document["entries"][-1]["submenu"], "control-style")
-            self.assertNotIn("actions", document["entries"][-1])
-            # The engine validator must accept explicit submenu navigation
-            # entries and keep requiring async/actions for command entries.
+            for name in ("elephant/font-selector.toml", "elephant/wallpaper-selector.toml"):
+                document = tomllib.loads(rendered[name])
+                with self.subTest(menu=name):
+                    self.assertNotIn("Back", [entry.get("text") for entry in document.get("entries", [])])
             module.validate_menu(rendered["elephant/font-selector.toml"], "font-selector")
             broken = 'name = "x"\n[[entries]]\ntext = "Bad"\nvalue = "bad"\n'
             with self.assertRaises(module.ThemeError):

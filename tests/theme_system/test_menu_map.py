@@ -68,7 +68,6 @@ class ControlTriggerMenuMapTests(unittest.TestCase):
                 "Wi-Fi": "action.wifi",
                 "Bluetooth": "action.bluetooth",
                 "Audio": "action.audio",
-                "Back": "action.cancel",
             },
         )
 
@@ -80,7 +79,6 @@ class ControlTriggerMenuMapTests(unittest.TestCase):
             {
                 "Full Screen": "action.screenshot",
                 "Select Region": "action.screenshot",
-                "Back": "action.cancel",
             },
         )
 

@@ -11,28 +11,28 @@ hide_from_providerlist = true
 
 [[entries]]
 text = "Hyprland"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.hyprland.png"
 keywords = ["hyprland", "compositor", "keybindings", "monitor", "input"]
 submenu = "control-setup-hyprland"
 value = "control-setup-hyprland"
 
 [[entries]]
 text = "Waybar"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.waybar.png"
 keywords = ["waybar", "bar", "status", "modules"]
 submenu = "control-setup-waybar"
 value = "control-setup-waybar"
 
 [[entries]]
 text = "Walker"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.apps.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.walker.png"
 keywords = ["walker", "launcher", "menu", "providers", "config", "provider", "keybinds"]
 actions = { "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%" }
 value = "config-file:walker-config"
 
 [[entries]]
 text = "Elephant"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.learn.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.elephant.png"
 keywords = ["elephant", "menus", "walker", "toml"]
 submenu = "control-setup-elephant"
 value = "control-setup-elephant"
@@ -43,10 +43,3 @@ icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["theme", "palette", "font", "colors"]
 submenu = "control-setup-theme"
 value = "control-setup-theme"
-
-[[entries]]
-text = "Back"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
-keywords = ["back", "return", "cancel"]
-submenu = "control-center"
-value = "control-center"

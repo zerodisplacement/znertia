@@ -103,6 +103,5 @@ fallback = [
 # Escape always uses the top-level close binding above. Do not bind Escape to
 # menus:parent here: every provider switch triggers an async requery in Walker,
 # and pressing Escape repeatedly while queries are in flight makes stale menu
-# responses append into the new menu (mixed entries / duplicated Cancel rows).
-# Submenus expose an explicit Back entry instead, so navigation uses single
-# Enter activations rather than a repeatable async Escape transition.
+# responses append into the new menu. Submenus rely on this clean top-level
+# close with no redundant Back/Cancel rows.

@@ -722,9 +722,8 @@ exit 0
         entries = {entry["text"]: entry for entry in menu["entries"]}
         self.assertEqual(
             set(entries),
-            {"Night Light", "Screenshot", "Wi-Fi", "Bluetooth", "Audio", "Back"},
+            {"Night Light", "Screenshot", "Wi-Fi", "Bluetooth", "Audio"},
         )
-        self.assertEqual(entries["Back"]["submenu"], "control-center")
         screenshot = entries["Screenshot"]
         self.assertEqual(screenshot["submenu"], "control-screenshot")
         self.assertEqual(screenshot["value"], "control-screenshot")
@@ -766,8 +765,7 @@ exit 0
                 "screenshot-region",
             ),
         }
-        self.assertEqual(set(entries), set(expected) | {"Back"})
-        self.assertEqual(entries["Back"]["submenu"], "control-trigger")
+        self.assertEqual(set(entries), set(expected))
         for text, (value, action_suffix) in expected.items():
             with self.subTest(entry=text):
                 entry = entries[text]
@@ -931,7 +929,7 @@ exit 0
         self.assertEqual(len(satty), 1)
         spec = satty[0]
         self.assertEqual(spec["kind"], "single-binary")
-        self.assertEqual(spec["version"], "0.23.0")
+        self.assertEqual(spec["version"], "0.23.1")
         self.assertEqual(spec["command"], "satty")
         self.assertEqual(spec["license"], "MPL-2.0")
         self.assertEqual(

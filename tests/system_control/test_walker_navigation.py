@@ -80,30 +80,30 @@ class ElephantMenuNavigationTests(unittest.TestCase):
                     self.assertNotEqual(binding.get("action"), "menus:parent")
                     self.assertNotEqual(binding.get("bind"), "Escape")
 
-    def test_every_parented_menu_has_an_explicit_back_entry(self) -> None:
+    def test_submenus_rely_on_escape_without_back_entries(self) -> None:
+        # Escape closes Walker cleanly at the provider level; adding Back
+        # entries to every child menu was noisy and redundant.
         for name, document in menu_documents().items():
-            parent = document.get("parent")
-            if not parent:
+            if not document.get("parent"):
                 continue
-            with self.subTest(menu=name, parent=parent):
+            with self.subTest(menu=name):
                 entries = document.get("entries", [])
-                if not entries:
-                    # Generated selector menus are rendered from templates and
-                    # asserted by their source template below.
-                    continue
-                self.assertTrue(
-                    any(
-                        entry.get("text") in {"Back", "Cancel"}
-                        and entry.get("submenu") == parent
-                        for entry in entries
-                    ),
-                    f"{name} must expose an explicit Back/Cancel entry to {parent}",
+                self.assertFalse(
+                    any(entry.get("text") == "Back" for entry in entries),
+                    f"{name} must not expose redundant Back entry",
                 )
+                # Confirmation dialogs keep their explicit Cancel choice; all
+                # other parented menus have no cancel/back submenu link.
+                if not name.startswith("control-confirm-"):
+                    self.assertFalse(
+                        any(entry.get("text") == "Cancel" for entry in entries),
+                        f"{name} must not expose redundant Cancel entry",
+                    )
         for path in sorted(MENU_TEMPLATES.glob("*.toml.template")):
             text = path.read_text(encoding="utf-8")
             with self.subTest(template=path.name):
-                self.assertIn('text = "Back"', text)
-                self.assertIn('submenu = "control-style"', text)
+                self.assertNotIn('text = "Back"', text)
+                self.assertNotIn('submenu = "control-style"', text)
 
     def test_walker_layer_has_instant_animations_disabled(self) -> None:
         appearance = (
@@ -176,7 +176,6 @@ class ElephantMenuNavigationTests(unittest.TestCase):
                 "Themes": "theme-selector",
                 "Font": "font-selector",
                 "Wallpapers": "theme-system-wallpapers",
-                "Back": "control-center",
             },
         )
 
@@ -320,12 +319,12 @@ exit 0
         path.write_text(content, encoding="utf-8")
         path.chmod(0o755)
 
-    def _run_opener(self, name: str, *, visible: bool) -> list[str]:
+    def _run_script(self, name: str, *args: str, visible: bool) -> list[str]:
         self.calls.write_text("", encoding="utf-8")
         self.hypr_calls.write_text("", encoding="utf-8")
         self.visible.write_text("walker\n" if visible else "", encoding="utf-8")
         subprocess.run(
-            [str(SYSTEM_CONTROL_BIN / name)],
+            [str(SYSTEM_CONTROL_BIN / name), *args],
             env=self.env,
             check=True,
             stdout=subprocess.DEVNULL,
@@ -333,6 +332,9 @@ exit 0
             timeout=10,
         )
         return self.calls.read_text(encoding="utf-8").splitlines()
+
+    def _run_opener(self, name: str, *, visible: bool) -> list[str]:
+        return self._run_script(name, visible=visible)
 
     def test_external_openers_switch_provider_in_place(self) -> None:
         providers = {
@@ -354,7 +356,7 @@ exit 0
         self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
         self.assertNotIn("walker -q", calls)
 
-    def test_launcher_switches_in_place_and_arms_escape_after_visible(self) -> None:
+    def test_launcher_switches_in_place_and_arms_menu_escape_after_visible(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "open-launcher").read_text(encoding="utf-8")
         self.assertNotIn("close_walker", script)
         token = script.index('"$WALKER_LAUNCH_TOKEN_FILE"')
@@ -369,11 +371,35 @@ exit 0
         self.assertIn('"$SCRIPT_DIR/walker-submap-watcher" "$launch_token"', script)
         self.assertIn("WALKER_LAUNCH_TOKEN_FILE", script)
         self.assertNotIn("walker -q", script)
+        self.assertIn("--from-menu) origin=launcher-menu", script)
+        self.assertIn('[ "$origin" = launcher-menu ]', script)
+        self.assertIn('[ "$(walker_mode)" = launcher-menu ]', script)
+
+    def test_direct_super_space_launcher_does_not_arm_escape_submap(self) -> None:
+        mode_dir = self.runtime / "system-control-walker"
+        mode_dir.mkdir()
+        calls = self._run_script("open-launcher", visible=False)
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].startswith("walker --provider desktopapplications "))
+        self.assertNotIn(
+            "hyprctl dispatch submap walker-launcher",
+            self.hypr_calls.read_text(encoding="utf-8").splitlines(),
+        )
+        self.assertFalse((mode_dir / "launcher-token").exists())
+        self.assertTrue((mode_dir / "mode").read_text(encoding="utf-8").startswith("launcher "))
+
+    def test_menu_entries_open_launcher_with_return_to_menu_origin(self) -> None:
+        control_center = (MENUS_ROOT / "control-center.toml").read_text(encoding="utf-8")
+        control_apps = (MENUS_ROOT / "control-apps.toml").read_text(encoding="utf-8")
+        action = (SYSTEM_CONTROL_BIN / "control-center-action").read_text(encoding="utf-8")
+        self.assertIn("open-launcher --from-menu", control_center)
+        self.assertIn("open-launcher --from-menu", control_apps)
+        self.assertIn('exec "$SCRIPT_DIR/open-launcher" --from-menu', action)
 
     def test_launcher_watcher_does_not_disarm_a_superseded_launcher(self) -> None:
         state_dir = self.runtime / "system-control-walker"
         state_dir.mkdir()
-        (state_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        (state_dir / "mode").write_text("launcher-menu 1\n", encoding="utf-8")
         token_file = state_dir / "launcher-token"
         token_file.write_text("new-token\n", encoding="utf-8")
         self.calls.write_text("", encoding="utf-8")
@@ -396,7 +422,7 @@ exit 0
     def test_launcher_watcher_resets_submap_when_its_launcher_closes(self) -> None:
         state_dir = self.runtime / "system-control-walker"
         state_dir.mkdir()
-        (state_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        (state_dir / "mode").write_text("launcher-menu 1\n", encoding="utf-8")
         (state_dir / "launcher-token").write_text("token-1\n", encoding="utf-8")
         self.calls.write_text("", encoding="utf-8")
         self.hypr_calls.write_text("", encoding="utf-8")
@@ -443,7 +469,7 @@ exit 0
         mode_dir = self.runtime / "system-control-walker"
         mode_dir.mkdir()
         mode = mode_dir / "mode"
-        mode.write_text("launcher 1\n", encoding="utf-8")
+        mode.write_text("launcher-menu 1\n", encoding="utf-8")
         token = mode_dir / "launcher-token"
         token.write_text("old-token\n", encoding="utf-8")
         calls = self._run_opener("launcher-escape", visible=True)
@@ -467,17 +493,31 @@ exit 0
         )
         mode_dir = self.runtime / "system-control-walker"
         mode_dir.mkdir()
-        (mode_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        (mode_dir / "mode").write_text("launcher-menu 1\n", encoding="utf-8")
         calls = self._run_opener("launcher-escape", visible=True)
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
         self.assertRegex(calls[0], r"--placeholder System Control")
         self.assertRegex(calls[-1], r"--width 460 --height 460")
 
+    def test_launcher_escape_closes_direct_super_space_launcher_immediately(self) -> None:
+        mode_dir = self.runtime / "system-control-walker"
+        mode_dir.mkdir()
+        (mode_dir / "launcher-token").write_text("token-1\n", encoding="utf-8")
+        (mode_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        calls = self._run_opener("launcher-escape", visible=True)
+
+        self.assertEqual(calls, ["walker -q"])
+        self.assertFalse((mode_dir / "launcher-token").exists())
+        self.assertIn(
+            "hyprctl dispatch submap reset",
+            self.hypr_calls.read_text(encoding="utf-8").splitlines(),
+        )
+
     def test_launcher_escape_ignores_hidden_stale_launcher_state(self) -> None:
         mode_dir = self.runtime / "system-control-walker"
         mode_dir.mkdir()
-        (mode_dir / "mode").write_text("launcher 1\n", encoding="utf-8")
+        (mode_dir / "mode").write_text("launcher-menu 1\n", encoding="utf-8")
         calls = self._run_opener("launcher-escape", visible=False)
 
         self.assertEqual(calls, [])

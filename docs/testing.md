@@ -8,7 +8,7 @@ Run from the repository root:
 python3 -m unittest discover -s tests -t . -v
 ```
 
-The current suite contains **656 tests** (verified on 2026-12-23 with
+The current suite contains **665 tests** (verified on 2026-12-23 with
 `python3 -m unittest discover -s tests -t .`). It uses only the Python standard
 library (tests that inspect a throwaway ISO, verify PGP tags, or exercise the
 real APT solver skip when the optional tool is unavailable). It does not
@@ -105,7 +105,7 @@ Covered:
   and visible terminal-sudo authentication fallback;
 - LazyVim default Neovim starter and theme-system sync timer, plus installer
   progress-rail/welcome/compact-selection rendering checks and clean Walker
-  launcher-escape close/wait/reopen sequencing.
+  origin-aware launcher-escape behavior (direct Super+Space closes immediately; menu-origin returns in place to System Control with synchronous provider activation).
 
 ## Static gates
 

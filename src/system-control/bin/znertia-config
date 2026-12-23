@@ -73,18 +73,6 @@ def _action_prefix(core_template: str) -> str:
     return f"{template}/system-control/bin/control-center-action"
 
 
-def _back_entry(parent: str, core_template: str) -> list[str]:
-    return [
-        "[[entries]]",
-        'text = "Back"',
-        f"icon = {_toml_string(_icon_path('action.cancel', core_template))}",
-        'keywords = ["back", "return", "cancel"]',
-        f"submenu = {_toml_string(parent)}",
-        f"value = {_toml_string(parent)}",
-        "",
-    ]
-
-
 def _setup_menu(index: ConfigIndex, core_template: str) -> str:
     action = _action_prefix(core_template)
     lines = [
@@ -130,7 +118,6 @@ def _setup_menu(index: ConfigIndex, core_template: str) -> str:
                 "",
             ]
         )
-    lines.extend(_back_entry("control-center", core_template))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -161,7 +148,6 @@ def _category_menu(category: Category, core_template: str) -> str:
                 "",
             ]
         )
-    lines.extend(_back_entry("control-setup", core_template))
     return "\n".join(lines).rstrip() + "\n"
 
 

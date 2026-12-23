@@ -6,7 +6,7 @@
       "id": "hyprland",
       "label": "Hyprland",
       "description": "Compositor, input, window rules, and keybindings",
-      "icon": "menu.system",
+      "icon": "menu.hyprland",
       "keywords": [
         "hyprland",
         "compositor",
@@ -20,7 +20,7 @@
           "label": "Entrypoint",
           "subtext": "Sources every Hyprland module and managed colours",
           "path": "hypr/hyprland.conf",
-          "icon": "action.config",
+          "icon": "setup.entrypoint",
           "keywords": [
             "hyprland",
             "entrypoint",
@@ -33,7 +33,7 @@
           "label": "Monitors",
           "subtext": "Preferred modes, arrangement, scaling, and rotation",
           "path": "hypr/monitors.conf",
-          "icon": "action.config",
+          "icon": "setup.monitors",
           "keywords": [
             "monitor",
             "display",
@@ -57,7 +57,7 @@
           "label": "Programs",
           "subtext": "Terminal, file manager, and launcher variables",
           "path": "hypr/programs.conf",
-          "icon": "action.config",
+          "icon": "action.terminal",
           "keywords": [
             "programs",
             "terminal",
@@ -70,7 +70,7 @@
           "label": "Autostart",
           "subtext": "Session startup commands",
           "path": "hypr/autostart.conf",
-          "icon": "action.config",
+          "icon": "setup.autostart",
           "keywords": [
             "autostart",
             "startup",
@@ -83,7 +83,7 @@
           "label": "Environment",
           "subtext": "Session variables and PATH",
           "path": "hypr/environment.conf",
-          "icon": "action.terminal",
+          "icon": "setup.environment",
           "keywords": [
             "environment",
             "env",
@@ -96,7 +96,7 @@
           "label": "Appearance",
           "subtext": "Gaps, borders, shadows, and blur",
           "path": "hypr/appearance.conf",
-          "icon": "action.config",
+          "icon": "setup.appearance",
           "keywords": [
             "appearance",
             "gaps",
@@ -110,7 +110,7 @@
           "label": "Animations",
           "subtext": "Window and workspace animation curves",
           "path": "hypr/animations.conf",
-          "icon": "action.config",
+          "icon": "setup.animations",
           "keywords": [
             "animations",
             "bezier",
@@ -123,7 +123,7 @@
           "label": "Layouts",
           "subtext": "Dwindle and master layout behaviour",
           "path": "hypr/layouts.conf",
-          "icon": "action.config",
+          "icon": "setup.layouts",
           "keywords": [
             "layout",
             "dwindle",
@@ -136,7 +136,7 @@
           "label": "Miscellaneous",
           "subtext": "Logo, splash, and wallpaper defaults",
           "path": "hypr/misc.conf",
-          "icon": "action.config",
+          "icon": "setup.misc",
           "keywords": [
             "misc",
             "logo",
@@ -149,7 +149,7 @@
           "label": "Input",
           "subtext": "Keyboard layout, repeat rate, pointer, and touchpad",
           "path": "hypr/input.conf",
-          "icon": "action.keyboard",
+          "icon": "setup.input",
           "keywords": [
             "input",
             "keyboard",
@@ -171,7 +171,7 @@
           "label": "Window rules",
           "subtext": "Floating utility windows",
           "path": "hypr/windowrules.conf",
-          "icon": "action.config",
+          "icon": "setup.windowrules",
           "keywords": [
             "windowrules",
             "floating",
@@ -198,7 +198,7 @@
       "id": "waybar",
       "label": "Waybar",
       "description": "Status bar layout and status scripts",
-      "icon": "menu.system",
+      "icon": "menu.waybar",
       "keywords": [
         "waybar",
         "bar",
@@ -211,7 +211,7 @@
           "label": "Waybar configuration",
           "subtext": "Modules, click actions, and layout",
           "path": "waybar/config.jsonc",
-          "icon": "action.config",
+          "icon": "setup.waybar-config",
           "keywords": [
             "waybar",
             "config",
@@ -224,7 +224,7 @@
           "label": "Network status script",
           "subtext": "Waybar network icon and tooltip provider",
           "path": "waybar/scripts/network-status.sh",
-          "icon": "action.config",
+          "icon": "action.wifi",
           "keywords": [
             "waybar",
             "network",
@@ -238,7 +238,7 @@
       "id": "walker",
       "label": "Walker",
       "description": "Launcher behaviour, providers, and menu keybinds",
-      "icon": "menu.apps",
+      "icon": "menu.walker",
       "keywords": [
         "walker",
         "launcher",
@@ -251,7 +251,7 @@
           "label": "Walker configuration",
           "subtext": "Providers, keybinds, placeholders, and layout",
           "path": "walker/config.toml",
-          "icon": "action.config",
+          "icon": "menu.walker",
           "keywords": [
             "walker",
             "config",
@@ -265,7 +265,7 @@
       "id": "elephant",
       "label": "Elephant",
       "description": "Native Walker menu definitions",
-      "icon": "menu.learn",
+      "icon": "menu.elephant",
       "keywords": [
         "elephant",
         "menus",
@@ -278,7 +278,7 @@
           "label": "System Control menu",
           "subtext": "Main Walker menu and category wiring",
           "path": "elephant/menus/control-center.toml",
-          "icon": "action.config",
+          "icon": "menu.system",
           "keywords": [
             "elephant",
             "control center",

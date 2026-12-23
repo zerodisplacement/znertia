@@ -12,7 +12,7 @@ search_name = true
 text = "Apps"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.apps.png"
 keywords = ["applications", "launcher", "run"]
-actions = { "menus:default" = "{{CORE_HOME}}/system-control/bin/open-launcher" }
+actions = { "menus:default" = "{{CORE_HOME}}/system-control/bin/open-launcher --from-menu" }
 
 [[entries]]
 text = "Trigger"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reset the launcher-only Escape submap when its application launcher closes.
+# Reset the menu-origin launcher Escape submap when its application launcher closes.
 # A launch token keeps a superseded watcher from disarming a newer launcher.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
@@ -20,13 +20,13 @@ token_is_current() {
 # Let Walker appear before deciding the launcher has gone away.
 i=0
 while [ "$i" -lt 20 ] && token_is_current \
-    && [ "$(walker_mode)" = launcher ] && ! walker_is_visible; do
+    && [ "$(walker_mode)" = launcher-menu ] && ! walker_is_visible; do
     sleep 0.02
     i=$((i + 1))
 done
 
 while token_is_current \
-    && [ "$(walker_mode)" = launcher ] && walker_is_visible; do
+    && [ "$(walker_mode)" = launcher-menu ] && walker_is_visible; do
     sleep 0.02
 done
 

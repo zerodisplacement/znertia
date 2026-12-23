@@ -1,0 +1,15 @@
+Hyprland logo mark notice
+=========================
+
+File: assets/brand/hyprland.svg
+
+Derived from the Hyprland logo mark in upstream `assets/logo/header.svg`
+(https://github.com/hyprwm/Hyprland), reframed into a 24x24 monochrome SVG so
+it can be tinted from the active theme palette.
+
+Upstream logo files are not licensed under Hyprland's BSD-3-Clause licence;
+they are all rights reserved and subject to the Hyprland trademark usage
+policy: https://hypr.land/trademark-usage/
+
+This desktop uses the mark only to identify the Hyprland configuration section
+inside the user's own setup menus.

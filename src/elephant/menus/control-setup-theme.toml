@@ -27,10 +27,3 @@ text = "Font registry"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.font.png"
 keywords = ["fonts", "typography", "registry", "toml"]
 value = "config-file:theme-fonts"
-
-[[entries]]
-text = "Back"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
-keywords = ["back", "return", "cancel"]
-submenu = "control-setup"
-value = "control-setup"

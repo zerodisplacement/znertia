@@ -4,7 +4,7 @@
 name = "control-setup-hyprland"
 name_pretty = "Hyprland"
 description = "Compositor, input, window rules, and keybindings"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.hyprland.png"
 parent = "control-setup"
 fixed_order = true
 hide_from_providerlist = true
@@ -12,67 +12,67 @@ action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Entrypoint"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.entrypoint.png"
 keywords = ["hyprland", "entrypoint", "source", "modules"]
 value = "config-file:hyprland-entrypoint"
 
 [[entries]]
 text = "Monitors"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.monitors.png"
 keywords = ["monitor", "display", "screen", "resolution", "refresh rate", "position", "arrangement", "scale", "scaling", "rotation", "transform", "mirror", "external display", "fallback", "dpi"]
 value = "config-file:hyprland-monitors"
 
 [[entries]]
 text = "Programs"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.terminal.png"
 keywords = ["programs", "terminal", "file manager", "menu"]
 value = "config-file:hyprland-programs"
 
 [[entries]]
 text = "Autostart"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.autostart.png"
 keywords = ["autostart", "startup", "exec-once", "session"]
 value = "config-file:hyprland-autostart"
 
 [[entries]]
 text = "Environment"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.terminal.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.environment.png"
 keywords = ["environment", "env", "path", "editor"]
 value = "config-file:hyprland-environment"
 
 [[entries]]
 text = "Appearance"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.appearance.png"
 keywords = ["appearance", "gaps", "borders", "blur", "shadow"]
 value = "config-file:hyprland-appearance"
 
 [[entries]]
 text = "Animations"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.animations.png"
 keywords = ["animations", "bezier", "motion", "windows"]
 value = "config-file:hyprland-animations"
 
 [[entries]]
 text = "Layouts"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.layouts.png"
 keywords = ["layout", "dwindle", "master", "split"]
 value = "config-file:hyprland-layouts"
 
 [[entries]]
 text = "Miscellaneous"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.misc.png"
 keywords = ["misc", "logo", "splash", "wallpaper"]
 value = "config-file:hyprland-misc"
 
 [[entries]]
 text = "Input"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.keyboard.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.input.png"
 keywords = ["input", "keyboard", "layout", "repeat rate", "repeat delay", "numlock", "touchpad", "mouse", "pointer", "sensitivity", "acceleration", "natural scroll", "tap to click"]
 value = "config-file:hyprland-input"
 
 [[entries]]
 text = "Window rules"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.windowrules.png"
 keywords = ["windowrules", "floating", "windows", "installer"]
 value = "config-file:hyprland-windowrules"
 
@@ -81,10 +81,3 @@ text = "Keybindings"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.keyboard.png"
 keywords = ["keybindings", "bind", "shortcuts", "media keys"]
 value = "config-file:hyprland-keybindings"
-
-[[entries]]
-text = "Back"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
-keywords = ["back", "return", "cancel"]
-submenu = "control-setup"
-value = "control-setup"

@@ -4,7 +4,7 @@
 name = "control-setup-elephant"
 name_pretty = "Elephant"
 description = "Native Walker menu definitions"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.learn.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.elephant.png"
 parent = "control-setup"
 fixed_order = true
 hide_from_providerlist = true
@@ -12,7 +12,7 @@ action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "System Control menu"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.png"
 keywords = ["elephant", "control center", "menu", "toml"]
 value = "config-file:elephant-control-center"
 
@@ -21,10 +21,3 @@ text = "Theme selector menu"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
 keywords = ["elephant", "theme", "menu", "toml"]
 value = "config-file:elephant-theme-selector"
-
-[[entries]]
-text = "Back"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
-keywords = ["back", "return", "cancel"]
-submenu = "control-setup"
-value = "control-setup"

@@ -70,7 +70,7 @@ power_action() {
 
 case "$action" in
     launcher)
-        exec "$SCRIPT_DIR/open-launcher"
+        exec "$SCRIPT_DIR/open-launcher" --from-menu
         ;;
     install-packages)
         launcher="$HOME/.local/share/znertia/znertia-installer/bin/znertia-installer-window"

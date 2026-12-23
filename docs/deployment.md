@@ -137,10 +137,12 @@ deleting anything to force convergence.
 - APT runtime packages and user-local runtimes are declared separately in
   `bootstrap/upstream.toml`.
 - Build/test-only packages are not runtime dependencies.
-- Waybar, foot, mako, swaybg, and Neovim come from Debian packages on a clean
-  system; Walker, Elephant, Elephant providers, LocalSend runtime, Satty,
+- Waybar, foot, mako, and swaybg come from Debian packages on a clean system;
+  Walker, Elephant, Elephant providers, Neovim, LocalSend runtime, Satty,
   bluetui, nmrs-tui, and the CaskaydiaCove and JetBrainsMono Nerd Fonts are
-  user-local.
+  user-local pinned runtimes. Neovim is not installed from Debian at all: the
+  managed `~/.local/bin/nvim` wrapper shadows any system copy and resolves to
+  the verified runtime (currently 0.13.0).
 - User-local runtimes are versioned in place:
   `~/.local/share/walker-runtime/<version>`,
   `~/.local/share/elephant/<version>`, and

@@ -12,11 +12,14 @@ colour. It is **not** an application-icon provider: Walker's native
 ├── README.md                     this document
 ├── LICENSES/
 │   ├── lucide-ISC.txt            upstream Lucide notice (verbatim)
-│   └── feather-MIT.txt           Feather-derived icon notice
+│   ├── feather-MIT.txt           Feather-derived icon notice
+│   └── hyprland-logo-NOTICE.txt  Hyprland logo source/trademark notice
 ├── assets/lucide/
 │   ├── system/                   network, audio, battery, CPU, memory, ...
-│   ├── actions/                  power, install, remove, update, navigation, ...
+│   ├── actions/                  power, install, remove, update, setup files, ...
 │   └── menus/                    apps, trigger, style, setup, learn, ...
+├── assets/brand/
+│   └── hyprland.svg              official Hyprland logo mark (theme-tinted)
 ├── registry/icons.toml           semantic IDs -> official assets + roles
 ├── adapters/
 │   ├── waybar/waybar-icon        stateful Waybar image-module adapter
@@ -36,8 +39,10 @@ colour. It is **not** an application-icon provider: Walker's native
 └── current -> nord|everforest    stable path consumed by components
 ```
 
-Source assets are unmodified official Lucide SVGs. Generated PNGs are
-disposable, theme-tinted 24×24 RGBA adapters with transparent backgrounds.
+Most source assets are unmodified official Lucide SVGs. Brand marks such as the
+Hyprland logo are vendored as monochrome `currentColor` SVGs and tinted from the
+active palette like interface icons. Generated PNGs are disposable, theme-tinted
+24×24 RGBA adapters with transparent backgrounds.
 
 ## Provenance and licence
 
@@ -48,12 +53,18 @@ disposable, theme-tinted 24×24 RGBA adapters with transparent backgrounds.
 - Licence: **ISC**, Copyright (c) 2026 Lucide Icons and Contributors
 - Derived icons: several Lucide icons come from Feather; the MIT notice for
   Copyright (c) 2013-present Cole Bemis is retained in `LICENSES/feather-MIT.txt`.
+- Brand mark: `assets/brand/hyprland.svg` is derived from the Hyprland logo in
+  `hyprwm/Hyprland` (`assets/logo/header.svg`); upstream logo files are ARR and
+  subject to the Hyprland trademark usage policy, retained in
+  `LICENSES/hyprland-logo-NOTICE.txt`.
 
-Only the icons actually used by this desktop were vendored (50 SVGs). The full
-collection was not downloaded. Official SVGs use `viewBox="0 0 24 24"`,
-`fill="none"`, `stroke="currentColor"`, `stroke-width="2"` and remain the
-geometry baseline. Generated files add a provenance/licence XML comment and
-replace `currentColor` with a palette colour; geometry is not changed.
+Only the icons actually used by this desktop were vendored (63 Lucide SVGs and
+one brand SVG). The full collection was not downloaded. Official Lucide SVGs
+use `viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`,
+`stroke-width="2"` and remain the geometry baseline. Brand SVGs use a 24×24
+viewBox and `fill="currentColor"`. Generated files add a provenance/licence XML
+comment and replace `currentColor` with a palette colour; geometry is not
+changed.
 
 ## Registry
 
@@ -73,9 +84,14 @@ states = {
 [icons."menu.apps"]
 asset = "menus/layout-grid.svg"
 role = "accent"
+
+[icons."menu.hyprland"]
+family = "brand"
+asset = "hyprland.svg"
+role = "accent"
 ```
 
-- `asset`: path relative to `assets/lucide/`.
+- `asset`: path relative to `assets/lucide/` (`assets/brand/` when `family = "brand"`).
 - `role`: `foreground`, `accent`, `muted`, `success`, `warning`, `error`, `info`.
   Each role maps to an existing theme-system palette key; no new palette schema.
 - `states`: optional map from semantic state to another registry ID.
@@ -147,6 +163,8 @@ use `foreground`/status roles to match the bar text language.
 1. Download only the needed official SVG at the pinned commit:
    `https://raw.githubusercontent.com/lucide-icons/lucide/164efbaf879fb29f55d88047efd49fc7725f53ab/icons/<name>.svg`
 2. Save it under `assets/lucide/{system,actions,menus}/<name>.svg`.
+   Brand marks go under `assets/brand/<name>.svg` with `family = "brand"`,
+   a 24×24 viewBox, `currentColor` paint, and an upstream notice in `LICENSES/`.
 3. Add a stable `[icons."<id>"]` entry to `registry/icons.toml`.
 4. For Walker, add or update the matching entry in `adapters/walker/menu-map.toml`.
 5. Run `iconctl validate && iconctl render nord && iconctl render everforest`.

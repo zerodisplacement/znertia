@@ -189,7 +189,7 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | GTK 4 | `~/.config/gtk-4.0/gtk.css` symlink | Window-scoped libadwaita custom properties and palette-derived `color-mix()` tints. New GTK 4 apps read them at startup. |
 | Nautilus | Explicit `window.nautilus-window` rules plus `gtk-theme=Adwaita-dark`, `color-scheme=prefer-dark` | Window, header bar, sidebar, file view, rows, selection, buttons, entries, popovers, dialogs and tooltips follow the palette. Relaunch Nautilus after a switch. Nautilus is never force-closed. |
 | Neovim | `~/.config/nvim/colors/theme-system.lua` symlink to `generated/nvim/theme-system.lua`; LazyVim sets `colorscheme = "theme-system"` | Core syntax, treesitter, LSP diagnostics and UI highlights use the active palette. A 1s watcher re-sources the generated colorscheme in running Neovim instances after a theme switch. |
-| Icons | `icons/` registry + renderer; `generated/icons/current` symlink | Lucide interface icons are tinted from the same palette during `set`/`prepare`/rollback. Native application artwork is not affected. See `icons/README.md`. |
+| Icons | `icons/` registry + renderer; `generated/icons/current` symlink | Lucide interface icons and vendored brand marks (Hyprland logo) are tinted from the same palette during `set`/`prepare`/rollback. Native application artwork is not affected. See `icons/README.md`. |
 
 ### Typography
 

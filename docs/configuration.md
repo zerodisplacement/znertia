@@ -22,7 +22,7 @@ are the standard `~/.local/share`, `~/.config`, and `~/.local/state`.
 │   ├── bin/                  # theme-engine.py and helpers
 │   ├── templates/            # rendered theme templates
 │   ├── themes/               # bundled Nord/Everforest wallpapers and defaults
-│   ├── icons/                # Lucide registry, assets, renderer
+│   ├── icons/                # Lucide + brand icon registry, assets, renderer
 │   ├── fonts/fonts.toml      # bundled font registry
 │   └── generated/            # generated CSS, foot/mako config, icons, wallpaper link
 ├── znertia-installer/        # ZNERTIA Software package manager TUI

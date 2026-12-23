@@ -1,8 +1,21 @@
 #!/bin/sh
 # Super + Space: application launcher (Walker's native desktopapplications provider).
+# Invoked with --from-menu from System Control -> Apps so Escape returns to
+# System Control. A direct Super + Space launcher leaves Escape to Walker's
+# clean top-level close binding so it closes immediately.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
+
+origin=launcher
+case "${1:-}" in
+    "") ;;
+    --from-menu) origin=launcher-menu ;;
+    *)
+        echo "open-launcher: unsupported argument: $1" >&2
+        exit 2
+        ;;
+esac
 
 refresh_graphical_env
 require_walker
@@ -13,16 +26,18 @@ walker_transition_lock || exit 0
 launch_token="$$-$(date +%s%N)"
 mkdir -p "$WALKER_STATE_DIR"
 printf '%s\n' "$launch_token" >"$WALKER_LAUNCH_TOKEN_FILE"
-set_walker_mode launcher
+set_walker_mode "$origin"
 
 # In-place provider switch when another Walker menu is visible; opens fresh
 # when hidden; same-provider activation toggles the launcher closed.
 walker --provider desktopapplications --placeholder Applications \
   --nohints --hideqa --width 460 --height 460 >/dev/null 2>&1 || true
 
-# Arm Escape only after Walker is actually visible as the launcher. Starting
-# the watcher earlier could reset a closed/toggled submap prematurely.
-if walker_is_visible && [ "$(walker_mode)" = launcher ]; then
+# Arm Escape-return only when the launcher came from Walker's menu. A direct
+# Super + Space launcher must close immediately on Escape, which Walker's own
+# top-level close binding already does without a submap or provider transition.
+if [ "$origin" = launcher-menu ] && walker_is_visible \
+    && [ "$(walker_mode)" = launcher-menu ]; then
     hyprctl dispatch submap walker-launcher >/dev/null 2>&1 || true
     "$SCRIPT_DIR/walker-submap-watcher" "$launch_token" >/dev/null 2>&1 &
 else

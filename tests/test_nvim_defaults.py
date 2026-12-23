@@ -64,12 +64,12 @@ class DefaultNvimConfigurationTests(unittest.TestCase):
         self.assertIn("neovim", runtimes)
         entry = runtimes["neovim"]
         self.assertEqual(entry["kind"], "binary-release")
-        self.assertEqual(entry["version"], "0.12.6")
+        self.assertEqual(entry["version"], "0.13.0")
         self.assertEqual(entry["command"], "nvim")
         self.assertEqual(entry["strip_components"], 1)
         self.assertEqual(
             entry["sha256"],
-            "474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87",
+            "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0",
         )
         self.assertEqual(entry["checksum"], entry["sha256"])
         self.assertFalse(entry["committed"])
@@ -85,6 +85,27 @@ class DefaultNvimConfigurationTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("{{HOME}}/.local/share/nvim-runtime/current/bin/nvim", wrapper)
+
+    def test_debian_neovim_is_not_installed_and_path_prefers_managed_wrapper(self) -> None:
+        with (REPO_ROOT / "bootstrap" / "upstream.toml").open("rb") as handle:
+            upstream = tomllib.load(handle)
+        self.assertNotIn("neovim", upstream["apt"]["runtime"])
+        env_conf = (
+            REPO_ROOT
+            / "src"
+            / "znertia"
+            / "config"
+            / "hyprland"
+            / "environment.conf"
+        ).read_text(encoding="utf-8")
+        path_line = next(
+            line for line in env_conf.splitlines() if line.startswith("env = PATH,")
+        )
+        self.assertLess(
+            path_line.index("{{HOME}}/.local/bin"),
+            path_line.index("/usr/bin"),
+        )
+        self.assertNotIn("nvim-linux-x86_64", path_line)
 
     def test_manifest_seeds_lazyvim_defaults_and_preserves_user_config(self) -> None:
         with MANIFEST.open("rb") as handle:

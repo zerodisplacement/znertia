@@ -4,7 +4,7 @@
 name = "control-setup-waybar"
 name_pretty = "Waybar"
 description = "Status bar layout and status scripts"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.system.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.waybar.png"
 parent = "control-setup"
 fixed_order = true
 hide_from_providerlist = true
@@ -12,19 +12,12 @@ action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 
 [[entries]]
 text = "Waybar configuration"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/setup.waybar-config.png"
 keywords = ["waybar", "config", "modules", "bar"]
 value = "config-file:waybar-config"
 
 [[entries]]
 text = "Network status script"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.wifi.png"
 keywords = ["waybar", "network", "script", "status"]
 value = "config-file:waybar-network-script"
-
-[[entries]]
-text = "Back"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
-keywords = ["back", "return", "cancel"]
-submenu = "control-setup"
-value = "control-setup"

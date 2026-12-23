@@ -123,6 +123,71 @@ asset = "menus/type.svg"
 role = "accent"
 
 [icons."menu.setup"]
+asset = "menus/settings.svg"
+role = "accent"
+
+[icons."menu.hyprland"]
+family = "brand"
+asset = "hyprland.svg"
+role = "accent"
+
+[icons."menu.waybar"]
+asset = "menus/panel-top.svg"
+role = "accent"
+
+[icons."menu.walker"]
+asset = "menus/search.svg"
+role = "accent"
+
+[icons."menu.elephant"]
+asset = "menus/layers.svg"
+role = "accent"
+
+[icons."setup.entrypoint"]
+asset = "actions/file-cog.svg"
+role = "accent"
+
+[icons."setup.monitors"]
+asset = "menus/monitor.svg"
+role = "accent"
+
+[icons."setup.autostart"]
+asset = "actions/rocket.svg"
+role = "accent"
+
+[icons."setup.environment"]
+asset = "actions/variable.svg"
+role = "accent"
+
+[icons."setup.appearance"]
+asset = "actions/paintbrush.svg"
+role = "accent"
+
+[icons."setup.animations"]
+asset = "actions/sparkles.svg"
+role = "accent"
+
+[icons."setup.layouts"]
+asset = "menus/layout-dashboard.svg"
+role = "accent"
+
+[icons."setup.misc"]
+asset = "menus/ellipsis.svg"
+role = "accent"
+
+[icons."setup.input"]
+asset = "menus/mouse.svg"
+role = "accent"
+
+[icons."setup.windowrules"]
+asset = "actions/app-window.svg"
+role = "accent"
+
+[icons."setup.waybar-config"]
+asset = "actions/sliders-horizontal.svg"
+role = "accent"
+
+[icons."setup.helpers"]
 asset = "menus/wrench.svg"
 role = "accent"
 

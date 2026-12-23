@@ -1,18 +1,24 @@
 #!/bin/sh
-# Non-consuming Hyprland Escape handler. Escape in the application launcher
-# opens System Control Center through the same clean close/wait/reopen path as
-# Super + Alt + Space; every other Escape is untouched.
+# Hyprland Escape handler for the menu-origin launcher submap.
+# Escape in a launcher opened from System Control -> Apps switches the visible
+# Walker provider back in place to System Control. A direct Super + Space
+# launcher never arms this submap (Walker closes itself on Escape); if a stale
+# submap still fires for a direct launcher, close it immediately.
 set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$SCRIPT_DIR/system-control-lib"
 
 refresh_graphical_env
+mode=$(walker_mode)
 
-if [ "$(walker_mode)" != launcher ]; then
-    # A stale launcher submap must never swallow Escape elsewhere.
-    hyprctl dispatch submap reset >/dev/null 2>&1 || true
-    exit 0
-fi
+case "$mode" in
+    launcher-menu|launcher) ;;
+    *)
+        # A stale launcher submap must never swallow Escape elsewhere.
+        hyprctl dispatch submap reset >/dev/null 2>&1 || true
+        exit 0
+        ;;
+esac
 
 if ! walker_is_visible; then
     # The launcher may already have closed just before its watcher reset the
@@ -32,15 +38,23 @@ if command -v flock >/dev/null 2>&1; then
     fi
 fi
 
-# Invalidate the launcher watcher, leave the launcher submap, then switch the
-# visible Walker provider in place to System Control. This is a single clean
-# CLI provider activation (not an async menus:parent update), so it is instant
-# and cannot mix old/new list state or race rapid Escape repeats.
+# Invalidate the launcher watcher and leave the launcher submap before either
+# closing or switching providers.
 rm -f "$WALKER_LAUNCH_TOKEN_FILE"
 hyprctl dispatch submap reset >/dev/null 2>&1 || true
 if command -v flock >/dev/null 2>&1; then
     # Closing FD 8 releases the lock without spawning `flock -u`.
     exec 8>&- 2>/dev/null || true
 fi
+
+if [ "$mode" = launcher ]; then
+    # Direct Super + Space launcher: close immediately, no provider switch.
+    walker -q >/dev/null 2>&1 || true
+    exit 0
+fi
+
+# Menu-origin launcher: return in place to System Control Center. This is a
+# single synchronous CLI provider activation (never an async menus:parent
+# update), so rapid Escape presses cannot mix old and new menu results.
 open_walker_provider control-center menus:control-center "System Control" \
   --width 460 --height 460

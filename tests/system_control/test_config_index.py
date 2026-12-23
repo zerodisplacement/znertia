@@ -124,14 +124,13 @@ class SetupMenuTests(unittest.TestCase):
         problems = tool.write_menus(index, MENUS_ROOT, "{{CORE_HOME}}", check=True)
         self.assertEqual(problems, [])
 
-    def test_setup_menus_have_explicit_back_and_escape_closes_walker(self) -> None:
+    def test_setup_menus_have_no_back_entries_and_escape_closes_walker(self) -> None:
         menu = load_toml(MENUS_ROOT / "control-center.toml")
         setup_entries = [entry for entry in menu["entries"] if entry.get("text") == "Setup"]
         self.assertEqual(len(setup_entries), 1)
         self.assertEqual(setup_entries[0]["submenu"], "control-setup")
         setup = load_toml(MENUS_ROOT / "control-setup.toml")
-        self.assertEqual(setup["entries"][-1]["text"], "Back")
-        self.assertEqual(setup["entries"][-1]["submenu"], "control-center")
+        self.assertNotIn("Back", [entry.get("text") for entry in setup["entries"]])
         walker = load_toml(WALKER_CONFIG)
         self.assertIn("Escape", walker["keybinds"]["close"])
         actions = walker["providers"]["actions"]
@@ -146,8 +145,7 @@ class SetupMenuTests(unittest.TestCase):
             if len(category["files"]) == 1:
                 continue
             generated = load_toml(MENUS_ROOT / ("control-setup-" + category["id"] + ".toml"))
-            self.assertEqual(generated["entries"][-1]["text"], "Back")
-            self.assertEqual(generated["entries"][-1]["submenu"], "control-setup")
+            self.assertNotIn("Back", [entry.get("text") for entry in generated["entries"]])
 
 
 class ConfigActionTests(unittest.TestCase):

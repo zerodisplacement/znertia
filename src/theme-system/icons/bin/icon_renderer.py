@@ -36,10 +36,15 @@ CONFIG_HOME = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config
 CORE_ROOT = DATA_HOME / "znertia"
 THEME_ROOT = CORE_ROOT / "theme-system"
 USER_THEME_ROOT = CONFIG_HOME / "theme-system"
+# Keep the legacy single-tree live layout (~/.config/theme-system) working
+# until it is migrated to ~/.local/share/znertia/theme-system.
+if not (THEME_ROOT / "icons").is_dir() and (USER_THEME_ROOT / "icons").is_dir():
+    THEME_ROOT = USER_THEME_ROOT
 ICON_ROOT = THEME_ROOT / "icons"
 REGISTRY_FILE = ICON_ROOT / "registry" / "icons.toml"
 MENU_MAP_FILE = ICON_ROOT / "adapters" / "walker" / "menu-map.toml"
 ASSET_ROOT = ICON_ROOT / "assets" / "lucide"
+BRAND_ASSET_ROOT = ICON_ROOT / "assets" / "brand"
 GENERATED_ROOT = THEME_ROOT / "generated" / "icons"
 CURRENT_LINK = GENERATED_ROOT / "current"
 ELEPHANT_MENUS = CONFIG_HOME / "elephant" / "menus"
@@ -59,7 +64,8 @@ ROLE_PATHS: dict[str, tuple[str, str]] = {
     "info": ("status", "info"),
 }
 
-RESERVED_ICON_KEYS = {"asset", "role", "states", "description"}
+RESERVED_ICON_KEYS = {"asset", "role", "states", "description", "family"}
+ICON_FAMILIES = {"lucide", "brand"}
 
 
 class IconError(Exception):
@@ -92,6 +98,37 @@ def load_palette(theme: str) -> dict[str, dict[str, str]]:
     return palette
 
 
+def icon_family(entry: dict[str, Any]) -> str:
+    family = entry.get("family", "lucide")
+    return family if isinstance(family, str) else ""
+
+
+def asset_root(family: str) -> pathlib.Path:
+    if family == "lucide":
+        return ASSET_ROOT
+    if family == "brand":
+        return BRAND_ASSET_ROOT
+    raise IconError(f"unknown icon family {family!r}")
+
+
+def asset_path(entry: dict[str, Any], icon_id: str) -> pathlib.Path:
+    family = icon_family(entry)
+    if family not in ICON_FAMILIES:
+        raise IconError(f"{icon_id}: unknown icon family {family!r}")
+    asset = entry.get("asset")
+    if not isinstance(asset, str) or not asset:
+        raise IconError(f"{icon_id}: missing asset")
+    root = asset_root(family)
+    target = root / asset
+    if not target.is_file():
+        raise IconError(f"{icon_id}: missing asset file {target}")
+    try:
+        target.resolve().relative_to(root.resolve())
+    except ValueError as exc:
+        raise IconError(f"{icon_id}: asset escapes {root}: {asset}") from exc
+    return target
+
+
 def validate_registry() -> dict[str, Any]:
     """Validate registry structure, assets, aliases and menu mappings."""
     registry = load_registry()
@@ -111,14 +148,7 @@ def validate_registry() -> dict[str, Any]:
     for icon_id, entry in sorted(icons.items()):
         if not isinstance(entry, dict):
             raise IconError(f"{icon_id}: icon entry must be a table")
-        asset = entry.get("asset")
-        if not isinstance(asset, str) or not asset:
-            raise IconError(f"{icon_id}: missing asset")
-        target = ASSET_ROOT / asset
-        if not target.is_file():
-            raise IconError(f"{icon_id}: missing asset file {target}")
-        if target.resolve().parent not in {p.resolve() for p in ASSET_ROOT.rglob("*") if p.is_dir()}:
-            raise IconError(f"{icon_id}: asset escapes {ASSET_ROOT}: {asset}")
+        target = asset_path(entry, icon_id)
         role = entry.get("role", "foreground")
         if role not in ROLE_PATHS:
             raise IconError(f"{icon_id}: unknown role {role!r}")
@@ -159,11 +189,15 @@ def validate_registry() -> dict[str, Any]:
                     )
 
     for icon_id, entry in sorted(icons.items()):
-        validate_svg(ASSET_ROOT / entry["asset"], icon_id)
+        target = asset_path(entry, icon_id)
+        if icon_family(entry) == "brand":
+            validate_brand_svg(target, icon_id)
+        else:
+            validate_svg(target, icon_id)
     return registry
 
 
-def validate_svg(path: pathlib.Path, label: str) -> None:
+def _validate_safe_svg(path: pathlib.Path, label: str) -> ET.Element:
     try:
         root = ET.parse(path).getroot()
     except (OSError, ET.ParseError) as exc:
@@ -171,22 +205,41 @@ def validate_svg(path: pathlib.Path, label: str) -> None:
     if root.tag != "{http://www.w3.org/2000/svg}svg":
         raise IconError(f"{label}: {path} is not an SVG document")
     if root.get("viewBox") != "0 0 24 24":
-        raise IconError(f"{label}: {path} does not use the Lucide 24x24 viewBox")
+        raise IconError(f"{label}: {path} does not use a 24x24 viewBox")
+    for node in root.iter():
+        if node.tag in {
+            "{http://www.w3.org/2000/svg}script",
+            "{http://www.w3.org/2000/svg}image",
+            "{http://www.w3.org/2000/svg}style",
+        }:
+            raise IconError(f"{label}: {path} contains unsupported embedded content")
+        for key in node.attrib:
+            if key.endswith("}href") or key == "href":
+                raise IconError(f"{label}: {path} contains external references")
+        for key in ("fill", "stroke"):
+            value = node.get(key, "")
+            if "url(" in value.lower():
+                raise IconError(f"{label}: {path} contains an external paint reference")
+    return root
+
+
+def validate_svg(path: pathlib.Path, label: str) -> None:
+    """Validate an official Lucide stroke icon."""
+    root = _validate_safe_svg(path, label)
     if root.get("fill") != "none":
         raise IconError(f"{label}: {path} does not use Lucide fill=none")
     if root.get("stroke") != "currentColor":
         raise IconError(f"{label}: {path} does not use currentColor")
     if root.get("stroke-width") != "2":
         raise IconError(f"{label}: {path} does not use Lucide stroke-width=2")
-    for node in root.iter():
-        if node.tag in {
-            "{http://www.w3.org/2000/svg}script",
-            "{http://www.w3.org/2000/svg}image",
-        }:
-            raise IconError(f"{label}: {path} contains unsupported embedded content")
-        for key in node.attrib:
-            if key.endswith("}href") or key == "href":
-                raise IconError(f"{label}: {path} contains external references")
+
+
+def validate_brand_svg(path: pathlib.Path, label: str) -> None:
+    """Validate a vendored monochrome brand mark tinted through currentColor."""
+    _validate_safe_svg(path, label)
+    source = path.read_text(encoding="utf-8")
+    if 'fill="currentColor"' not in source and 'stroke="currentColor"' not in source:
+        raise IconError(f"{label}: {path} does not use currentColor")
 
 
 def role_color(palette: dict[str, dict[str, str]], role: str) -> str:
@@ -200,16 +253,26 @@ def role_color(palette: dict[str, dict[str, str]], role: str) -> str:
     return color
 
 
-def tint_svg(path: pathlib.Path, color: str, icon_id: str, version: str) -> str:
+def tint_svg(path: pathlib.Path, color: str, icon_id: str, version: str, *, family: str = "lucide") -> str:
     source = path.read_text(encoding="utf-8")
-    if 'stroke="currentColor"' not in source:
-        raise IconError(f"{icon_id}: cannot theme {path}: no stroke=currentColor")
+    has_stroke = 'stroke="currentColor"' in source
+    has_fill = 'fill="currentColor"' in source
+    if not has_stroke and not has_fill:
+        raise IconError(f"{icon_id}: cannot theme {path}: no currentColor paint")
     tinted = source.replace('stroke="currentColor"', f'stroke="{color}"')
-    provenance = (
-        f"<!-- Generated from Lucide {version}, asset "
-        f"{path.relative_to(ASSET_ROOT).as_posix()}. "
-        "ISC (c) Lucide Icons and Contributors. -->"
-    )
+    tinted = tinted.replace('fill="currentColor"', f'fill="{color}"')
+    if family == "brand":
+        provenance = (
+            f"<!-- Generated from brand asset {path.relative_to(BRAND_ASSET_ROOT).as_posix()}. "
+            "Hyprland logo mark (hyprwm/Hyprland); upstream logo files are ARR and "
+            "subject to the Hyprland trademark usage policy. -->"
+        )
+    else:
+        provenance = (
+            f"<!-- Generated from Lucide {version}, asset "
+            f"{path.relative_to(ASSET_ROOT).as_posix()}. "
+            "ISC (c) Lucide Icons and Contributors. -->"
+        )
     return provenance + "\n" + tinted
 
 
@@ -266,11 +329,14 @@ def current_theme() -> str | None:
         target = CURRENT_LINK.resolve().name
         if target in {"nord", "everforest"}:
             return target
-    state_file = STATE_HOME / "znertia" / "theme" / "state" / "current-theme"
-    if state_file.is_file():
-        value = state_file.read_text(encoding="utf-8").strip()
-        if value in {"nord", "everforest"}:
-            return value
+    for state_file in (
+        STATE_HOME / "znertia" / "theme" / "state" / "current-theme",
+        THEME_ROOT / "state" / "current-theme",
+    ):
+        if state_file.is_file():
+            value = state_file.read_text(encoding="utf-8").strip()
+            if value in {"nord", "everforest"}:
+                return value
     return None
 
 
@@ -345,9 +411,9 @@ def theme_ready(theme: str) -> bool:
         return False
     for icon_id, item in icons.items():
         color = role_color(palette, str(item.get("role", "foreground")))
-        source = ASSET_ROOT / item["asset"]
+        source = asset_path(item, icon_id)
         expected = hashlib.sha256(
-            tint_svg(source, color, icon_id, version).encode("utf-8")
+            tint_svg(source, color, icon_id, version, family=icon_family(item)).encode("utf-8")
         ).hexdigest()
         if svg_digests.get(icon_id) != expected:
             return False
@@ -383,8 +449,8 @@ def render_theme(theme: str) -> list[pathlib.Path]:
         jobs: list[tuple[str, pathlib.Path, pathlib.Path]] = []
         for icon_id, entry in sorted(icons.items()):
             color = role_color(palette, str(entry.get("role", "foreground")))
-            source = ASSET_ROOT / entry["asset"]
-            svg_text = tint_svg(source, color, icon_id, version)
+            source = asset_path(entry, icon_id)
+            svg_text = tint_svg(source, color, icon_id, version, family=icon_family(entry))
             svg_path = temp_dir / f"{icon_id}.svg"
             png_path = temp_dir / f"{icon_id}.png"
             atomic_write_text(svg_path, svg_text)

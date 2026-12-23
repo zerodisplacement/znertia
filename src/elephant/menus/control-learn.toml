@@ -36,10 +36,3 @@ text = "Migration notes"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
 keywords = ["walker", "migration", "readme"]
 value = "doc:migration"
-
-[[entries]]
-text = "Back"
-icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.cancel.png"
-keywords = ["back", "return", "cancel"]
-submenu = "control-center"
-value = "control-center"

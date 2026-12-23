@@ -74,7 +74,6 @@ runtime = [
     "lsb-release",
     "mako-notifier",
     "nautilus",
-    "neovim",
     "network-manager",
     "p7zip-full",
     "packagekit",
@@ -140,16 +139,16 @@ optional = []
 [[runtime]]
 name = "neovim"
 kind = "binary-release"
-version = "0.12.6"
+version = "0.13.0"
 install_root = "~/.local/share/nvim-runtime"
 current_link = "~/.local/share/nvim-runtime/current"
 command = "nvim"
 binary = "nvim"
 source = "upstream-release"
 license = "Apache-2.0"
-url = "https://github.com/neovim/neovim/releases/download/v0.12.6/nvim-linux-x86_64.tar.gz"
-sha256 = "474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87"
-checksum = "474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87"
+url = "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz"
+sha256 = "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
+checksum = "c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0"
 archive = "nvim-linux-x86_64.tar.gz"
 strip_components = 1
 committed = false
@@ -224,16 +223,16 @@ committed = false
 [[runtime]]
 name = "satty"
 kind = "single-binary"
-version = "0.23.0"
+version = "0.23.1"
 install_root = "~/.local/share/satty"
 current_link = "~/.local/share/satty/current"
 command = "satty"
 binary = "satty"
 source = "upstream-release"
 license = "MPL-2.0"
-url = "https://github.com/Satty-org/Satty/releases/download/v0.23.0/satty-x86_64-unknown-linux-gnu.tar.gz"
-sha256 = "96bb0951186a86544d6815db88d89895a0f90927431b0a54dbc3d2da2785c1c2"
-checksum = "96bb0951186a86544d6815db88d89895a0f90927431b0a54dbc3d2da2785c1c2"
+url = "https://github.com/Satty-org/Satty/releases/download/v0.23.1/satty-x86_64-unknown-linux-gnu.tar.gz"
+sha256 = "a1de4d34489c6ca4b7b64f40e7dde48c8c2fb8d036b4a31f1e27bf8db97aaeae"
+checksum = "a1de4d34489c6ca4b7b64f40e7dde48c8c2fb8d036b4a31f1e27bf8db97aaeae"
 archive = "satty-x86_64-unknown-linux-gnu.tar.gz"
 committed = false
 notes = "Screenshot annotation editor; Debian 13 does not package satty, so it follows the pinned user-local runtime strategy."
@@ -257,15 +256,15 @@ notes = "Bluetooth TUI launched from Walker and the Waybar Bluetooth module."
 [[runtime]]
 name = "nmrs-tui"
 kind = "raw-binary"
-version = "0.1.1"
+version = "0.2.0"
 install_root = "~/.local/share/nmrs-tui"
 current_link = "~/.local/share/nmrs-tui/current"
 command = "nmrs-tui"
 source = "upstream-release"
 license = "GPL-3.0-only"
-url = "https://github.com/y2w8/nmrs-tui/releases/download/v0.1.1/nmrs-tui-x86_64-linux"
-sha256 = "4ed92b90adac77df86672cd19dc4e06dac99ef7f135f158ae26a1982fc2a42dd"
-checksum = "4ed92b90adac77df86672cd19dc4e06dac99ef7f135f158ae26a1982fc2a42dd"
+url = "https://github.com/y2w8/nmrs-tui/releases/download/v0.2.0/nmrs-tui-x86_64-linux"
+sha256 = "cf7e4c3ea8df3da3b72178c832f6daf6cf4d80e155a14c1270d7f156e276c5fa"
+checksum = "cf7e4c3ea8df3da3b72178c832f6daf6cf4d80e155a14c1270d7f156e276c5fa"
 archive = "nmrs-tui-x86_64-linux"
 committed = false
 notes = "NetworkManager Wi-Fi TUI launched from Walker and the Waybar network module."
@@ -369,7 +368,7 @@ names = [
 items = [
     "Debian waybar 0.12.0 is used on a clean system; the audited desktop used 0.16.0.",
     "Debian foot, mako, and swaybg are used instead of the audited user-local builds; the theme engine adapts its generated config to the installed foot dialect.",
-    "Neovim is a pinned user-local runtime (0.12.6) because Debian 13 ships 0.10.x while the pinned LazyVim starter requires Neovim >= 0.11.2.",
+    "Neovim is a pinned user-local runtime (0.13.0) because Debian 13 ships 0.10.x while the pinned LazyVim starter requires Neovim >= 0.11.2.",
     "Waybar network/Bluetooth actions and Walker Trigger launch nmrs-tui and bluetui with nmtui/bluetoothctl fallbacks.",
     "Graphical login is greetd + gtkgreet under cage; Stage E owns /etc/greetd and does not configure autologin.",
     "The greeter uses the active theme-system font rendered into /etc/greetd/znertia-greeter.css; rerun the login stage after changing fonts to refresh system-owned greeter assets.",

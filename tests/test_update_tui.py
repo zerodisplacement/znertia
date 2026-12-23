@@ -29,8 +29,8 @@ def test_first_frame_is_simple_and_rendered_without_io() -> None:
     frame = tui.render_frame(view, 110, 36)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
     assert "ZNERTIA" in text
-    assert "SYSTEM UPDATE" in text
-    assert text.lower().count("system update") == 1
+    assert "UPDATE" in text
+    assert text.lower().count("system update") == 0
     assert "Update ZNERTIA" in text
     assert "Branch" in text
     assert "main" in text
@@ -58,7 +58,7 @@ def test_default_screen_uses_existing_theme_without_exposing_update_phases() -> 
     tui = load_tui()
     frame = tui.render_frame(tui.View(), 110, 36)
     text = "\n".join(frame)
-    assert "ZNERTIA" in text and "SYSTEM UPDATE" in text
+    assert "ZNERTIA" in text and "UPDATE" in text
     assert "Updates ZNERTIA and Debian packages." in text
     assert "Update ZNERTIA" in text
     assert "Switch branch" in text
@@ -143,7 +143,7 @@ def test_narrow_render_and_revision_shortening() -> None:
     frame = tui.render_frame(view, 72, 24)
     text = "\n".join(line.rstrip() for line in frame if line.strip())
     assert "ZNERTIA" in text
-    assert "SYSTEM UPDATE" in text
+    assert "UPDATE" in text
     assert "Update available" in text
     assert "Update ZNERTIA" in text
     assert all(len(line) <= 72 for line in frame)
@@ -514,3 +514,59 @@ def test_update_button_starts_one_combined_update_without_review_modal() -> None
     assert view.result.startswith("Everything is up to date")
     frame = "\n".join(tui.render_frame(view, 110, 36))
     assert "Everything is up to date" in frame
+
+
+def test_default_mode_uses_clean_landing_then_hands_off_to_live(monkeypatch: Any) -> None:
+    tui = load_tui()
+    import io
+
+    class TTY(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    calls: list[Any] = []
+    monkeypatch.setattr(tui, "_make_engine", lambda: object())
+    monkeypatch.setattr(
+        tui,
+        "run_tui",
+        lambda engine, **kwargs: calls.append(("landing", kwargs)) or tui.TUI_LIVE_REQUESTED,
+    )
+    monkeypatch.setattr(
+        tui,
+        "_LIVE",
+        type(
+            "LiveStub",
+            (),
+            {"run_live": staticmethod(lambda engine, theme=None: calls.append(("live", theme)) or 0)},
+        ),
+    )
+    monkeypatch.setattr(tui.shutil, "which", lambda name: "/usr/bin/git" if name == "git" else None)
+    monkeypatch.setattr(tui.sys, "stdin", TTY())
+    monkeypatch.setattr(tui.sys, "stdout", TTY())
+    code = tui.main([])
+    assert code == 0
+    assert calls[0] == ("landing", {"handoff_live": True})
+    assert calls[1] == ("live", tui._THEME)
+
+
+def test_default_landing_cancel_does_not_start_live(monkeypatch: Any) -> None:
+    tui = load_tui()
+    import io
+
+    class TTY(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    calls: list[Any] = []
+    monkeypatch.setattr(tui, "_make_engine", lambda: object())
+    monkeypatch.setattr(tui, "run_tui", lambda engine, **kwargs: calls.append("landing") or 0)
+    monkeypatch.setattr(
+        tui,
+        "_LIVE",
+        type("LiveStub", (), {"run_live": staticmethod(lambda *a, **k: calls.append("live") or 0)}),
+    )
+    monkeypatch.setattr(tui.shutil, "which", lambda name: "/usr/bin/git")
+    monkeypatch.setattr(tui.sys, "stdin", TTY())
+    monkeypatch.setattr(tui.sys, "stdout", TTY())
+    assert tui.main([]) == 0
+    assert calls == ["landing"]

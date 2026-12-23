@@ -28,7 +28,8 @@ from typing import Any, Sequence
 REPO_NAME = "zerodisplacement/znertia"
 CHANNELS = ("main", "develop")
 REPO_REF = "main"
-PROGRAM_TITLE = "ZNERTIA / SYSTEM UPDATE"
+PROGRAM_TITLE = "ZNERTIA / UPDATE"
+TUI_LIVE_REQUESTED = 2
 
 # Locate the installed checkout only to import ZNERTIA's shared deployment
 # package. UpdateEngine itself fetches a verified temporary checkout; it never
@@ -395,7 +396,7 @@ def _paint_too_small(surface: Any, width: int, height: int) -> None:
 
 def _paint_header(surface: Any, view: View, width: int) -> None:
     surface.put(1, 2, "ZNERTIA", "window_accent", True)
-    surface.put(1, 11, "SYSTEM UPDATE", "window_subtle", True)
+    surface.put(1, 10, "UPDATE", "window_subtle", True)
     right = width - 3
     if view.busy:
         label = "Updating…" if (view.status or "").upper() == "APPLYING" else "Checking…"
@@ -869,7 +870,7 @@ def _drain_events(view: View, events: queue.Queue[tuple[str, Any]]) -> None:
             view.result = "Update was not applied; recovery was attempted."
 
 
-def run_tui(engine: UpdateEngine) -> int:
+def run_tui(engine: UpdateEngine, *, handoff_live: bool = False) -> int:
     view = View(
         installed_revision=engine.installed_revision(),
         last_successful_update=engine.last_successful_update(),
@@ -879,6 +880,14 @@ def run_tui(engine: UpdateEngine) -> int:
     )
 
     def curses_main(screen: Any) -> int:
+        def request_update() -> bool:
+            if view.busy:
+                return False
+            if handoff_live:
+                return True
+            _start_update(view, events, engine)
+            return False
+
         try:
             curses.curs_set(0)
         except curses.error:
@@ -985,7 +994,8 @@ def run_tui(engine: UpdateEngine) -> int:
                         elif not view.busy:
                             top, left, bottom, right = update_box
                             if top <= mouse_y <= bottom and left <= mouse_x <= right:
-                                _start_update(view, events, engine)
+                                if request_update():
+                                    return TUI_LIVE_REQUESTED
                             else:
                                 top, left, bottom, right = branch_box
                                 if top <= mouse_y <= bottom and left <= mouse_x <= right:
@@ -1044,7 +1054,8 @@ def run_tui(engine: UpdateEngine) -> int:
             elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
                 _switch_channel(view, engine)
             elif key in (10, 13, curses.KEY_ENTER):
-                _start_update(view, events, engine)
+                if request_update():
+                    return TUI_LIVE_REQUESTED
             # `timeout(100)` keeps progress responsive without a busy loop.
             time.sleep(0.001)
 
@@ -1145,9 +1156,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     if args.tui:
         return run_tui(engine)
-    if _LIVE is not None:
+    if args.terminal:
+        if _LIVE is not None:
+            return _LIVE.run_live(engine, theme=_THEME)
+        return run_tui(engine)
+    # Default: clean landing panel; pressing Update ZNERTIA (or Enter / click)
+    # leaves curses and starts the live terminal transaction stream.
+    outcome = run_tui(engine, handoff_live=True)
+    if outcome == TUI_LIVE_REQUESTED and _LIVE is not None:
         return _LIVE.run_live(engine, theme=_THEME)
-    return run_tui(engine)
+    if outcome == TUI_LIVE_REQUESTED:
+        return run_tui(engine)
+    return outcome
 
 
 if __name__ == "__main__":

@@ -625,6 +625,16 @@ class UpdateEngine:
             raise UpdateError(f"unsupported update state schema in {self.state_path}")
         return state
 
+    def _install_marker(self) -> dict[str, Any]:
+        """Read the root-owned install markers if readable; unprivileged callers may get {}."""
+        try:
+            data = json.loads(
+                Path("/var/lib/znertia/install.json").read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
     def _save_state(self, state: Mapping[str, Any]) -> None:
         payload = dict(state)
         revisions = payload.get("installed_revisions")
@@ -1594,21 +1604,12 @@ class UpdateEngine:
             and item.get("channel", self.remote_ref) == self.remote_ref
         ]
         if not candidates:
-            # Branch explicitly on the installed filesystem: non-Btrfs roots
-            # (ext4/ext2/ext3/xfs/f2fs) never record a boot snapshot, and the
-            # user should hear *why* rollback does not exist here rather than
-            # a generic "nothing recorded" message.
-            installed_fs = ""
-            try:
-                marker = json.loads(
-                    Path("/var/lib/znertia/install.json").read_text(
-                        encoding="utf-8"
-                    )
-                )
-                if isinstance(marker, dict):
-                    installed_fs = str(marker.get("filesystem", "") or "")
-            except (OSError, ValueError):
-                pass
+            # Branch explicitly on the installed filesystem/profile: non-Btrfs,
+            # LUKS, and RAID roots never support the GRUB boot-rollback entry,
+            # and the user should hear *why* rollback does not exist here
+            # rather than a generic "nothing recorded" message.
+            marker = self._install_marker()
+            installed_fs = str(marker.get("filesystem", "") or "").strip().lower()
             if installed_fs and installed_fs != "btrfs":
                 raise UpdateError(
                     f"boot rollback is not available on a {installed_fs} root filesystem",
@@ -1616,6 +1617,24 @@ class UpdateEngine:
                         "Snapshot rollback requires a Btrfs root. Configuration "
                         "files from an interrupted update can still be restored "
                         "with 'recover'."
+                    ),
+                )
+            encryption = str(marker.get("encryption", "") or "").strip().lower()
+            if encryption not in {"", "none"}:
+                raise UpdateError(
+                    f"boot rollback is not available on {encryption}-encrypted roots",
+                    recovery=(
+                        "Use 'recover' for file-level restoration of configuration changes; "
+                        "LUKS boot entries are not generated for rollback."
+                    ),
+                )
+            raid = str(marker.get("raid_level", "") or "").strip().lower()
+            if raid not in {"", "none"}:
+                raise UpdateError(
+                    f"boot rollback is not available on {raid} RAID roots",
+                    recovery=(
+                        "Use 'recover' for file-level restoration of configuration changes; "
+                        "RAID boot entries are not generated for rollback."
                     ),
                 )
             raise UpdateError(

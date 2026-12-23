@@ -146,10 +146,13 @@ open_walker_provider() {
     walker_transition_lock || return 0
 
     set_walker_mode "$mode"
+    walker_transition_unlock
     # Walker switches providers in place when the visible provider differs
     # (is_stay_open_explicit_provider); only a same-provider activation toggles
     # closed via close_when_open. This avoids a slow close/reopen cycle and
     # stays deterministic because no async menus:parent/Elephant update runs.
+    # The lock is released before exec so a foreground Walker (service down)
+    # can never hold the transition lock for the whole UI session.
     exec walker --provider "$provider" --placeholder "$placeholder" \
         --nohints --hideqa "$@"
 }

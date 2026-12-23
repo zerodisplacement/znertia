@@ -77,9 +77,11 @@ source = "."
 strategy = "package"
 exclude = [
   ".git",
+  ".pytest_cache",
   "__pycache__",
   "tests",
   "docs",
+  "iso",
   ".github",
   "*.pyc",
   "*.pyo",

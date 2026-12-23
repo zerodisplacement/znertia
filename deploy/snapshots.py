@@ -259,11 +259,52 @@ class SnapshotManager:
             pass
         return ""
 
+    def _install_profile(self) -> dict[str, str]:
+        install_json = _read_json(self.state_dir / "install.json")
+        result: dict[str, str] = {}
+        for key, default in (
+            ("filesystem", ""),
+            ("encryption", "none"),
+            ("raid_level", "none"),
+        ):
+            value = str(install_json.get(key, default) or default).strip().lower()
+            result[key] = value or default
+        return result
+
+    def rollback_unavailable_reason(self) -> str:
+        """Human reason boot rollback is unavailable, or "" when supported.
+
+        The generated GRUB menuentry only knows how to search a plain Btrfs
+        filesystem UUID. LUKS roots hide that filesystem behind cryptsetup and
+        RAID1 roots require md assembly before GRUB can read Btrfs; scheduling
+        either entry could leave the next boot pointing at an unreadable root.
+        Refuse boot rollback there and keep file-level recovery available.
+        """
+        profile = self._install_profile()
+        filesystem = profile.get("filesystem", "") or self.root_filesystem()
+        if filesystem != "btrfs":
+            return f"root filesystem is {filesystem or 'unknown'}; boot rollback requires Btrfs"
+        encryption = profile.get("encryption", "none")
+        if encryption not in {"", "none"}:
+            return (
+                f"root is {encryption}-encrypted; boot rollback GRUB entries are "
+                "unsupported for encrypted roots"
+            )
+        raid = profile.get("raid_level", "none")
+        if raid not in {"", "none"}:
+            return (
+                f"root uses RAID level {raid}; boot rollback GRUB entries are "
+                "unsupported for RAID roots"
+            )
+        return ""
+
     def available(self) -> bool:
         # A present btrfs binary does not mean the root filesystem *is* Btrfs
-        # (ext4 installs also ship btrfs-progs). Require a Btrfs root first,
-        # then verify the tooling actually works.
+        # (ext4 installs also ship btrfs-progs). Require a supported Btrfs root
+        # first, then verify the tooling actually works.
         if self.root_filesystem() != "btrfs":
+            return False
+        if self.rollback_unavailable_reason():
             return False
         try:
             result = self.run(["btrfs", "--version"], None, 10.0)
@@ -508,6 +549,15 @@ class SnapshotManager:
     ) -> RollbackRequest:
         if not SNAPSHOT_NAME_RE.fullmatch(snapshot):
             raise SnapshotError(f"invalid snapshot name {snapshot!r}")
+        unsupported = self.rollback_unavailable_reason()
+        if unsupported:
+            raise SnapshotError(
+                f"boot rollback is unavailable: {unsupported}",
+                recovery=(
+                    "Use file-level recover for configuration changes, or "
+                    "reinstall/recover the system manually; no GRUB default was changed."
+                ),
+            )
         metadata = self._metadata()
         entry = metadata.get("snapshots", {}).get(snapshot)
         if not isinstance(entry, dict) or entry.get("status") != "ready":

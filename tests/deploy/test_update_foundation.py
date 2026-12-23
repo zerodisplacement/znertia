@@ -1039,6 +1039,103 @@ class SnapshotRollbackTests(unittest.TestCase):
             manager.schedule_rollback("znertia-txn1", rollback_id="abc123def457")
         self.assertIn("already scheduled", raised.exception.message)
 
+    def test_rollback_refused_for_luks_and_raid_roots(self) -> None:
+        manager = self.manager()
+        manager.create("znertia-txn1", transaction_id="txn1")
+        for marker, needle in (
+            ('{"filesystem": "btrfs", "encryption": "luks"}', "encrypted"),
+            ('{"filesystem": "btrfs", "raid_level": "raid1"}', "RAID"),
+        ):
+            with self.subTest(marker=marker):
+                _write(self.root / "var/lib/znertia/install.json", marker + "\n")
+                manager = self.manager()
+                self.assertFalse(manager.available())
+                self.assertIn(needle, manager.rollback_unavailable_reason())
+                with self.assertRaises(SnapshotError) as raised:
+                    manager.schedule_rollback("znertia-txn1", rollback_id="abc123def456")
+                self.assertIn("unavailable", raised.exception.message)
+        # No GRUB rollback artifacts were written by the refused calls.
+        self.assertFalse((self.root / "etc/default/grub.d/zz-znertia-rollback.cfg").exists())
+        self.assertFalse((self.root / "etc/grub.d/40_znertia_rollback").exists())
+
+    def test_verify_boot_records_snapshot_revision_in_install_marker(self) -> None:
+        manager = self.manager()
+        revision = "2" * 40
+        manager.create(
+            "znertia-txn1",
+            transaction_id="txn1",
+            revision=revision,
+            channel="develop",
+        )
+        request = manager.schedule_rollback("znertia-txn1", rollback_id="abc123def456")
+        _write(
+            self.root / "proc/cmdline",
+            f"BOOT_IMAGE=/boot/vmlinuz root=UUID=ROOT-UUID ro rootflags=subvol={request.clone_subvolume}\n",
+        )
+        clone_fstab = (self.root / ".snapshots" / request.clone / "etc/fstab").read_text()
+        _write(self.root / "etc/fstab", clone_fstab)
+        _write(self.root / "proc/sys/kernel/random/boot_id", "boot-1\n")
+        helper_obj = UpdateHelper(
+            HelperPaths(root=self.root, state_dir=self.root / "var/lib/znertia"),
+            snapshot_manager=manager,
+        )
+        result = helper_obj.verify_boot()
+        self.assertTrue(result["verified"])
+        marker = json.loads(
+            (self.root / "var/lib/znertia/install.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(marker["installed_revision"], revision)
+        self.assertEqual(marker["channel"], "develop")
+        self.assertEqual(marker["filesystem"], "btrfs")
+
+
+class HelperFinalizeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory(prefix="znertia-finalize-")
+        self.root = Path(self.temp.name) / "root"
+        self.root.mkdir()
+        self.paths = HelperPaths(
+            root=self.root,
+            state_dir=self.root / "var/lib/znertia",
+            repo_root=self.root / "usr/share/znertia",
+        )
+        self.helper = UpdateHelper(self.paths, require_signature=False)
+        self.journal = Journal.begin(
+            self.paths.transaction_path,
+            channel="develop",
+            previous_revision="1" * 40,
+            target_revision="3" * 40,
+        )
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def test_finalize_failure_leaves_transaction_unfinished(self) -> None:
+        with mock.patch.object(helper, "_atomic_json", side_effect=OSError("disk full")):
+            with self.assertRaises(HelperError) as raised:
+                self.helper.finalize(
+                    transaction_id=self.journal.id,
+                    channel="develop",
+                    revision="3" * 40,
+                )
+        self.assertEqual(raised.exception.code, "finalize")
+        loaded = Journal.load(self.paths.transaction_path)
+        self.assertEqual(loaded.status, "running")
+        self.assertEqual(loaded.phase, "finalize")
+        self.assertFalse((self.paths.transactions_dir / f"{self.journal.id}.json").exists())
+        self.assertFalse(self.paths.install_path.exists())
+        # Retry persists the revision before archiving the journal.
+        result = self.helper.finalize(
+            transaction_id=self.journal.id,
+            channel="develop",
+            revision="3" * 40,
+        )
+        self.assertTrue(result["ok"])
+        self.assertFalse(self.paths.transaction_path.exists())
+        marker = json.loads(self.paths.install_path.read_text(encoding="utf-8"))
+        self.assertEqual(marker["installed_revision"], "3" * 40)
+        self.assertEqual(marker["channel"], "develop")
+
 
 class FetchTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -1091,6 +1188,72 @@ class FetchTests(unittest.TestCase):
             helper_obj._stage("develop", self.first)
         self.assertEqual(raised.exception.code, "revision-mismatch")
         self.assertNotEqual(second, self.first)
+
+    def test_staged_for_journal_reuses_verified_checkout_without_remote(self) -> None:
+        root = self.base / "root-reuse"
+        root.mkdir()
+        helper_obj = UpdateHelper(
+            HelperPaths(root=root, key_path=self.base / "key.asc"),
+            repo_url=str(self.remote),
+            allow_local_remote=True,
+            require_signature=False,
+        )
+        staged, target = helper_obj._stage("develop", self.first)
+        self.assertEqual(target, self.first)
+        journal = Journal.begin(
+            helper_obj.paths.transaction_path,
+            channel="develop",
+            previous_revision="",
+            target_revision=self.first,
+            metadata={"staged_path": str(staged)},
+        )
+        # Move the remote away: later phases must reuse the root-owned staged
+        # checkout instead of re-resolving the branch or re-cloning.
+        moved = self.base / "remote-moved"
+        self.remote.rename(moved)
+        calls: list[list[str]] = []
+        real_runner = fetch._default_tool_runner
+
+        def recording(argv: Sequence[str], env: Mapping[str, str] | None, timeout: float) -> Any:
+            calls.append(list(argv))
+            return real_runner(argv, env, timeout)
+
+        helper_obj.git_run = recording
+        reused, reused_target = helper_obj._staged_for_journal(journal)
+        self.assertEqual(reused, staged)
+        self.assertEqual(reused_target, self.first)
+        self.assertTrue(calls)
+        self.assertFalse(any("ls-remote" in call for call in calls))
+        # A tampered staging checkout is never trusted; fallback re-resolution
+        # then fails cleanly because the remote is gone.
+        (staged / "src/app.txt").write_text("tampered\n", encoding="utf-8")
+        with self.assertRaises(FetchError):
+            helper_obj._staged_for_journal(journal)
+
+    def test_staged_for_journal_falls_back_to_expected_staging_path(self) -> None:
+        root = self.base / "root-fallback"
+        root.mkdir()
+        helper_obj = UpdateHelper(
+            HelperPaths(root=root, key_path=self.base / "key.asc"),
+            repo_url=str(self.remote),
+            allow_local_remote=True,
+            require_signature=False,
+        )
+        staged, target = helper_obj._stage("develop", self.first)
+        journal = Journal.begin(
+            helper_obj.paths.transaction_path,
+            channel="develop",
+            previous_revision="",
+            target_revision=self.first,
+            metadata={},
+        )
+        moved = self.base / "remote-gone"
+        self.remote.rename(moved)
+        reused, reused_target = helper_obj._staged_for_journal(journal)
+        self.assertEqual(reused, staged)
+        self.assertEqual(reused_target, target)
+        loaded = Journal.load(helper_obj.paths.transaction_path)
+        self.assertEqual(loaded.metadata.get("staged_path"), str(staged))
 
 
 class PrivilegedClientTests(unittest.TestCase):

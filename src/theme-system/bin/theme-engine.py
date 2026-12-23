@@ -761,8 +761,15 @@ def validate_menu(text: str, label: str) -> None:
     if not isinstance(entries, list) or not entries:
         raise ThemeError(f"{label}: at least one [[entries]] block is required")
     for entry in entries:
-        if not isinstance(entry, dict) or not {"text", "value", "async"} <= set(entry):
-            raise ThemeError(f"{label}: each entry needs text, value and async")
+        if not isinstance(entry, dict) or not {"text", "value"} <= set(entry):
+            raise ThemeError(f"{label}: each entry needs text and value")
+        # Explicit submenu navigation entries (Back/Cancel) open a parent menu
+        # through menus:open and must not define a menus:default command.
+        submenu = entry.get("submenu")
+        if isinstance(submenu, str) and submenu:
+            continue
+        if "async" not in entry:
+            raise ThemeError(f"{label}: entry '{entry['text']}' needs async")
         actions = entry.get("actions")
         if not isinstance(actions, dict) or "menus:default" not in actions:
             raise ThemeError(f"{label}: entry '{entry['text']}' needs a menus:default action")

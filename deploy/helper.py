@@ -273,6 +273,55 @@ class UpdateHelper:
             ) from exc
         return staged, target
 
+    def _staged_for_journal(self, journal: Journal) -> tuple[Path, str]:
+        """Return the already verified root-owned checkout for this transaction.
+
+        Later helper verbs must never re-resolve the remote branch or download
+        the revision again: a developer push mid-update would move the branch
+        head and fail an otherwise healthy transaction, and transient network
+        loss should not break package/system/validate phases. Reuse the
+        snapshot-phase checkout only after verifying its path is inside the
+        root-owned staging directory and still matches the exact commit.
+        """
+
+        target = fetch.normalize_revision(journal.target_revision)
+        raw = str(
+            journal.metadata.get("staged_path", "")
+            or (self.paths.staging_dir / target)
+        )
+        staging_root = self.paths.staging_dir.resolve()
+        if raw:
+            try:
+                resolved = Path(raw).resolve(strict=True)
+            except OSError:
+                resolved = None
+            if resolved is not None and (
+                resolved == staging_root or staging_root in resolved.parents
+            ) and resolved.name == target:
+                if fetch.staging_ready(
+                    resolved,
+                    self.repo_url,
+                    target,
+                    run=self.git_run,
+                ):
+                    if journal.metadata.get("staged_path") != str(resolved):
+                        journal.metadata["staged_path"] = str(resolved)
+                        journal.save()
+                    return resolved, target
+        try:
+            staged, fetched_target = self._stage(journal.channel, target)
+        except HelperError:
+            raise
+        if fetched_target != target:
+            raise HelperError(
+                "staged revision no longer matches the transaction target",
+                code="revision-mismatch",
+                recovery="Run recover, then start a new update from CHECK FOR UPDATES.",
+            )
+        journal.metadata["staged_path"] = str(staged)
+        journal.save()
+        return staged, target
+
     def _checkpoint(self, journal: Journal, phase: str, result: Any) -> None:
         journal.complete(phase, result)
         self.progress(f"{phase} complete")
@@ -312,6 +361,7 @@ class UpdateHelper:
                 or "unknown"
             ),
             "rollback_available": btrfs,
+            "rollback_unavailable_reason": self.snapshots.rollback_unavailable_reason(),
             "snapshots": snapshots_list,
             "rollback": self.snapshots.rollback_status(),
             "journal": journal_info,
@@ -434,10 +484,15 @@ class UpdateHelper:
                 ) from exc
             snapshot_info = {"kind": "btrfs", "available": True, **info.to_dict()}
         else:
+            reason = self.snapshots.rollback_unavailable_reason()
             snapshot_info = {
                 "kind": "none",
                 "available": False,
-                "reason": "Btrfs snapshotting is unavailable on this installation; config-level snapshots still apply.",
+                "reason": (
+                    f"Boot rollback is unavailable ({reason}); config-level snapshots still apply."
+                    if reason
+                    else "Btrfs snapshotting is unavailable on this installation; config-level snapshots still apply."
+                ),
             }
         self._checkpoint(journal, "snapshot", snapshot_info)
         return {
@@ -453,7 +508,7 @@ class UpdateHelper:
         self, *, transaction_id: str, channel: str = "", revision: str = ""
     ) -> dict[str, Any]:
         journal = self._require_journal(transaction_id, channel=channel or None, revision=revision or None)
-        staged, target = self._stage(journal.channel, journal.target_revision)
+        staged, target = self._staged_for_journal(journal)
         journal.enter("packages")
         try:
             declared = packages.load_declared(staged)
@@ -497,7 +552,7 @@ class UpdateHelper:
         self, *, transaction_id: str, channel: str = "", revision: str = ""
     ) -> dict[str, Any]:
         journal = self._require_journal(transaction_id, channel=channel or None, revision=revision or None)
-        staged, target = self._stage(journal.channel, journal.target_revision)
+        staged, target = self._staged_for_journal(journal)
         journal.enter("system")
         try:
             plan = system_layer.plan_system(
@@ -643,7 +698,7 @@ class UpdateHelper:
         self, *, transaction_id: str, channel: str = "", revision: str = ""
     ) -> dict[str, Any]:
         journal = self._require_journal(transaction_id, channel=channel or None, revision=revision or None)
-        staged, _target = self._stage(journal.channel, journal.target_revision)
+        staged, _target = self._staged_for_journal(journal)
         journal.enter("migrations")
         try:
             pending = [
@@ -692,7 +747,7 @@ class UpdateHelper:
         self, *, transaction_id: str, channel: str = "", revision: str = ""
     ) -> dict[str, Any]:
         journal = self._require_journal(transaction_id, channel=channel or None, revision=revision or None)
-        staged, _target = self._stage(journal.channel, journal.target_revision)
+        staged, _target = self._staged_for_journal(journal)
         journal.enter("validation")
         checks: list[str] = []
         problems: list[str] = []
@@ -778,8 +833,6 @@ class UpdateHelper:
     ) -> dict[str, Any]:
         journal = self._require_journal(transaction_id, channel=channel or None, revision=revision or None)
         journal.enter("finalize")
-        journal.complete("finalize", {"finished_at": self._now()})
-        journal.finish("succeeded")
         installed = self._installed()
         installed.update(
             {
@@ -789,14 +842,19 @@ class UpdateHelper:
                 "updated_at": self._now(),
             }
         )
+        # Persist the installed revision before marking the journal succeeded:
+        # a failed metadata write must leave an unfinished transaction that
+        # recover can reconcile instead of an archived success with stale state.
         try:
             _atomic_json(self.paths.install_path, installed)
         except OSError as exc:
             raise HelperError(
                 f"cannot record installed revision: {exc}",
                 code="finalize",
-                recovery="System files and packages were applied, but install metadata was not updated; run recover or re-verify.",
+                recovery="System files and packages were applied, but install metadata was not updated; run recover to reconcile and then retry.",
             ) from exc
+        journal.complete("finalize", {"finished_at": self._now()})
+        journal.finish("succeeded")
         result = journal.to_dict()
         self._archive_journal(journal)
         return {
@@ -894,14 +952,17 @@ class UpdateHelper:
         # clear, actionable message instead of a cryptic tool error. The
         # file-level recover path (config snapshots) remains available.
         if not self.snapshots.available():
-            filesystem = self.snapshots.root_filesystem() or "unknown"
+            reason = self.snapshots.rollback_unavailable_reason()
+            if not reason:
+                filesystem = self.snapshots.root_filesystem() or "unknown"
+                reason = f"snapshot rollback is not available on a {filesystem} root filesystem"
             raise HelperError(
-                f"snapshot rollback is not available on a {filesystem} root filesystem",
+                reason,
                 code="unsupported-filesystem",
                 recovery=(
-                    "Filesystem-level rollback requires a Btrfs root. On this "
-                    "installation use 'recover' to restore configuration files "
-                    "changed by an interrupted update, or reinstall."
+                    "Filesystem-level rollback requires an unencrypted non-RAID "
+                    "Btrfs root. On this installation use 'recover' to restore "
+                    "configuration files changed by an interrupted update, or reinstall."
                 ),
             )
         journal = self._load_journal()
@@ -927,6 +988,38 @@ class UpdateHelper:
             result = self.snapshots.verify_boot()
         except SnapshotError as exc:
             raise HelperError(exc.message, code="verify-boot", recovery=exc.recovery) from exc
+        if result.get("verified"):
+            snapshot_name = str(result.get("snapshot", "") or "")
+            revision = ""
+            channel = ""
+            try:
+                metadata = self.snapshots._metadata()  # noqa: SLF001 - trusted manager state
+                entry = metadata.get("snapshots", {}).get(snapshot_name)
+                if isinstance(entry, Mapping):
+                    revision = str(entry.get("revision", "") or "").lower()
+                    channel = fetch.normalize_channel(
+                        str(entry.get("channel", "") or "") or "main"
+                    )
+            except (SnapshotError, fetch.FetchError):
+                revision = ""
+                channel = ""
+            if revision and re.fullmatch(r"[0-9a-f]{40}", revision):
+                installed = self._installed()
+                installed.update(
+                    {
+                        "channel": channel or installed.get("channel", "main"),
+                        "installed_revision": revision,
+                        "updated_at": self._now(),
+                    }
+                )
+                try:
+                    _atomic_json(self.paths.install_path, installed)
+                except OSError as exc:
+                    raise HelperError(
+                        f"rollback boot verified but installed revision could not be recorded: {exc}",
+                        code="verify-boot",
+                        recovery="Record /var/lib/znertia/install.json manually or run recover.",
+                    ) from exc
         return {"ok": True, **result}
 
 

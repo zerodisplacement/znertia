@@ -137,18 +137,29 @@ def remote_branch_revision(
     return revision
 
 
-def staging_ready(path: Path, repo_url: str, revision: str) -> bool:
+def staging_ready(
+    path: Path,
+    repo_url: str,
+    revision: str,
+    *,
+    run: ToolRunner | None = None,
+) -> bool:
     """True when ``path`` is a verified checkout of ``repo_url`` at ``revision``."""
 
     if not path.is_dir() or path.is_symlink():
         return False
-    head = git(["rev-parse", "HEAD"], cwd=path, timeout=10.0)
+    head = git(["rev-parse", "HEAD"], cwd=path, timeout=10.0, run=run)
     if not head.ok or _text(head).strip().lower() != revision:
         return False
-    origin = git(["remote", "get-url", "origin"], cwd=path, timeout=10.0)
+    origin = git(["remote", "get-url", "origin"], cwd=path, timeout=10.0, run=run)
     if not origin.ok or _text(origin).strip() != repo_url:
         return False
-    status = git(["status", "--porcelain", "--untracked-files=no"], cwd=path, timeout=15.0)
+    status = git(
+        ["status", "--porcelain", "--untracked-files=no"],
+        cwd=path,
+        timeout=15.0,
+        run=run,
+    )
     if not status.ok or _text(status).strip():
         return False
     return True
@@ -178,7 +189,9 @@ def fetch_verified_checkout(
     destination = Path(destination)
     if destination.is_symlink():
         raise FetchError(f"staging path must not be a symlink: {destination}")
-    if destination.exists() and staging_ready(destination, repo_url, target_revision):
+    if destination.exists() and staging_ready(
+        destination, repo_url, target_revision, run=run
+    ):
         # Re-verify release policy even when reusing a staged revision.
         verify_channel_revision(
             destination,

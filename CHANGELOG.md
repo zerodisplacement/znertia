@@ -29,7 +29,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Tests expanded for LazyVim defaults, installer visual layout, helper authorization fallback, and active theme state resolution.
 
 ### Fixed
-- Fixed scrambled Walker rendering after pressing Escape in the application launcher by eliminating the close-free provider switch and always starting a fresh Walker process.
+- Fixed scrambled Walker rendering after pressing Escape in the application launcher by removing async parent updates and serializing in-place provider switches.
 - Removed async `menus:parent` from Escape entirely (Escape now always closes Walker cleanly); every submenu exposes an explicit Back/Cancel entry, and Walker launcher transitions are serialized with file locks to survive rapid key repeats.
 - Fixed menu-launched GUI tools (update manager, Wi-Fi/Bluetooth TUIs, btop, fastfetch) failing to open with `failed to connect to wayland`: `graphical-env` now resolves the active Hyprland instance and socket via `hyprctl instances`, every user-triggered action refreshes that environment, and Hyprland restarts the resident Elephant/Walker services once the real compositor is up.
 - Fixed installed-system update manager crash (`PermissionError` on `/var/lib/znertia/install.json`) when unprivileged TUI probed the root-owned 0700 state directory; permission denial now selects the privileged helper path.
@@ -40,6 +40,10 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Installer Reboot now retries with `systemctl <action> -i` if a live/installer inhibitor blocks the normal request.
 - Fixed installed-system update manager failure paths: Polkit policy matching, terminal sudo credential prompting, and stale theme-state lookup.
 - Kept LazyVim's generated theme-system colorscheme synced on theme changes while anchoring its timer handle safely.
+- Update helper phases now reuse the already verified root-owned staged checkout for packages, system files, migrations, and validation instead of re-resolving the remote branch: a `develop` push or transient network loss mid-update no longer breaks a healthy transaction, while a tampered staging directory is rejected and re-fetched.
+- Boot rollback is refused with an explicit reason on encrypted and RAID roots (GRUB cannot read those roots directly), `verify-boot` records the restored snapshot revision in `/var/lib/znertia/install.json`, and `finalize` persists the installed revision before archiving journal success so a metadata write failure remains recoverable.
+- Generated font and wallpaper selector Back entries now navigate to their parent submenu directly rather than invoking a no-op default action; the system payload tree excludes build-only `iso` files and test caches.
+- Walker provider openers release the transition lock before `exec` so a foreground fallback Walker can never hold the lock for the whole session.
 
 ### Performance
 - Walker menus now switch providers **in place** instead of closing and relaunching the service: menu → Apps and Apps → System Control complete in a single ~57 ms Walker activation; same-provider activation still toggles closed.

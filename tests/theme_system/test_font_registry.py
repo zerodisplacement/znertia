@@ -218,13 +218,32 @@ class FontRegistryTests(unittest.TestCase):
                 "Back",
             ],
         )
-        self.assertEqual(doc["entries"][-1]["submenu"], "control-style")
+        back = doc["entries"][-1]
+        self.assertEqual(back["submenu"], "control-style")
+        self.assertNotIn("actions", back)
+        self.assertNotIn("async", back)
         for entry in doc["entries"][:-1]:
             self.assertEqual(
                 entry["keywords"],
                 ["font", "typography", entry["value"].split(":", 1)[1]],
             )
             self.assertTrue(json.dumps(entry["keywords"]))
+
+    def test_generated_selector_back_entries_open_parent_without_actions(self) -> None:
+        import tomllib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            rendered = render(module, "nord")
+            document = tomllib.loads(rendered["elephant/font-selector.toml"])
+            self.assertEqual(document["entries"][-1]["submenu"], "control-style")
+            self.assertNotIn("actions", document["entries"][-1])
+            # The engine validator must accept explicit submenu navigation
+            # entries and keep requiring async/actions for command entries.
+            module.validate_menu(rendered["elephant/font-selector.toml"], "font-selector")
+            broken = 'name = "x"\n[[entries]]\ntext = "Bad"\nvalue = "bad"\n'
+            with self.assertRaises(module.ThemeError):
+                module.validate_menu(broken, "broken")
 
 
 if __name__ == "__main__":

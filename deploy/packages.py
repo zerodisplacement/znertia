@@ -19,10 +19,15 @@ the Btrfs root snapshot boot flow.
 
 from __future__ import annotations
 
+import os
+import re
+import signal
+import subprocess
+import threading
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 CONFFILE_OPTIONS = (
     "-o",
@@ -256,12 +261,109 @@ def package_commands(plan: PackagePlan) -> list[tuple[str, list[str]]]:
     return commands
 
 
+def _stream_command(
+    argv: Sequence[str],
+    env: Mapping[str, str] | None,
+    timeout: float,
+    on_line: Callable[[str], None],
+) -> CommandResult:
+    """Run a package command with live line streaming.
+
+    The full output is still returned for journals and diagnostics, while the
+    update UI receives readable lines as APT/dpkg emits them (including bare
+    carriage-return progress updates split into lines).
+    """
+
+    merged = dict(os.environ)
+    if env:
+        merged.update(env)
+    try:
+        process = subprocess.Popen(
+            list(argv),
+            env=merged,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=False,
+            bufsize=0,
+            start_new_session=True,
+        )
+    except FileNotFoundError as exc:
+        return CommandResult(argv=tuple(argv), returncode=127, stderr=str(exc))
+
+    stdout_chunks: list[bytes] = []
+    stderr_chunks: list[bytes] = []
+
+    def forward(raw: str) -> None:
+        for piece in re.split(r"[\r\n]+", raw):
+            clean = piece.strip()
+            if clean:
+                try:
+                    on_line(clean)
+                except Exception:  # pragma: no cover - UI callback must not kill apt
+                    pass
+
+    def pump(stream: Any, sink: list[bytes]) -> None:
+        buffer = ""
+        try:
+            fd = stream.fileno()
+            while True:
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    break
+                sink.append(chunk)
+                buffer += chunk.decode("utf-8", errors="replace")
+                parts = re.split(r"[\r\n]+", buffer)
+                buffer = parts.pop()
+                for piece in parts:
+                    clean = piece.strip()
+                    if clean:
+                        try:
+                            on_line(clean[:400])
+                        except Exception:  # pragma: no cover
+                            pass
+            if buffer.strip():
+                try:
+                    on_line(buffer.strip()[:400])
+                except Exception:  # pragma: no cover
+                    pass
+        finally:
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+    out_thread = threading.Thread(
+        target=pump, args=(process.stdout, stdout_chunks), daemon=True
+    )
+    err_thread = threading.Thread(
+        target=pump, args=(process.stderr, stderr_chunks), daemon=True
+    )
+    out_thread.start()
+    err_thread.start()
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            process.kill()
+        process.wait()
+        returncode = 124
+        stderr_chunks.append(b"command timed out\n")
+    out_thread.join(timeout=2.0)
+    err_thread.join(timeout=2.0)
+    return CommandResult(
+        argv=tuple(argv),
+        returncode=returncode,
+        stdout=b"".join(stdout_chunks).decode("utf-8", errors="replace"),
+        stderr=b"".join(stderr_chunks).decode("utf-8", errors="replace"),
+    )
+
+
 def _default_runner(
     argv: list[str], env: Mapping[str, str] | None, timeout: float
 ) -> CommandResult:
-    import os
-    import subprocess
-
     merged = dict(os.environ)
     if env:
         merged.update(env)
@@ -350,13 +452,22 @@ def apply_package_plan(
     *,
     run: CommandRunner | None = None,
     on_progress: Callable[[str], None] | None = None,
+    stream: bool = False,
 ) -> list[dict[str, object]]:
     runner = run or _default_runner
     progress = on_progress or (lambda _message: None)
     records: list[dict[str, object]] = []
     for step, argv in package_commands(plan):
         progress(f"Package phase: {step}")
-        result = runner(argv, NONINTERACTIVE_ENV, 3600.0)
+        if stream and on_progress is not None:
+            result = _stream_command(
+                argv,
+                NONINTERACTIVE_ENV,
+                3600.0,
+                lambda line, step=step: progress(f"{step}: {line}"),
+            )
+        else:
+            result = runner(argv, NONINTERACTIVE_ENV, 3600.0)
         records.append(
             {
                 "step": step,

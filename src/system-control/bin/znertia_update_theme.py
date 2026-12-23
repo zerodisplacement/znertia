@@ -64,6 +64,7 @@ PALETTE_ROLES: dict[str, tuple[str, str]] = {
     "muted": ("foreground", "muted"),
     "accent": ("accent", "primary"),
     "accent_bright": ("accent", "secondary"),
+    "success": ("status", "success"),
     "soft": ("foreground", "secondary"),
     "subtle": ("border", "active"),
     "border": ("border", "inactive"),
@@ -359,6 +360,22 @@ def refresh_if_changed() -> bool:
     if _pairs_ready:
         _apply_pairs(_roles)
     return True
+
+
+def role_hexes() -> dict[str, str]:
+    """Return the active theme's semantic role colours as ``#RRGGBB`` values.
+
+    Used by the terminal-native live update renderer so its ANSI truecolour
+    output stays bound to the active theme-system ``colors.toml`` instead of
+    hardcoding a palette. Empty when only the basic curses fallback exists.
+    """
+
+    _, roles, _, _ = _snapshot()
+    return {
+        str(role): str(value)
+        for role, value in roles.items()
+        if isinstance(value, str) and value.startswith("#")
+    }
 
 
 def current_theme() -> str:

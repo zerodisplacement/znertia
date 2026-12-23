@@ -1,6 +1,7 @@
 #!/bin/sh
-# Walker → Updates: open the native ZNERTIA incremental update TUI in Foot.
-# Floating window: 960x605 at 0.75 opacity (see the znertia-update windowrule
+# Walker → Updates: open the ZNERTIA live terminal update stream in Foot.
+# znertia-update defaults to the live terminal stream (--tui opens the framed
+# dashboard). Floating window: 960x605 at 0.75 opacity (see windowrule
 # in hyprland/windowrules.conf). Colours are intentionally not overridden
 # here: Foot inherits the active theme-system palette (nord / everforest),
 # regenerated whenever the theme switches. foot-float selects the alpha

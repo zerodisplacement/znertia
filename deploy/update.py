@@ -309,6 +309,8 @@ class UpdateResult:
     recovery: str = ""
     timestamp: str = field(default_factory=_now)
     packages_updated: int = 0
+    package_changes: dict[str, Any] = field(default_factory=dict)
+    snapshot_name: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -1079,6 +1081,12 @@ class UpdateEngine:
                     raw_package_summary = package_result.get("changes", {})
                     if isinstance(raw_package_summary, Mapping):
                         package_summary = dict(raw_package_summary)
+                progress(
+                    "Packages: "
+                    f"{int(package_summary.get('total', 0) or 0)} changed "
+                    f"({int(package_summary.get('installed', 0) or 0)} new, "
+                    f"{int(package_summary.get('upgraded', 0) or 0)} upgraded)"
+                )
 
                 progress("Applying system layer…")
                 system_payload = self._helper_call(
@@ -1094,6 +1102,10 @@ class UpdateEngine:
                 applied_changed.extend(str(item) for item in system_result.get("changed", []) or [])
                 unchanged += int(system_result.get("unchanged", 0) or 0)
                 system_warnings.extend(str(item) for item in system_result.get("warnings", []) or [])
+                progress(
+                    f"System files: {len(applied_changed)} changed, "
+                    f"{int(system_result.get('unchanged', 0) or 0)} unchanged"
+                )
 
                 # Snapshot user-owned inputs before mutating runtime or config.
                 user_paths: list[Path] = [operation.live for operation in material]
@@ -1144,6 +1156,9 @@ class UpdateEngine:
                 )
                 applied_changed.extend(user_changed)
                 unchanged += user_unchanged
+                progress(
+                    f"User files: {len(user_changed)} changed, {user_unchanged} unchanged"
+                )
                 if user_backup:
                     backup_dir = user_backup
                 self._helper_call(
@@ -1194,6 +1209,10 @@ class UpdateEngine:
                     on_progress=progress,
                 )
                 services_summary = services_payload.get("services", {})
+                if isinstance(services_summary, Mapping):
+                    progress(
+                        f"Services: {len(services_summary.get('restarted', []) or [])} restarted"
+                    )
 
                 marker_payload["phase"] = "finalize"
                 _atomic_write_json(self.transaction_path, marker_payload)
@@ -1314,6 +1333,8 @@ class UpdateEngine:
                     ),
                     timestamp=timestamp,
                     packages_updated=packages_updated,
+                    package_changes=package_summary,
+                    snapshot_name=helper_snapshot_name,
                 )
             except BaseException as exc:
                 failure_message = (

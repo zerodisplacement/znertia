@@ -12,7 +12,9 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -82,6 +84,81 @@ def _default_executor(
         return 124, "", f"command timed out after {timeout:.0f}s"
 
 
+def _default_streaming_executor(
+    argv: list[str], timeout: float, on_progress: Callable[[str], None]
+) -> tuple[int, str, str]:
+    """Run a helper command while forwarding ``PROGRESS|`` lines live.
+
+    stdout remains reserved for the single JSON result; stderr is read line by
+    line so package/phase progress reaches the UI while the helper is running
+    instead of arriving all at once when the process exits.
+    """
+
+    env = {
+        **os.environ,
+        "LC_ALL": "C",
+        "LANG": "C",
+        "DEBIAN_FRONTEND": "noninteractive",
+    }
+    try:
+        process = subprocess.Popen(
+            argv,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=1,
+            env=env,
+            start_new_session=True,
+            errors="replace",
+        )
+    except FileNotFoundError as exc:
+        return 127, "", str(exc)
+
+    stdout_lines: list[str] = []
+    stderr_lines: list[str] = []
+
+    def pump(stream: Any, sink: list[str], *, progress: bool) -> None:
+        try:
+            for line in iter(stream.readline, ""):
+                if progress and line.startswith(PROGRESS_PREFIX):
+                    message = line[len(PROGRESS_PREFIX) :].strip()
+                    if message:
+                        try:
+                            on_progress(message[:500])
+                        except Exception:  # pragma: no cover - UI callback must not kill helper
+                            pass
+                else:
+                    sink.append(line)
+        finally:
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+    out_thread = threading.Thread(
+        target=pump, args=(process.stdout, stdout_lines), kwargs={"progress": False}, daemon=True
+    )
+    err_thread = threading.Thread(
+        target=pump, args=(process.stderr, stderr_lines), kwargs={"progress": True}, daemon=True
+    )
+    out_thread.start()
+    err_thread.start()
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            process.kill()
+        process.wait()
+        returncode = 124
+        stderr_lines.append(f"command timed out after {timeout:.0f}s\n")
+    out_thread.join(timeout=2.0)
+    err_thread.join(timeout=2.0)
+    return returncode, "".join(stdout_lines), "".join(stderr_lines)
+
+
 def helper_available(helper_path: Path = HELPER_PATH) -> bool:
     path = Path(helper_path)
     return path.is_file() and os.access(path, os.X_OK)
@@ -127,13 +204,24 @@ class HelperClient:
         interactive: bool = False,
         timeout: float | None = None,
     ) -> tuple[int, str, str]:
+        effective_timeout = float(timeout or self.timeout)
+        if (
+            on_progress is not None
+            and not interactive
+            and self.executor is _default_executor
+        ):
+            # Stream helper PROGRESS| stderr lines live. Custom test executors
+            # keep using the compatibility path below.
+            result = _default_streaming_executor(argv, effective_timeout, on_progress)
+            rc, stdout, stderr = result
+            return int(rc), str(stdout), str(stderr)
         try:
             result = self.executor(
-                argv, float(timeout or self.timeout), interactive=interactive
+                argv, effective_timeout, interactive=interactive
             )
         except TypeError:
             # Test doubles may accept only (argv, timeout).
-            result = self.executor(argv, float(timeout or self.timeout))
+            result = self.executor(argv, effective_timeout)
         if not isinstance(result, tuple) or len(result) != 3:
             raise PrivilegedError("privileged command returned malformed result")
         rc, stdout, stderr = result

@@ -11,7 +11,10 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -22,7 +25,11 @@ from deploy.fetch import FetchError
 from deploy.helper import HelperError, HelperPaths, UpdateHelper
 from deploy.migrations import MigrationError
 from deploy.packages import CommandResult, PackageError
-from deploy.privileged import HelperClient, PrivilegedError
+from deploy.privileged import (
+    HelperClient,
+    PrivilegedError,
+    _default_streaming_executor,
+)
 from deploy.signing import SignatureError
 from deploy.snapshots import SnapshotError, SnapshotManager
 from deploy.system_layer import SystemLayerError
@@ -1087,6 +1094,57 @@ class SnapshotRollbackTests(unittest.TestCase):
         self.assertEqual(marker["installed_revision"], revision)
         self.assertEqual(marker["channel"], "develop")
         self.assertEqual(marker["filesystem"], "btrfs")
+
+
+class StreamingProgressTests(unittest.TestCase):
+    def test_default_streaming_executor_forwards_progress_before_exit(self) -> None:
+        script = (
+            "import json, sys, time\n"
+            "print('PROGRESS|phase one', file=sys.stderr, flush=True)\n"
+            "time.sleep(0.5)\n"
+            "print(json.dumps({'ok': True}))\n"
+            "print('PROGRESS|phase two', file=sys.stderr, flush=True)\n"
+        )
+        progress: list[str] = []
+        result_box: list[tuple[int, str, str]] = []
+
+        def run() -> None:
+            result_box.append(
+                _default_streaming_executor(
+                    [sys.executable, "-u", "-c", script], 5.0, progress.append
+                )
+            )
+
+        worker = threading.Thread(target=run)
+        worker.start()
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and not progress:
+            time.sleep(0.01)
+        # The first line has been delivered while the child is still sleeping.
+        self.assertEqual(progress, ["phase one"])
+        self.assertTrue(worker.is_alive())
+        worker.join(timeout=5.0)
+        self.assertFalse(worker.is_alive())
+        rc, stdout, stderr = result_box[0]
+        self.assertEqual(rc, 0)
+        self.assertEqual(progress, ["phase one", "phase two"])
+        self.assertEqual(json.loads(stdout.strip()), {"ok": True})
+        self.assertNotIn("PROGRESS|", stderr)
+
+    def test_package_streaming_runner_emits_lines_and_keeps_full_output(self) -> None:
+        lines: list[str] = []
+        script = (
+            "import sys\n"
+            "sys.stdout.write('first line\\n'); sys.stdout.flush()\n"
+            "print('second line')\n"
+        )
+        result = packages._stream_command(
+            [sys.executable, "-u", "-c", script], None, 5.0, lines.append
+        )
+        self.assertTrue(result.ok)
+        self.assertEqual(lines, ["first line", "second line"])
+        self.assertIn("first line", result.stdout)
+        self.assertIn("second line", result.stdout)
 
 
 class HelperMigrationSnapshotTests(unittest.TestCase):

@@ -156,6 +156,7 @@ class UpdateHelper:
         self.repo_url = repo_url
         self.key_path = Path(key_path) if key_path is not None else self.paths.key_path
         self.run = run or packages._default_runner
+        self._stream_packages = run is None
         self.git_run = git_run
         self.allow_local_remote = allow_local_remote
         self.require_signature = require_signature
@@ -510,14 +511,23 @@ class UpdateHelper:
         journal = self._require_journal(transaction_id, channel=channel or None, revision=revision or None)
         staged, target = self._staged_for_journal(journal)
         journal.enter("packages")
+        self.progress("Packages: reading installed package state…")
         try:
             declared = packages.load_declared(staged)
             installed = packages.query_installed(self.run)
             versions_before = packages.query_installed_versions(self.run)
             pending = packages.dpkg_audit_pending(self.run)
             plan = packages.build_plan(declared, installed, dpkg_audit_pending=pending)
+            self.progress(
+                "Packages: "
+                f"{len(plan.install)} install, {len(plan.backports_install)} backport, "
+                f"upgrade={'yes' if plan.upgrade else 'no'}"
+            )
             records = packages.apply_package_plan(
-                plan, run=self.run, on_progress=self.progress
+                plan,
+                run=self.run,
+                on_progress=self.progress,
+                stream=self._stream_packages,
             )
             versions_after = packages.query_installed_versions(self.run)
         except PackageError as exc:
@@ -538,6 +548,10 @@ class UpdateHelper:
             "total": len(newly_installed) + len(upgraded),
             "packages": newly_installed + upgraded,
         }
+        self.progress(
+            f"Packages: {package_changes['total']} changed "
+            f"({package_changes['installed']} new, {package_changes['upgraded']} upgraded)"
+        )
         result = {
             "plan": plan.to_dict(),
             "records": records,
@@ -608,6 +622,10 @@ class UpdateHelper:
                 code="snapshot",
                 recovery="No system files were changed. Run recover to clear the transaction.",
             ) from exc
+        self.progress(
+            f"System layer: {len(plan.material)} file(s) to update, "
+            f"{len(plan.unchanged)} unchanged"
+        )
         journal.metadata["system_snapshot"] = snapshot_entries
         journal.save()
         try:
@@ -729,6 +747,7 @@ class UpdateHelper:
                 f"cannot snapshot migration targets: {exc}",
                 code="snapshot",
             ) from exc
+        self.progress(f"Migrations: {len(pending)} pending")
         journal.metadata["migration_snapshot"] = entries
         journal.save()
         try:
@@ -744,6 +763,7 @@ class UpdateHelper:
                 code="migrations",
                 recovery="Migrations are idempotent; run recover to restore snapshot targets, then retry.",
             ) from exc
+        self.progress(f"Migrations: {len(result.get('applied', []))} applied")
         self._checkpoint(journal, "migrations", result)
         return {"ok": True, "transaction_id": journal.id, "migrations": result}
 
@@ -795,6 +815,7 @@ class UpdateHelper:
                 recovery="Run recover to restore the pre-update snapshot, then inspect the applied revision.",
             )
         result = {"checks": checks, "system_unchanged": len(plan.unchanged), "problems": []}
+        self.progress(f"Validation: {len(checks)} system check(s) passed")
         self._checkpoint(journal, "validation", result)
         return {"ok": True, "transaction_id": journal.id, "validation": result}
 
@@ -809,6 +830,8 @@ class UpdateHelper:
             affected = []
         restarted: list[str] = []
         skipped: list[dict[str, str]] = []
+        if affected:
+            self.progress(f"Services: checking {len(affected)} affected unit(s)")
         for service in affected:
             name = str(service)
             if not re.fullmatch(r"[A-Za-z0-9_.@-]+\.(service|socket|timer|target)", name):
@@ -829,6 +852,10 @@ class UpdateHelper:
                 )
             restarted.append(name)
         data = {"restarted": restarted, "skipped": skipped}
+        if affected:
+            self.progress(
+                f"Services: {len(restarted)} restarted, {len(skipped)} skipped"
+            )
         self._checkpoint(journal, "services", data)
         return {"ok": True, "transaction_id": journal.id, "services": data}
 

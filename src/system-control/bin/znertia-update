@@ -86,6 +86,13 @@ try:
 except Exception:  # noqa: BLE001 - theme binding is decorative
     _THEME = None
 
+try:
+    if str(_SCRIPT_DIR) not in sys.path:
+        sys.path.insert(0, str(_SCRIPT_DIR))
+    import znertia_update_live as _LIVE
+except Exception:  # noqa: BLE001 - framed TUI remains available
+    _LIVE = None
+
 
 @dataclass
 class View:
@@ -106,6 +113,7 @@ class View:
     changed_components: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     progress: list[str] = field(default_factory=list)
+    stats: str = ""
     result: str = ""
     error: str = ""
     recovery: str = ""
@@ -366,9 +374,9 @@ def _status_copy(view: View) -> tuple[str, str, str, str]:
         note = f"{changed} file{'s' if changed != 1 else ''} will change." if changed else ""
         return "Update available", "A verified update is ready.", note, "window_accent"
     if status == "UPDATED":
-        return "Update complete", view.result or "Your system is now up to date.", "", "window_accent"
+        return "Update complete", view.result or "Your system is now up to date.", view.stats, "window_accent"
     if status == "ROLLED BACK":
-        return "Rollback complete", view.result or "The previous system state was restored.", "", "window_accent"
+        return "Rollback complete", view.result or "The previous system state was restored.", view.stats, "window_accent"
     return "Stay sharp. Stay up to date!", "Updates ZNERTIA and Debian packages.", "", "window"
 
 
@@ -533,10 +541,30 @@ def _paint(surface: Any, view: View, width: int, height: int) -> None:
     else:
         head_y, detail_y, note_y = g.card_y + 3, g.card_y + 4, g.card_y + 5
     surface.put(head_y, g.inner_x, _clip(headline, g.inner_width), headline_pair, True, g.inner_width)
-    surface.put(detail_y, g.inner_x, _clip(detail, g.inner_width), "window_soft", width=g.inner_width)
-    if note_y is not None and note:
-        note_pair = "window_warn" if (view.error or status == "ROLLBACK PENDING") else "window_soft"
-        surface.put(note_y, g.inner_x, _clip(note, g.inner_width), note_pair, width=g.inner_width)
+    if view.busy:
+        # Live stream: keep the newest progress lines visible instead of only
+        # the last one, so package/system steps don't look frozen.
+        rows = view.progress[-3:] if not g.compact else view.progress[-1:]
+        for offset, message in enumerate(rows):
+            row = detail_y + offset
+            if row >= g.link_y:
+                break
+            newest = offset == len(rows) - 1
+            prefix = "› " if newest else "  "
+            pair = "window_accent" if newest else "window_subtle"
+            surface.put(
+                row,
+                g.inner_x,
+                _clip(prefix + message, g.inner_width),
+                pair,
+                newest,
+                g.inner_width,
+            )
+    else:
+        surface.put(detail_y, g.inner_x, _clip(detail, g.inner_width), "window_soft", width=g.inner_width)
+        if note_y is not None and note:
+            note_pair = "window_warn" if (view.error or status == "ROLLBACK PENDING") else "window_soft"
+            surface.put(note_y, g.inner_x, _clip(note, g.inner_width), note_pair, width=g.inner_width)
 
     link_prefix = "GitHub: "
     surface.put(g.link_y, g.inner_x, link_prefix, "window_subtle", True, len(link_prefix))
@@ -598,6 +626,7 @@ def _apply_check(view: View, result: UpdateCheck) -> None:
     view.conflicts = list(result.conflicts)
     view.error = result.error
     view.recovery = result.recovery
+    view.stats = ""
     view.result = ""
     if result.status == "up_to_date":
         view.result = f"Installed revision matches remote {view.channel}."
@@ -644,6 +673,16 @@ def _apply_result(view: View, result: UpdateResult) -> None:
     view.update_available = False
     view.confirm = False
     view.result = result.message or ("Update validated." if result.ok else "Update failed.")
+    stats: list[str] = []
+    if result.packages_updated:
+        stats.append(f"{result.packages_updated} package(s) updated")
+    if result.changed:
+        stats.append(f"{len(result.changed)} file(s) changed")
+    if result.validation:
+        stats.append(f"{len(result.validation)} validation check(s)")
+    if result.snapshot_name:
+        stats.append(f"snapshot {result.snapshot_name}")
+    view.stats = " · ".join(stats)
     view.error = ""
     view.recovery = result.recovery
     view.progress = view.progress + [
@@ -675,6 +714,7 @@ def _start_update(view: View, events: queue.Queue[tuple[str, Any]], engine: Upda
     view.recovery = ""
     view.result = ""
     view.progress = ["Checking GitHub and Debian…"]
+    view.stats = ""
 
     def progress(message: str) -> None:
         events.put(("progress", message))
@@ -702,6 +742,7 @@ def _start_check(view: View, events: queue.Queue[tuple[str, Any]], engine: Updat
     view.recovery = ""
     view.result = ""
     view.progress = ["Rendering local status…"]
+    view.stats = ""
 
     def progress(message: str) -> None:
         events.put(("progress", message))
@@ -1040,6 +1081,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="emit machine-readable output for --check/--apply")
     parser.add_argument("--recover", action="store_true", help="recover an interrupted update safely")
     parser.add_argument("--rollback", action="store_true", help="restore the last recorded update snapshot")
+    parser.add_argument(
+        "--terminal",
+        action="store_true",
+        help="terminal-native live update stream (default interactive mode)",
+    )
+    parser.add_argument(
+        "--tui",
+        action="store_true",
+        help="use the framed full-screen dashboard instead of the live stream",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1092,6 +1143,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if shutil.which("git") is None:
         print("ZNERTIA Updates requires git.", file=sys.stderr)
         return 1
+    if args.tui:
+        return run_tui(engine)
+    if _LIVE is not None:
+        return _LIVE.run_live(engine, theme=_THEME)
     return run_tui(engine)
 
 

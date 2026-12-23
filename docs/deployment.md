@@ -206,6 +206,15 @@ installed system (`/var/lib/znertia/install.json` present) it coordinates with
 the privileged helper; the local-file-only path remains available for explicit
 legacy/local tests and checkouts without installed metadata.
 
+Interactive `znertia-update` defaults to the terminal-native live stream
+(`znertia_update_live.py`): reconnaissance summary and confirmation, coloured
+phase rail, live helper/APT/dpkg output streamed through `HelperClient`, final
+package/file/validation statistics, and a plain transcript under
+`~/.local/state/znertia/logs/update-<stamp>.log`. `--tui` selects the framed
+curses dashboard, which also shows the newest progress lines live. The helper
+keeps stdout reserved for one JSON document; progress flows as
+`PROGRESS|...` lines on stderr, read by the client while the helper runs.
+
 Update phases always run in this order:
 
 1. **preflight** — resolve the target revision and compute the system-layer

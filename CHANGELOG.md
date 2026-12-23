@@ -29,6 +29,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Tests expanded for LazyVim defaults, installer visual layout, helper authorization fallback, and active theme state resolution.
 
 ### Fixed
+- Update manager now has a ZNERTIA-native live terminal experience: reconnaissance summary + confirmation, theme-palette phase rail and bitstream header, live streamed helper progress and APT/dpkg output, per-phase completion markers, final package/file/validation/snapshot stats, and a timestamped transcript log. `--tui` keeps the framed dashboard with multi-line live progress.
+- Privileged update helper progress is forwarded line-by-line while commands run (no longer delivered as a post-exit burst); APT/dpkg output streams live with full output retained in records.
 - Fixed fresh-install root filesystem staying read-only: removed the ext4-only `errors=remount-ro` option from Btrfs `/etc/fstab` root entries.
 - Fixed update-manager migration crashes on fresh installs by skipping idempotent `ensure_dir` migration targets when snapshotting file/symlink restore paths.
 - Fixed update validation on Debian 13 by checking the real `imv-wayland` command (the package remains `imv`).

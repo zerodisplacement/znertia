@@ -3,9 +3,9 @@ id = "everforest"
 name = "Everforest"
 variant = "dark"
 contrast = "medium"
-source = "https://github.com/omacom/omarchy/blob/v4.5.0/themes/everforest/colors.toml"
+source = "https://github.com/sainnhe/everforest/blob/master/palette.md"
 wallpaper = "wallpapers/Silent-Hill-2.jpg"
-notes = "Uses Omarchy v4.5.0 Everforest colours mapped to the shared semantic schema. Muted foreground uses Omarchy light_foreground for readable secondary text; Omarchy muted #475258 is used as inactive border."
+notes = "Everforest dark/medium palette by sainnhe (MIT License), mapped to the shared semantic schema. Muted foreground uses Everforest grey2 #9DA9A0; bg3 #475258 is used as the inactive border."
 
 [palette.background]
 primary = "#2D353B"

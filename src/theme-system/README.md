@@ -2,7 +2,7 @@
 
 A lightweight, reversible theme system for this Hyprland desktop. It renders two dark palettes into application-specific configs and wires them into the running desktop without a heavyweight theme manager.
 
-Nord uses the official Nord palette. Everforest uses the Omarchy v4.5.0 Everforest palette, mapped into the same semantic schema.
+Nord uses the official Nord palette. Everforest uses the Everforest palette by sainnhe (dark, medium contrast; MIT License), mapped into the same semantic schema.
 
 ## Design
 
@@ -83,22 +83,22 @@ No palette schema change was needed. Both themes keep the original 19 semantic c
 | Theme | Source | Variant | Wallpaper |
 |---|---|---|---|
 | Nord | https://www.nordtheme.com/docs/colors-and-palettes | dark / default | `themes/nord/wallpapers/Mountains.jpeg` |
-| Everforest | https://github.com/omacom/omarchy/blob/v4.5.0/themes/everforest/colors.toml | dark | `themes/everforest/wallpapers/Silent-Hill-2.jpg` |
+| Everforest | https://github.com/sainnhe/everforest (dark, medium; MIT) | dark | `themes/everforest/wallpapers/Silent-Hill-2.jpg` |
 
-Everforest mapping notes:
+Everforest mapping notes (upstream dark/medium palette identifiers):
 
-- Omarchy `background` → `background.primary`
-- Omarchy `lighter_background` → `background.secondary`
-- Omarchy `selection` → `background.tertiary` and `selection.background`
-- Omarchy `foreground` → `foreground.primary`
-- Omarchy `light_foreground` → `foreground.secondary` and `foreground.muted` for readable secondary text
-- Omarchy `muted` (`#475258`) → `border.inactive`
-- Omarchy `accent` (`#7FBBB3`) → `accent.primary`, `status.info`, `border.active`
-- Omarchy `cyan` (`#83C092`) → `accent.secondary`
-- Omarchy `green`, `yellow`, `red` → `status.success`, `status.warning`, `status.error`
-- Omarchy `dark_foreground` (`#4F585E`) → `surface.elevated`
+- Everforest `bg0` (`#2D353B`) → `background.primary`
+- Everforest `bg1` (`#343F44`) → `background.secondary` and `surface.primary`
+- Everforest `bg2` (`#3D484D`) → `background.tertiary`, `selection.background` and `surface.secondary`
+- Everforest `bg3` (`#475258`) → `border.inactive`
+- Everforest `bg4` (`#4F585E`) → `surface.elevated`
+- Everforest `fg` (`#D3C6AA`) → `foreground.primary` and `selection.foreground`
+- Everforest `grey2` (`#9DA9A0`) → `foreground.secondary` and `foreground.muted` for readable secondary text
+- Everforest `blue` (`#7FBBB3`) → `accent.primary`, `status.info`, `border.active`
+- Everforest `aqua` (`#83C092`) → `accent.secondary`
+- Everforest `green`, `yellow`, `red` → `status.success`, `status.warning`, `status.error`
 
-No colours were invented.
+All palette values come from sainnhe's Everforest palette (MIT License, https://github.com/sainnhe/everforest). No colours were invented by ZNERTIA. See `third_party/licenses/everforest-MIT.txt`.
 
 ## Semantic schema
 
@@ -226,7 +226,7 @@ All consumers use the stable `generated/wallpaper/current` symlink: swaybg, both
 
 Elephant loads static TOML menus once at service startup, so a switch that changes the active-theme wallpaper selector schedules a short delayed restart of `elephant.service`. The restart happens after the menu action exits, preventing systemd from killing the action and its wallpaper process; Walker reconnects to the fresh provider automatically. The Wallpapers menu therefore shows the new theme's images instead of keeping the previous theme's entry list. Wallpaper-only selections do not trigger a menu restart.
 
-The image itself is not recoloured: no image-processing dependency was installed. The Everforest look comes from the Omarchy palette applied across the UI.
+The image itself is not recoloured: no image-processing dependency was installed. The Everforest look comes from the Everforest palette applied across the UI.
 
 ## Backups and rollback
 

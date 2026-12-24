@@ -25,6 +25,7 @@ patch in `src/login/gtkgreet-onestep.patch` and shipped under GPL-3.0-only.
 | JetBrainsMono Nerd Font | Terminal/UI font | User-local font bundle | SIL Open Font License 1.1 |
 | Lucide icons | Interface icons | Source assets under theme system | ISC, see `src/theme-system/icons/LICENSES/lucide-ISC.txt` |
 | Feather icons | Derived interface icons | Source assets under theme system | MIT, see `src/theme-system/icons/LICENSES/feather-MIT.txt` |
+| Everforest | Theme palette colours | Source metadata under theme system | MIT, Copyright (c) 2019 sainnhe, see `third_party/licenses/everforest-MIT.txt` |
 | gtkgreet (one-form patch) | Login greeter | Bundled patched build from `src/login/gtkgreet-onestep.patch` | GPL-3.0-only; upstream gtkgreet source + patch in `src/login/` |
 | bluetui | Bluetooth TUI runtime | User-local release (raw binary, fetched) | GPL-3.0-only |
 | nmrs-tui | NetworkManager Wi-Fi TUI runtime | User-local release (raw binary, fetched) | GPL-3.0-only |

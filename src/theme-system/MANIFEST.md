@@ -86,8 +86,8 @@ The implementation is lightweight: one Python standard-library engine, one compa
 |---|---|---|
 | `themes/nord/colors.toml` | source palette | Official Nord dark/default semantic palette and theme-relative wallpaper metadata. |
 | `themes/nord/wallpapers/` | source assets | Nord-owned curated images (`Mountains.jpeg`, `Lake.png`, `Earth.png`). |
-| `themes/everforest/colors.toml` | source palette | Omarchy v4.5.0 Everforest palette mapped to the shared semantic schema, with theme-relative wallpaper metadata. |
-| `themes/everforest/wallpapers/` | source assets | Everforest-owned curated images (`Silent-Hill-2.jpg`, `Tree-Tops.jpg`). |
+| `themes/everforest/colors.toml` | source palette | Everforest dark/medium palette by sainnhe (MIT License) mapped to the shared semantic schema, with theme-relative wallpaper metadata. |
+| `themes/everforest/wallpapers/` | source assets | Bundled theme wallpaper images (`Silent-Hill-2.jpg`, `Tree-Tops.jpg`); provenance and redistribution licences are not established by this repository. |
 | `templates/hyprland/colors.conf.template` | template | Focused colour-only include for Hyprland; avoids replacing the main config. |
 | `templates/hyprlock/hyprlock.conf.template` | template | Hyprlock 0.9.6 lock screen, palette/wallpaper/font driven. |
 | `templates/waybar/style.css.template` | template | Waybar GTK CSS for background, text, workspaces, modules, borders and tooltips. |
@@ -123,9 +123,9 @@ The implementation is lightweight: one Python standard-library engine, one compa
 | Theme | Source | Wallpaper |
 |---|---|---|
 | Nord | Official Nord colours | `themes/nord/wallpapers/Mountains.jpeg` |
-| Everforest | Omarchy v4.5.0 `themes/everforest/colors.toml` | `themes/everforest/wallpapers/Silent-Hill-2.jpg` |
+| Everforest | Everforest dark/medium palette by sainnhe (MIT License), https://github.com/sainnhe/everforest | `themes/everforest/wallpapers/Silent-Hill-2.jpg` |
 
-Everforest uses Omarchy colours directly where possible: `#2D353B` background, `#D3C6AA` foreground, `#7FBBB3` teal accent, `#3D484D` selection, `#475258` inactive border, and the Omarchy red/yellow/green/cyan status colours. No colours were invented.
+Everforest uses the upstream dark/medium palette values: `#2D353B` background, `#D3C6AA` foreground, `#7FBBB3` blue accent, `#3D484D` selection, `#475258` inactive border, and the Everforest red/yellow/green/aqua status colours. No colours were invented by ZNERTIA; see `third_party/licenses/everforest-MIT.txt`.
 
 ## Generated files
 
@@ -225,7 +225,7 @@ Hyprland bindings use the small entry points in `~/.local/share/znertia/system-c
 
 - Both TOML palettes parse; metadata and palette schemas are identical.
 - 10 templates, including `walker/style.css`, render for both themes with zero unresolved placeholders.
-- Everforest uses the Omarchy v4.5.0 colours and Silent Hill 2 wallpaper.
+- Everforest uses the Everforest dark/medium palette and Silent Hill 2 wallpaper.
 - Foot generated config passes `foot -C`.
 - GTK4 template renders window-scoped libadwaita variables, palette-derived `color-mix()` tints and explicit Nautilus surface rules for both palettes; both render with zero unresolved placeholders.
 - Hyprland reports no config errors after apply.

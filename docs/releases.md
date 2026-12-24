@@ -4,7 +4,7 @@
 
 ZNERTIA 1.0 is the first stable release of the desktop. It is available as:
 
-- **Source code** — every release on GitHub includes the complete source snapshot (and the source tree at that release's signed tag), so you can inspect it, install from source, or build your own ISO. See [Installing on Debian 13](bootstrap.md) and the [ISO build guide](../iso/README.md).
+- **Source code** — every release on GitHub includes the complete source snapshot at the signed release tag for inspection and development. The installable ISO is distributed from the official ZNERTIA website.
 - **Live installer ISO** — the ZNERTIA 1.0 ISO is distributed through the official ZNERTIA website.
 
 > **Download placeholder:** the ZNERTIA 1.0 ISO download link and checksum will be published on the official ZNERTIA website.

@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 980" role="img" aria-labelledby="title desc">
+  <title id="title">How ZNERTIA fits together</title>
+  <desc id="desc">ZNERTIA brings Hyprland, Waybar, Walker, Elephant, applications, themes, Setup, System Control, and updates together on a Debian 13 base.</desc>
+  <defs>
+    <style>
+      .bg { fill: #0c0f10; }
+      .band { fill: #121718; stroke: #263033; stroke-width: 1.5; }
+      .box { fill: #182022; stroke: #344247; stroke-width: 1.5; }
+      .box-strong { fill: #1c2829; stroke: #7FBBB3; stroke-width: 2; }
+      .line { stroke: #4b5d61; stroke-width: 2; fill: none; }
+      .dot { fill: #A7C080; }
+      .title { fill: #eef2ea; font: 700 34px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; letter-spacing: 2px; }
+      .sub { fill: #8fa0a0; font: 400 18px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
+      .band-label { fill: #7FBBB3; font: 700 16px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; letter-spacing: 2.5px; }
+      .h { fill: #eef2ea; font: 700 19px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
+      .p { fill: #a8b7b5; font: 400 14px 'Inter', 'DejaVu Sans', sans-serif; }
+      .green { fill: #A7C080; }
+      .blue { fill: #7FBBB3; }
+      .yellow { fill: #DBBC7F; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1600" height="980" rx="18"/>
+  <text class="title" x="70" y="76">HOW ZNERTIA FITS TOGETHER</text>
+  <text class="sub" x="1530" y="76" text-anchor="end">One system · one theme · one configuration</text>
+  <line x1="70" y1="104" x2="1530" y2="104" stroke="#263033" stroke-width="1.5"/>
+
+  <!-- Band 1 -->
+  <rect class="band" x="70" y="136" width="1460" height="238" rx="14"/>
+  <text class="band-label" x="100" y="174">YOUR DESKTOP</text>
+
+  <rect class="box" x="100" y="204" width="305" height="132" rx="10"/>
+  <circle class="dot" cx="128" cy="236" r="5"/>
+  <text class="h" x="146" y="242">Hyprland</text>
+  <text class="p" x="124" y="274">Wayland compositor</text>
+  <text class="p" x="124" y="298">workspaces · tiling ·</text>
+  <text class="p" x="124" y="320">rules · animations</text>
+
+  <rect class="box" x="430" y="204" width="295" height="132" rx="10"/>
+  <circle class="dot" cx="458" cy="236" r="5"/>
+  <text class="h" x="476" y="242">Waybar</text>
+  <text class="p" x="454" y="274">Workspaces · clock</text>
+  <text class="p" x="454" y="298">network · bluetooth</text>
+  <text class="p" x="454" y="320">audio · power</text>
+
+  <rect class="box box-strong" x="750" y="204" width="340" height="132" rx="10"/>
+  <circle class="dot green" cx="778" cy="236" r="5"/>
+  <text class="h" x="796" y="242">Walker + Elephant</text>
+  <text class="p" x="774" y="274">Launcher · System Control</text>
+  <text class="p" x="774" y="298">Setup · themes · Wi-Fi</text>
+  <text class="p" x="774" y="320">Bluetooth · packages</text>
+
+  <rect class="box" x="1115" y="204" width="385" height="132" rx="10"/>
+  <circle class="dot blue" cx="1143" cy="236" r="5"/>
+  <text class="h" x="1161" y="242">Your apps &amp; tools</text>
+  <text class="p" x="1139" y="274">foot terminal · Nautilus · Firefox</text>
+  <text class="p" x="1139" y="298">LazyVim Neovim · imv · LocalSend</text>
+  <text class="p" x="1139" y="320">screenshots · Hyprlock · Mako</text>
+
+  <!-- connectors -->
+  <path class="line" d="M250 340 C250 372 250 372 250 392"/>
+  <path class="line" d="M577 340 C577 372 577 372 577 392"/>
+  <path class="line" d="M920 340 C920 372 920 372 920 392"/>
+  <path class="line" d="M1307 340 C1307 372 1307 372 1307 392"/>
+  <circle class="dot" cx="250" cy="366" r="4"/>
+  <circle class="dot" cx="577" cy="366" r="4"/>
+  <circle class="dot" cx="920" cy="366" r="4"/>
+  <circle class="dot" cx="1307" cy="366" r="4"/>
+
+  <!-- Band 2 -->
+  <rect class="band" x="70" y="398" width="1460" height="254" rx="14"/>
+  <text class="band-label" x="100" y="438">ZNERTIA LAYER</text>
+
+  <rect class="box" x="100" y="470" width="305" height="146" rx="10"/>
+  <circle class="dot yellow" cx="128" cy="502" r="5"/>
+  <text class="h" x="146" y="508">Theme system</text>
+  <text class="p" x="124" y="540">One palette paints Hyprland,</text>
+  <text class="p" x="124" y="562">Waybar, Walker, foot, Neovim,</text>
+  <text class="p" x="124" y="584">GTK, Hyprlock, and more</text>
+
+  <rect class="box" x="430" y="470" width="295" height="146" rx="10"/>
+  <circle class="dot yellow" cx="458" cy="502" r="5"/>
+  <text class="h" x="476" y="508">Setup &amp; config</text>
+  <text class="p" x="454" y="540">Your files live in ~/.config</text>
+  <text class="p" x="454" y="562">Seeded once · never overwritten</text>
+  <text class="p" x="454" y="584">Edits survive updates</text>
+
+  <rect class="box" x="750" y="470" width="340" height="146" rx="10"/>
+  <circle class="dot yellow" cx="778" cy="502" r="5"/>
+  <text class="h" x="796" y="508">System Control</text>
+  <text class="p" x="774" y="540">Wi-Fi · Bluetooth · audio · power</text>
+  <text class="p" x="774" y="562">packages · updates · screenshots</text>
+  <text class="p" x="774" y="584">night light · system actions</text>
+
+  <rect class="box" x="1115" y="470" width="385" height="146" rx="10"/>
+  <circle class="dot green" cx="1143" cy="502" r="5"/>
+  <text class="h" x="1161" y="508">Updates &amp; recovery</text>
+  <text class="p" x="1139" y="540">Verified whole-system updates</text>
+  <text class="p" x="1139" y="562">Live terminal stream</text>
+  <text class="p" x="1139" y="584">Btrfs snapshots + rollback</text>
+
+  <!-- connectors -->
+  <path class="line" d="M800 652 L800 718"/>
+  <circle class="dot" cx="800" cy="686" r="4"/>
+
+  <!-- Band 3 -->
+  <rect class="band" x="70" y="718" width="1460" height="188" rx="14"/>
+  <text class="band-label" x="100" y="758">DEBIAN 13 BASE · TRIXIE · AMD64</text>
+
+  <rect class="box box-strong" x="100" y="780" width="1400" height="92" rx="10"/>
+  <text class="h green" x="130" y="818">Debian GNU/Linux 13</text>
+  <text class="p" x="130" y="846">APT packages · Linux kernel · drivers and firmware · systemd services · ZRAM swap · optional LUKS2 · optional RAID1</text>
+
+  <text class="sub" x="800" y="946" text-anchor="middle">Third-party components remain under their own licences · MIT for original ZNERTIA work</text>
+</svg>

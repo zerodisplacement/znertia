@@ -7,7 +7,6 @@ ZNERTIA 1.0 is a stable release. Support and bug reports use [GitHub Issues](htt
 Before opening an issue, check the documentation:
 
 - [Installation guide](docs/install.md)
-- [Bootstrap on Debian 13](docs/bootstrap.md)
 - [Configuration and Setup](docs/configuration.md)
 - [Updates and rollback](docs/updates.md)
 - [Recovery and troubleshooting](docs/recovery.md)
@@ -18,7 +17,7 @@ Please include:
 
 - ZNERTIA release version or tag, and update channel (`main` or `develop`)
 - Debian version (`cat /etc/os-release`) and architecture (`uname -m`)
-- Whether you installed from the ISO or the bootstrap path
+- That you installed from the ZNERTIA ISO
 - Steps to reproduce the problem
 - Relevant logs:
   - `~/.local/state/znertia/install.log`

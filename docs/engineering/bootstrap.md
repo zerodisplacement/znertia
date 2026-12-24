@@ -1,8 +1,8 @@
-# Install ZNERTIA on Debian 13
+# Developer bootstrap on Debian 13
 
-This guide installs ZNERTIA on a fresh **Debian GNU/Linux 13 (trixie)** system. The bootstrap installs missing prerequisites, fetches the ZNERTIA source, runs the installer, and verifies the result.
+> **Developer / contributor path.** Public ZNERTIA installations use the live ISO — see the [installation guide](../install.md). This guide installs ZNERTIA onto an existing Debian 13 system from source. The bootstrap installs missing prerequisites, fetches the ZNERTIA source, runs the installer, and verifies the result.
 
-> Prefer the live ISO? See the [installation guide](install.md). The ISO installs completely offline; the bootstrap path needs network access to Debian repositories and GitHub.
+The ISO installs completely offline; the bootstrap path needs network access to Debian repositories and GitHub.
 
 ## Supported system
 
@@ -65,7 +65,7 @@ A first-login service then:
 
 Your desktop configuration lives under `~/.config`. ZNERTIA's managed core lives under `~/.local/share/znertia`. Existing user files are never overwritten by deployment or updates.
 
-Open **Walker → System Update** or run `znertia-update` to check for and apply whole-system updates. See [Configuration and Setup](configuration.md) and [Updates and rollback](updates.md).
+Open **Walker → System Update** or run `znertia-update` to check for and apply whole-system updates. See [Configuration and Setup](../configuration.md) and [Updates and rollback](../updates.md).
 
 ## Existing checkout and reruns
 
@@ -107,7 +107,7 @@ When `XDG_STATE_HOME` is set, the same files are created below that directory. A
 
 See also:
 
-- [Installation guide](install.md)
-- [Configuration and Setup](configuration.md)
-- [Recovery and troubleshooting](recovery.md)
-- [Engineering documentation](engineering/README.md)
+- [Installation guide](../install.md)
+- [Configuration and Setup](../configuration.md)
+- [Recovery and troubleshooting](../recovery.md)
+- [Engineering documentation](README.md)

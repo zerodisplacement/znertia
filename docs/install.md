@@ -1,165 +1,195 @@
 # Installation guide
 
-This guide covers installing ZNERTIA from the live ISO. For installing ZNERTIA on top of an existing Debian 13 system, see the [bootstrap guide](bootstrap.md).
+This guide walks you through installing ZNERTIA 1.0 from the live ISO. Take it slowly — every screen is explained below.
+
+<p align="center">
+  <img src="assets/desktop.png" alt="ZNERTIA desktop with Waybar and Everforest wallpaper" width="820">
+</p>
 
 > **Download placeholder:** the ZNERTIA 1.0 ISO will be available from the official ZNERTIA website.
-> <!-- PLACEHOLDER: replace with the official ISO download URL and published SHA-256 checksum. -->
+> <!-- PLACEHOLDER: replace with the official ISO download URL. -->
 
-## Requirements
+## What you need
 
-- **Architecture:** `amd64` (64-bit x86)
-- **Firmware:** UEFI recommended. UEFI is required for partition-mode installation.
-- **Disk:** at least 12 GiB for the ZNERTIA installation
-- **Memory:** at least 2 GiB (4 GiB or more recommended for a comfortable Hyprland session)
-- **USB drive:** 8 GB or larger for the live installer
-- **Network:** not required during installation. The ISO contains the complete offline package and runtime payload.
+- **Computer:** 64-bit x86 (`amd64`) with UEFI firmware
+- **Disk:** at least 12 GiB free for ZNERTIA
+- **Memory:** 2 GiB minimum, 4 GiB or more recommended
+- **USB drive:** 8 GB or larger
+- **Time:** 15–30 minutes
+- **Backup:** save anything important before you start. Installing an operating system can erase disks and partitions.
 
-> **Warning:** installing an operating system can erase entire disks or partitions. Back up anything important before booting the ZNERTIA installer. If you use whole-disk encryption elsewhere (for example BitLocker), keep your recovery keys available and shut down other systems fully before repartitioning.
+The ISO includes everything needed to install offline. You do not need an internet connection to install ZNERTIA.
 
-## 1. Download and verify the ISO
+## 1. Download the ISO
 
-Download the ZNERTIA 1.0 ISO and its SHA-256 checksum from the official ZNERTIA website (link placeholder above). Then verify the download:
+Download **ZNERTIA 1.0** (`Znertia-1.0.iso`) and its checksum (`Znertia-1.0.iso.sha256`) from the official website.
+
+Verify the download before writing it to USB:
 
 ```sh
 sha256sum -c Znertia-1.0.iso.sha256
 ```
 
-The command must report `Znertia-1.0.iso: OK`. If it does not, download the ISO again before writing it to a USB drive.
+You should see `Znertia-1.0.iso: OK`.
 
 ## 2. Write the ISO to a USB drive
 
-Use any image writer you trust. With `dd`, replace `/dev/sdX` with the **whole USB device**, not a partition such as `/dev/sdX1`:
+Use any image writer you trust:
+
+- **Windows / macOS / Linux:** [balenaEtcher](https://etcher.balena.io/) or Rufus (Windows)
+- **Linux command line:**
 
 ```sh
 lsblk
 sudo dd if=Znertia-1.0.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
-Graphical tools such as Rufus, balenaEtcher, or GNOME Disks work as well. Writing the ISO erases everything on the selected USB drive.
+Replace `/dev/sdX` with the **whole USB device** (not a partition like `/dev/sdX1`). Writing the ISO erases everything on that USB drive.
 
-## 3. Boot the installer
+## 3. Boot in UEFI mode
 
-1. Insert the USB drive and open your computer's boot menu (often `F12`, `F11`, `F9`, or `Esc` during power-on).
-2. Select the USB drive in **UEFI** mode.
-3. If the USB drive does not boot, check that Secure Boot and legacy/CSM settings are compatible with your firmware. UEFI boot is the supported and tested path for installing ZNERTIA.
+1. Shut down the computer.
+2. Insert the USB drive.
+3. Power on and open the boot menu — usually `F12`, `F11`, `F9`, or `Esc` depending on the brand.
+4. Select the USB drive under **UEFI** (not Legacy/CSM).
 
-The live image boots into the ZNERTIA installer, a monochrome full-screen kiosk interface. No network connection is needed to install.
+The ZNERTIA installer opens as a full-screen monochrome interface. If the USB drive does not appear, check that it was written correctly and that your firmware is set to UEFI mode.
 
-## 4. Installer walkthrough
+## 4. Install ZNERTIA
+
+<p align="center">
+  <img src="assets/installer-modes.svg" alt="Two ways to install ZNERTIA: entire disk or partition with cfdisk" width="100%">
+</p>
 
 ### Welcome
 
-Choose **Install ZNERTIA** to begin. The welcome screen also offers:
+Choose **Install ZNERTIA**. The welcome screen also lets you:
 
-- **Run compatibility checks** — inspect memory, firmware mode, disk availability, and other readiness checks before installing.
-- **Try the live desktop** — start a ZNERTIA Hyprland session without installing anything.
-- **Network (optional)** — connect Wi-Fi with `nmcli` from the live environment. Installation itself never needs the network.
-- **Reboot** — leave the installer.
+- **Run compatibility checks** — check the system before changing anything
+- **Try the live desktop** — test ZNERTIA without installing
+- **Network (optional)** — connect Wi-Fi from the live session (not needed for installing)
+- **Reboot** — exit the installer
 
 ### Checks
 
-The installer reviews the machine and reports any issues before any disk is modified. Continue to target selection when the checks pass.
+The installer inspects the computer and reports anything that could get in the way. Continue when the checks pass.
 
-### Target selection
+### Target selection — two ways to install
 
-Choose how ZNERTIA should use your storage:
+#### Option A — Entire disk (automatic)
 
-- **ENTIRE DISK** — erases the selected whole disk and creates an automatic GPT layout: a small BIOS boot partition, a 512 MiB FAT32 EFI System Partition, and a root partition using your chosen filesystem.
-- **PARTITIONING (cfdisk)** — opens cfdisk on the selected disk so you can create, resize, or delete partitions yourself. When you return, choose the Linux root partition to install ZNERTIA into. Partition installs require UEFI boot, use the disk's existing or newly created EFI System Partition, and leave your other partitions intact.
+Best for a spare disk, a new computer, or a clean wipe.
 
-Inside cfdisk, a typical fresh layout is:
+1. Choose an **ENTIRE DISK** entry.
+2. The installer creates an automatic GPT layout: 1 MiB BIOS boot, a 512 MiB EFI System Partition, and the rest for ZNERTIA.
+3. Choose the root filesystem during setup: **Btrfs (recommended)**, ext4, ext3, ext2, XFS, or f2fs.
+4. Confirm the summary and type the exact **`ERASE /dev/…`** phrase.
 
-1. Set the partition table type to **GPT** if the disk is empty.
-2. Create a 512 MiB or larger **EFI System** partition.
-3. Create a **Linux filesystem** root partition of at least 12 GiB.
-4. Choose **Write**, confirm with `yes`, then **Quit**.
+> **Warning:** this replaces the entire selected disk. Every partition and file on it will be erased.
 
-Partition-table edits apply immediately. Do not touch partitions containing data you want to keep.
+#### Option B — Partition with cfdisk (keep other systems or partitions)
+
+Use this to dual-boot with Windows, keep a data partition, or install into a partition you already made. Partition installs require UEFI boot.
+
+1. Choose the **PARTITIONING → cfdisk** entry for your disk.
+2. In cfdisk:
+   - Use **New** to create partitions from free space, **Resize** or **Delete** to edit existing ones.
+   - Create or keep an **EFI System Partition** (512 MiB or more, type `EFI System`).
+   - Create a **Linux filesystem** root partition of at least 12 GiB.
+   - Do not touch partitions you want to keep (for example Windows, recovery, or an existing ESP).
+   - Choose **Write**, confirm with `yes`, then **Quit**.
+3. Back in the installer, review the disk-layout chart and select your **Linux root partition**.
+4. The selected root is formatted; a new/unformatted EFI System Partition is formatted when needed. Other partitions stay intact.
+5. Type the exact confirmation phrase shown on screen.
+
+> **Caution:** list the partitions carefully before deleting or resizing anything. Partition changes apply immediately when you choose Write in cfdisk.
 
 ### Account and system settings
 
 Fill in:
 
-- full name and username
-- hostname
-- timezone
-- keyboard layout
-- locale
-- preferred theme
-- root filesystem: **Btrfs** (default; required for snapshot rollback), **ext4**, **ext3**, **ext2**, **XFS**, or **f2fs**
-
-The account screen also lets you choose the root filesystem. Btrfs is the default and the only filesystem with built-in update snapshots and rollback.
+- Full name, username, and hostname
+- Timezone, keyboard layout, and locale
+- Theme: Nord or Everforest
+- Root filesystem: Btrfs is the default; other choices are ext4, ext3, ext2, XFS, and f2fs
 
 ### Passwords
 
-Set the password for your user account and the root account. Passwords are entered hidden, never passed on command lines, and never written to installer logs.
+Set your user password and the root password. Passwords are hidden while typing and are never written to installer logs.
 
 ### Additional features (optional)
 
-Everything on this screen is optional and off by default:
+Everything here is optional and off by default:
 
-- **Disk encryption (LUKS2)** — encrypts the root partition. You unlock it at boot with the passphrase you set. GRUB cryptodisk support is configured automatically.
-- **RAID1 mirror** — mirrors the root across two or more eligible disks. Available for whole-disk installs only; the EFI System Partition stays on the primary disk.
-- **Additional users** — create extra login accounts with the same desktop deployment as the primary user. Accounts can be added, edited, or removed here.
+- **Disk encryption (LUKS2)** — encrypts the root partition; you unlock it with a passphrase at boot
+- **RAID1 mirror** — mirrors the root across two or more eligible disks (whole-disk installs only)
+- **Additional users** — create extra login accounts with the same desktop
 
-ZRAM swap is automatic on every install: a zstd-compressed swap device sized at twice physical RAM (8 GiB RAM → 16 GiB swap, 16 GiB RAM → 32 GiB swap). No swap partition is created.
+ZRAM swap is automatic on every install: 2× physical RAM, zstd-compressed. No swap partition is created.
 
-### Confirmation
+### Confirmation and installation
 
-Review the disk-layout chart and summary carefully. Type the exact confirmation phrase shown on screen (for example `ERASE /dev/sdX`) to allow the installer to modify the selected target. Nothing is written before this step.
+Review the disk-layout chart and summary. Type the exact **`ERASE <device>`** phrase and press Enter.
 
-### Progress and completion
+The installer runs a fixed checklist and shows the live progress. Do not remove the USB drive or power off while it is working. When it finishes, choose **Reboot now**, remove the USB drive, and let the computer start from the installed disk.
 
-The installer copies the complete base system and ZNERTIA desktop to the target, configures boot, users, and services, and verifies the deployment. A fixed checklist shows completed steps against the total. When installation finishes, remove the USB drive and choose **Reboot now**.
+## 5. First boot
 
-## First boot
+The ZNERTIA greeter appears. Sign in with your user account.
 
-After reboot, the ZNERTIA graphical login greeter appears. Sign in with your user account.
+On first login ZNERTIA:
 
-On first login, ZNERTIA:
+- creates your standard folders (Downloads, Documents, Pictures, and so on)
+- sets default application associations, including **imv** for images
+- applies Nord if no theme was selected
+- starts the desktop services
 
-- creates your standard XDG folders (Downloads, Documents, Pictures, and so on);
-- applies your default application associations, including `imv` for images;
-- applies the Nord theme if you have not chosen another;
-- enables the ZNERTIA user services for the launcher, status bar, notifications, and wallpaper.
+<p align="center">
+  <img src="assets/desktop.png" alt="ZNERTIA desktop" width="820">
+</p>
 
-## Updating ZNERTIA
+## 6. Update your system
 
-After installation, open **Walker → System Update** or run `znertia-update` to see the update screen. Updates are verified, staged, and applied as a transaction. On Btrfs installs, `znertia-update --rollback` schedules a boot into the pre-update snapshot. See the [updates guide](updates.md).
+After installing, keep ZNERTIA up to date.
 
-## Installing on an existing Debian 13 system
-
-If you already run Debian 13 (trixie) with a minimal installation, you can install ZNERTIA's desktop without booting the ISO:
+Open the launcher with `Super + Space`, choose **Updates**, and press **Update ZNERTIA**. You can also run:
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/main/bootstrap.sh | sh
+znertia-update
 ```
 
-The bootstrap installs prerequisites, fetches the ZNERTIA source, and runs the staged installer. It requires Debian 13, a normal user with `sudo`, and network access. See the [bootstrap guide](bootstrap.md) for details.
+The live update stream shows what is changing and finishes with a summary. Updates keep your files in `~/.config` and your overrides; if a conflict is found, it is reported instead of overwriting your work.
 
-## Building ZNERTIA from source
+<p align="center">
+  <img src="assets/update-manager.png" alt="ZNERTIA System Update" width="720">
+</p>
 
-The full source is available in this repository and in every GitHub release. You can:
+- On **Btrfs** installs, `znertia-update --rollback` schedules a boot-time rollback to the pre-update snapshot.
+- If an update is interrupted, `znertia-update --recover` restores files and continues safely.
 
-- install ZNERTIA onto Debian 13 with `sh bootstrap.sh` or `sh install.sh --install`;
-- build your own live ISO from Debian 13 using [`iso/scripts/build.sh`](../iso/README.md);
-- run the automated test suite with `python3 -m unittest discover -s tests -t .`.
+See [Updates and rollback](updates.md) for details.
 
-The installer and ISO build target Debian 13 (trixie) `amd64`; other distributions and architectures are not supported.
+## Operating ZNERTIA
+
+- **Launcher:** `Super + Space` opens Walker for apps, files, menus, and System Control.
+- **System Control:** `Super + Alt + Space` opens Wi-Fi, Bluetooth, audio, setup, packages, updates, themes, wallpapers, screenshots, power profiles, and session actions.
+- **Setup:** inside System Control, **Setup** opens your real configuration files under `~/.config` in your editor.
+- **Themes and wallpapers:** `Super + Ctrl + T` for themes and `Super + Ctrl + Shift + T` for wallpapers.
+
+See [Keybinds and desktop guide](keybindings.md) for the complete shortcut list and menu guide.
 
 ## Limitations
 
-- UEFI is the supported installed boot path. A BIOS `grub-install` is attempted when the required GRUB modules are present, but UEFI is the verified path.
-- Partition-mode installs require booting the live ISO in UEFI mode.
+- UEFI is the supported installed boot path; partition-mode installs require UEFI.
 - LVM roots and RAID levels other than RAID1 are not supported.
-- Snapshot rollback is available only on Btrfs roots. Other filesystems use file-level update recovery.
-- Secure Boot uses Debian-signed shim/GRUB packages where available; no ZNERTIA-specific Secure Boot signing key is implemented.
-- `--resume` and `--repair` installer commands are not implemented. Re-running the installer is the intended convergence path.
+- Snapshot rollback requires a Btrfs root.
+- Secure Boot uses Debian-signed shim/GRUB packages when available; there is no ZNERTIA-specific Secure Boot signing key.
+- Other distributions, other architectures, and booting NVRAM-less/legacy installs are outside the supported target. ZNERTIA targets Debian 13 `amd64`.
 
 ## Troubleshooting
 
-- Installer logs on the live system: `~/.local/state/znertia/installer-ui.log`
+- Installer log on the live system: `~/.local/state/znertia/installer-ui.log`
 - Install log on the installed system: `/var/log/znertia-install.log`
-- Recovery procedures: [Recovery and troubleshooting](recovery.md)
+- Recovery and rollback: [Recovery and troubleshooting](recovery.md)
 - Support and bug reports: [SUPPORT.md](../SUPPORT.md)
 - Security reports: [SECURITY.md](../SECURITY.md)

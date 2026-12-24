@@ -22,6 +22,7 @@ This directory contains implementation, testing, release, and architecture docum
 | [RECOVERY](recovery.md) | Installer/update journals, recovery commands, rollback internals |
 | [TESTING](testing.md) | Automated test suite, static gates, ISO/VM validation matrix |
 | [RELEASES](releases.md) | Promotion workflow, signing, release automation, key custody |
+| [BOOTSTRAP](bootstrap.md) | Developer source bootstrap on Debian 13 |
 | [RELEASE CHECKLIST](release-checklist.md) | Pre-release verification checklist for future releases |
 | [MIGRATION](migration.md) | Historical record of the source import and cutover plan |
 | [OWNERSHIP](OWNERSHIP.md) | Path ownership classes and component classification |
@@ -34,7 +35,7 @@ See [CONTRIBUTING.md](../../CONTRIBUTING.md). Pull requests target `develop`; `m
 
 - [README](../../README.md)
 - [Installation guide](../install.md)
-- [Bootstrap guide](../bootstrap.md)
+- [Keybinds and desktop guide](../keybindings.md)
 - [Configuration and Setup](../configuration.md)
 - [Updates and rollback](../updates.md)
 - [Recovery and troubleshooting](../recovery.md)

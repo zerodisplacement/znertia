@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">Two ways to install ZNERTIA</title>
+  <desc id="desc">Compare installing to an entire disk versus installing to a partition created with cfdisk.</desc>
+  <defs>
+    <style>
+      .bg { fill: #0c0f10; }
+      .panel { fill: #121718; stroke: #263033; stroke-width: 1.5; }
+      .disk { fill: #182022; stroke: #344247; stroke-width: 1.5; }
+      .esp { fill: #24383d; stroke: #7FBBB3; stroke-width: 2; }
+      .root { fill: #253326; stroke: #A7C080; stroke-width: 2; }
+      .keep { fill: #1a2022; stroke: #4b5d61; stroke-width: 1.5; stroke-dasharray: 5 5; }
+      .free { fill: #101416; stroke: #344247; stroke-width: 1.5; stroke-dasharray: 3 5; }
+      .title { fill: #eef2ea; font: 700 34px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; letter-spacing: 2px; }
+      .sub { fill: #8fa0a0; font: 400 18px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
+      .panel-title { fill: #eef2ea; font: 700 24px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; letter-spacing: 1px; }
+      .h { fill: #eef2ea; font: 700 17px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
+      .p { fill: #a8b7b5; font: 400 17px 'Inter', 'DejaVu Sans', sans-serif; }
+      .small { fill: #8fa0a0; font: 400 14px 'Inter', 'DejaVu Sans', sans-serif; }
+      .green { fill: #A7C080; }
+      .blue { fill: #7FBBB3; }
+      .yellow { fill: #DBBC7F; }
+      .red { fill: #E67E80; }
+      .step { fill: #7FBBB3; font: 700 17px 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1600" height="900" rx="18"/>
+  <text class="title" x="70" y="76">TWO WAYS TO INSTALL ZNERTIA</text>
+  <text class="sub" x="1530" y="76" text-anchor="end">Both work completely offline · both require an explicit ERASE confirmation</text>
+  <line x1="70" y1="104" x2="1530" y2="104" stroke="#263033" stroke-width="1.5"/>
+
+  <!-- Left panel -->
+  <rect class="panel" x="70" y="140" width="710" height="586" rx="14"/>
+  <text class="panel-title" x="102" y="190">A · ENTIRE DISK</text>
+  <text class="small" x="102" y="218">Clean install on a spare disk, a new PC, or a full wipe</text>
+
+  <!-- entire disk bar -->
+  <rect class="disk" x="102" y="252" width="646" height="98" rx="10"/>
+  <rect class="esp" x="104" y="254" width="130" height="94" rx="8"/>
+  <text class="h blue" x="169" y="296" text-anchor="middle">EFI</text>
+  <text class="small" x="169" y="320" text-anchor="middle">512 MiB</text>
+  <rect class="root" x="236" y="254" width="510" height="94" rx="8"/>
+  <text class="h green" x="491" y="296" text-anchor="middle">ROOT · BTRFS (default)</text>
+  <text class="small" x="491" y="320" text-anchor="middle">remaining disk · @ / @home / @snapshots</text>
+  <text class="small" x="135" y="378">automatic GPT layout</text>
+
+  <text class="step" x="102" y="428">1</text>
+  <text class="p" x="140" y="428">Select the <tspan fill="#eef2ea">ENTIRE DISK</tspan> row for your target drive.</text>
+  <text class="step" x="102" y="470">2</text>
+  <text class="p" x="140" y="470">Choose your root filesystem: Btrfs, ext4, XFS, f2fs, ext3, or ext2.</text>
+  <text class="step" x="102" y="512">3</text>
+  <text class="p" x="140" y="512">Type the exact <tspan fill="#eef2ea">ERASE /dev/…</tspan> confirmation phrase.</text>
+  <text class="step" x="102" y="554">4</text>
+  <text class="p" x="140" y="554">Everything on the selected disk is replaced with ZNERTIA.</text>
+
+  <rect x="102" y="618" width="646" height="68" rx="10" fill="#1d1818" stroke="#5b3a3a" stroke-width="1.5"/>
+  <text class="h red" x="128" y="648">HEADS UP</text>
+  <text class="p" x="128" y="670">This erases the entire disk — every OS and file on it.</text>
+
+  <!-- Right panel -->
+  <rect class="panel" x="820" y="140" width="710" height="586" rx="14"/>
+  <text class="panel-title" x="852" y="190">B · PARTITION WITH cfdisk</text>
+  <text class="small" x="852" y="218">Dual-boot, keep existing data, or use a partition you already made</text>
+
+  <!-- partition disk bar -->
+  <rect class="disk" x="852" y="252" width="646" height="98" rx="10"/>
+  <rect class="esp" x="854" y="254" width="118" height="94" rx="8"/>
+  <text class="h blue" x="913" y="296" text-anchor="middle">EFI</text>
+  <text class="small" x="913" y="320" text-anchor="middle">keep / reuse</text>
+  <rect class="keep" x="976" y="254" width="178" height="94" rx="8"/>
+  <text class="h" x="1065" y="296" text-anchor="middle">Windows</text>
+  <text class="small" x="1065" y="320" text-anchor="middle">stays untouched</text>
+  <rect class="root" x="1158" y="254" width="206" height="94" rx="8"/>
+  <text class="h green" x="1261" y="292" text-anchor="middle">NEW LINUX ROOT</text>
+  <text class="small" x="1261" y="314" text-anchor="middle">12 GiB+ · formatted</text>
+  <rect class="free" x="1368" y="254" width="128" height="94" rx="8"/>
+  <text class="small" x="1432" y="306" text-anchor="middle">free space</text>
+  <text class="small" x="880" y="378">only the selected root partition is formatted</text>
+
+  <text class="step" x="852" y="428">1</text>
+  <text class="p" x="890" y="428">Select the <tspan fill="#eef2ea">PARTITIONING</tspan> → cfdisk row and choose Write → yes → Quit.</text>
+  <text class="step" x="852" y="470">2</text>
+  <text class="p" x="890" y="470">Use cfdisk to create, resize, or delete partitions on the chosen disk.</text>
+  <text class="step" x="852" y="512">3</text>
+  <text class="p" x="890" y="512">Keep/create an EFI System Partition (512 MiB+) and a Linux root (12 GiB+).</text>
+  <text class="step" x="852" y="554">4</text>
+  <text class="p" x="890" y="554">Select your Linux root partition back in the installer and confirm.</text>
+
+  <rect x="852" y="618" width="646" height="68" rx="10" fill="#1c1b14" stroke="#5a5133" stroke-width="1.5"/>
+  <text class="h yellow" x="878" y="648">GOOD TO KNOW</text>
+  <text class="p" x="878" y="670">Other partitions stay intact · partition installs require UEFI boot.</text>
+
+  <!-- Footer -->
+  <text class="sub" x="70" y="786">EVERY INSTALL GETS</text>
+  <text class="p" x="70" y="818">Automatic ZRAM swap (2× RAM, zstd) · optional LUKS2 encryption · optional RAID1 mirror · extra user accounts</text>
+  <text class="sub" x="70" y="856">Btrfs is the default root filesystem because it enables snapshot rollback with ZNERTIA updates.</text>
+</svg>

@@ -46,7 +46,13 @@ def main(argv: list[str] | None = None) -> int:
     state_dir = home / ".local" / "state" / "znertia"
     state_dir.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
-    env.setdefault("HOME", str(home))
+    # Always deploy into the target user's home, never inherit the caller's
+    # home or XDG overrides (CI runners and live sessions may set them).
+    env["HOME"] = str(home)
+    env["XDG_CONFIG_HOME"] = str(home / ".config")
+    env["XDG_DATA_HOME"] = str(home / ".local/share")
+    env["XDG_STATE_HOME"] = str(home / ".local/state")
+    env["XDG_CACHE_HOME"] = str(home / ".cache")
     env.setdefault("USER", env.get("LOGNAME") or home.name)
     env.setdefault("LOGNAME", env["USER"])
     # Render locale/keyboard tokens from the user's chosen installer values,

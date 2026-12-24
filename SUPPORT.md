@@ -8,7 +8,7 @@ Before opening an issue, check the documentation:
 
 - [Installation guide](docs/install.md)
 - [Configuration and Setup](docs/configuration.md)
-- [Updates and rollback](docs/updates.md)
+- [Updates](docs/updates.md)
 - [Recovery and troubleshooting](docs/recovery.md)
 
 ## Reporting a bug

@@ -6,7 +6,7 @@ ZNERTIA separates its managed core from your personal configuration so that upda
 | --- | --- | --- |
 | `~/.local/share/znertia/` | ZNERTIA | Updated by deployments and the update manager. Contains core scripts, templates, bundled themes, icons, defaults, and generated theme output. |
 | `~/.config/` | You | Seeded once from defaults when files are missing. Existing files are never overwritten by deployments or updates. |
-| `~/.local/state/znertia/` | ZNERTIA / state | Active theme state, rollback backups, deployment state, and logs. Preserved across updates. |
+| `~/.local/state/znertia/` | ZNERTIA / state | Active theme state, backups, deployment state, and logs. Preserved across updates. |
 
 ZNERTIA honours `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME` when they are set to absolute paths. The defaults are the standard `~/.local/share`, `~/.config`, and `~/.local/state`.
 
@@ -55,7 +55,7 @@ On a dynamic setup (Hyprland, Waybar, Walker, Elephant, themes, fonts, wallpaper
 
 ## Overrides and upgrades
 
-Per-file overrides live under `~/.config/znertia/overrides/`. They are composed with rendered ZNERTIA defaults when configuration is deployed, so they survive upgrades. Create an override explicitly through Setup or `znertia-config`; inspection alone never creates one.
+Per-file overrides live under `~/.config/znertia/overrides/`. They are composed with rendered ZNERTIA defaults when configuration is deployed, so they survive upgrades. Create an override explicitly through Setup; inspection alone never creates one.
 
 User state — active theme, font, wallpaper, backups, and logs — lives under `~/.local/state/znertia/` and is preserved across updates. Direct edits to generated files are not preserved; change the source configuration or override instead.
 
@@ -65,10 +65,6 @@ Use **System Control** or the theme engine to switch themes, fonts, wallpapers, 
 
 ## Updating and maintenance
 
-Use **Walker → System Update** or run:
+Open the **main menu** with `Super + Alt + Space`, choose **Updates**, and press **Update ZNERTIA**. Updates keep your files in `~/.config` and your customisations.
 
-```sh
-znertia-update
-```
-
-See [Updates and rollback](updates.md) for what is preserved and how recovery works. For deeper implementation details, see the [engineering documentation](engineering/README.md).
+See [Updates](updates.md) for what is updated and what is preserved. For deeper implementation details, see the [engineering documentation](engineering/README.md).

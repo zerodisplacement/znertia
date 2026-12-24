@@ -12,25 +12,16 @@ This guide walks you through installing ZNERTIA 1.0 from the live ISO. Take it s
 ## What you need
 
 - **Computer:** 64-bit x86 (`amd64`) with UEFI firmware
-- **Disk:** at least 12 GiB free for ZNERTIA
-- **Memory:** 2 GiB minimum, 4 GiB or more recommended
+- **Disk:** 10 GB or more free for ZNERTIA
+- **Memory:** 2 GB minimum, 4 GB recommended
 - **USB drive:** 8 GB or larger
-- **Time:** 15–30 minutes
-- **Backup:** save anything important before you start. Installing an operating system can erase disks and partitions.
+- **Time:** about 10 minutes
 
 The ISO includes everything needed to install offline. You do not need an internet connection to install ZNERTIA.
 
 ## 1. Download the ISO
 
-Download **ZNERTIA 1.0** (`Znertia-1.0.iso`) and its checksum (`Znertia-1.0.iso.sha256`) from the official website.
-
-Verify the download before writing it to USB:
-
-```sh
-sha256sum -c Znertia-1.0.iso.sha256
-```
-
-You should see `Znertia-1.0.iso: OK`.
+Download **ZNERTIA 1.0** (`Znertia-1.0.iso`) from the official website and save it to your Downloads folder.
 
 ## 2. Write the ISO to a USB drive
 
@@ -82,7 +73,7 @@ Best for a spare disk, a new computer, or a clean wipe.
 
 1. Choose an **ENTIRE DISK** entry.
 2. The installer creates an automatic GPT layout: 1 MiB BIOS boot, a 512 MiB EFI System Partition, and the rest for ZNERTIA.
-3. Choose the root filesystem during setup: **Btrfs (recommended)**, ext4, ext3, ext2, XFS, or f2fs.
+3. Choose the root filesystem during setup: **Btrfs (default)**, ext4, ext3, ext2, XFS, or f2fs.
 4. Confirm the summary and type the exact **`ERASE /dev/…`** phrase.
 
 > **Warning:** this replaces the entire selected disk. Every partition and file on it will be erased.
@@ -95,7 +86,7 @@ Use this to dual-boot with Windows, keep a data partition, or install into a par
 2. In cfdisk:
    - Use **New** to create partitions from free space, **Resize** or **Delete** to edit existing ones.
    - Create or keep an **EFI System Partition** (512 MiB or more, type `EFI System`).
-   - Create a **Linux filesystem** root partition of at least 12 GiB.
+   - Create a **Linux filesystem** root partition of at least 10 GB.
    - Do not touch partitions you want to keep (for example Windows, recovery, or an existing ESP).
    - Choose **Write**, confirm with `yes`, then **Quit**.
 3. Back in the installer, review the disk-layout chart and select your **Linux root partition**.
@@ -152,27 +143,20 @@ On first login ZNERTIA:
 
 After installing, keep ZNERTIA up to date.
 
-Open the launcher with `Super + Space`, choose **Updates**, and press **Update ZNERTIA**. You can also run:
+Open the **main menu** with `Super + Alt + Space`, choose **Updates**, and press **Update ZNERTIA**. No terminal commands are needed.
 
-```sh
-znertia-update
-```
-
-The live update stream shows what is changing and finishes with a summary. Updates keep your files in `~/.config` and your overrides; if a conflict is found, it is reported instead of overwriting your work.
+The update screen shows what is changing live and finishes with a summary. It updates Debian packages, ZNERTIA files, and desktop improvements together. Your files in `~/.config` stay yours; if a conflict is found, it is reported instead of overwriting your work.
 
 <p align="center">
   <img src="assets/update-manager.png" alt="ZNERTIA System Update" width="720">
 </p>
 
-- On **Btrfs** installs, `znertia-update --rollback` schedules a boot-time rollback to the pre-update snapshot.
-- If an update is interrupted, `znertia-update --recover` restores files and continues safely.
-
-See [Updates and rollback](updates.md) for details.
+See [Updates](updates.md) for details.
 
 ## Operating ZNERTIA
 
-- **Launcher:** `Super + Space` opens Walker for apps, files, menus, and System Control.
-- **System Control:** `Super + Alt + Space` opens Wi-Fi, Bluetooth, audio, setup, packages, updates, themes, wallpapers, screenshots, power profiles, and session actions.
+- **App launcher:** `Super + Space` opens Walker for applications.
+- **Main menu:** `Super + Alt + Space` opens System Control for Wi-Fi, Bluetooth, audio, setup, packages, updates, themes, wallpapers, screenshots, power profiles, and session actions.
 - **Setup:** inside System Control, **Setup** opens your real configuration files under `~/.config` in your editor.
 - **Themes and wallpapers:** `Super + Ctrl + T` for themes and `Super + Ctrl + Shift + T` for wallpapers.
 
@@ -182,7 +166,6 @@ See [Keybinds and desktop guide](keybindings.md) for the complete shortcut list 
 
 - UEFI is the supported installed boot path; partition-mode installs require UEFI.
 - LVM roots and RAID levels other than RAID1 are not supported.
-- Snapshot rollback requires a Btrfs root.
 - Secure Boot uses Debian-signed shim/GRUB packages when available; there is no ZNERTIA-specific Secure Boot signing key.
 - Other distributions, other architectures, and booting NVRAM-less/legacy installs are outside the supported target. ZNERTIA targets Debian 13 `amd64`.
 
@@ -190,6 +173,6 @@ See [Keybinds and desktop guide](keybindings.md) for the complete shortcut list 
 
 - Installer log on the live system: `~/.local/state/znertia/installer-ui.log`
 - Install log on the installed system: `/var/log/znertia-install.log`
-- Recovery and rollback: [Recovery and troubleshooting](recovery.md)
+- Recovery and troubleshooting: [Recovery and troubleshooting](recovery.md)
 - Support and bug reports: [SUPPORT.md](../SUPPORT.md)
 - Security reports: [SECURITY.md](../SECURITY.md)

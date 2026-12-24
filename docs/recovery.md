@@ -9,17 +9,16 @@ Most ZNERTIA problems are recoverable without reinstalling. Start by checking th
 | `~/.local/state/znertia/install.log` | Installer log |
 | `~/.local/state/znertia/install-state.json` | Installer journal for the current run |
 | `~/.local/state/znertia/deploy-state.json` | Deployed file ownership and hashes |
-| `~/.local/state/znertia/backups/` | Deployment and update backups |
-| `~/.local/state/znertia/update-state.json` | Update channel, installed revision, history, pending rollback |
+| `~/.local/state/znertia/update-state.json` | Update branch and history |
 | `/var/log/znertia-install.log` | Install log copied onto the installed system |
-| `/var/lib/znertia/` | Root-owned update state, journals, staging, and rollback metadata |
+| `/var/lib/znertia/` | Root-owned update state and journals |
 | `/etc/znertia/` | System update configuration |
 
 Logs never contain your passwords. Do not paste secrets, tokens, or private keys into public issues.
 
 ## The installer failed or was interrupted
 
-The installer is safe to rerun. Fix the reported problem and boot the ZNERTIA installer again. A rerun re-checks installed packages, reuses already-verified runtimes, re-plans deployment with conflict protection, and re-validates the result. It never deletes a live directory to force a clean state. On the live ISO, `znertia-live-setup` can be re-run as the live user to retry the runtime and deployment stages.
+The installer is safe to rerun. Fix the reported problem and boot the ZNERTIA installer again. A rerun re-checks installed packages, reuses already-verified runtimes, re-plans deployment with conflict protection, and re-validates the result. It never deletes a live directory to force a clean state.
 
 If an install lock looks stale, confirm no installer or package operation is running before removing anything; the kernel releases its lock automatically when the process exits.
 
@@ -34,39 +33,12 @@ If a ZNERTIA deployment or update stops because a managed file was edited or con
 
 Do not delete the entire configuration directory as a first step.
 
-## An update failed or was interrupted
+## If an update has a problem
 
-Run recovery:
+Open the main menu with `Super + Alt + Space`, choose **Updates**, and try **Update ZNERTIA** again.
 
-```sh
-znertia-update --recover
-```
-
-Then check status without changing anything:
-
-```sh
-znertia-update --check
-```
-
-Recovery restores local user/runtime files from the interrupted transaction snapshot and asks the privileged update helper to run phase-aware recovery. Package-manager state is repaired with safe `dpkg` reconciliation. APT is not atomic, so package versions are not rolled back in-process; the completed update is not marked successful unless it actually finished.
-
-If recovery reports that it still needs attention, fix the reported cause and run `znertia-update --recover` again before retrying the update. The original transaction markers and snapshots are kept until recovery succeeds.
-
-## Rollback on Btrfs
-
-On Btrfs installations, ZNERTIA snapshots the root before an update. To return to the pre-update snapshot:
-
-```sh
-znertia-update --rollback
-```
-
-This schedules a rollback and adds a GRUB rollback entry. The interface reports **Rollback pending**. Now:
-
-1. Reboot and select the ZNERTIA rollback entry in GRUB (or let the scheduled default boot it).
-2. After the system boots, the rollback verification service confirms that the rollback clone is running.
-3. Run `znertia-update --check` to see the verified rollback status.
-
-Rollback is not reported as successful if you boot the wrong entry or the system is degraded. `/home` is a separate subvolume; user files are restored from the local update snapshot. Rollback requires a Btrfs root. It is refused on LUKS-encrypted or RAID roots where GRUB cannot read the root directly.
+- If the update stops because a managed file conflicts with your edits, your file is preserved. The update reports the affected path; merge or move your edit into `~/.config`, then try the update again.
+- If an update was interrupted, run **Updates** again and let it finish.
 
 ## The system will not boot or reach the desktop
 
@@ -86,22 +58,22 @@ Rollback is not reported as successful if you boot the wrong entry or the system
    systemctl --user status walker elephant
    ```
 
-5. For Btrfs snapshot restore, use the rollback path above. If the boot entry itself is broken, boot the ZNERTIA live ISO and use its recovery tools to inspect or repair the installed root.
+5. If the boot entry itself is broken, boot the ZNERTIA live ISO and use its recovery tools to inspect or repair the installed root.
 
 ## Wi-Fi, Bluetooth, audio, or display issues
 
-- **Wi-Fi:** open **Walker → Wi-Fi** (`nmrs-tui`, falling back to `nmtui`) or run `nmcli device wifi list`. Ethernet connections are handled automatically by NetworkManager.
-- **Bluetooth:** open **Walker → Bluetooth** (`bluetui`, falling back to `bluetoothctl`).
-- **Audio:** open **Walker → Audio** (`pavucontrol`) or click the volume indicator in Waybar.
-- **Displays:** use **Walker → Setup → Monitors** or run `hyprctl monitors`.
-- **Input:** use **Walker → Setup → Input** for keyboard and pointer settings.
+- **Wi-Fi:** open the main menu (`Super + Alt + Space`) → **Trigger → Wi-Fi** (or click the network icon in Waybar).
+- **Bluetooth:** open the main menu → **Trigger → Bluetooth**.
+- **Audio:** open the main menu → **Trigger → Audio** (or click the volume indicator in Waybar).
+- **Displays:** open the main menu → **Setup → Monitors**.
+- **Input:** open the main menu → **Setup → Input**.
 
 ## Reset a single configuration file
 
 Your configuration lives under `~/.config`. If a custom edit breaks behaviour:
 
 1. Move the file aside (for example `mv ~/.config/waybar/config.jsonc ~/.config/waybar/config.jsonc.bak`).
-2. Use `znertia-config` or re-run the installer to re-seed the missing default.
+2. Open the main menu → **Setup** and choose that setting again to re-seed the default.
 3. Re-apply only the parts of your edit you still want.
 
 Generated theme files are regenerated by the theme engine; edit the source palette or font registry instead of the generated output.
@@ -110,10 +82,10 @@ Generated theme files are regenerated by the theme engine; edit the source palet
 
 When reporting an issue, include:
 
-- ZNERTIA version or release tag and update channel (`main` or `develop`)
+- ZNERTIA version or release tag and update branch (`main` or `develop`)
 - Debian version and architecture
 - how you installed ZNERTIA
 - relevant log lines and commands run
-- storage/filesystem details if the issue involves install, update, or rollback
+- storage/filesystem details if the issue involves installation or updates
 
 Open bug reports and support questions through [GitHub Issues](https://github.com/zerodisplacement/znertia/issues). Report security issues privately as described in [SECURITY.md](../SECURITY.md). See [SUPPORT.md](../SUPPORT.md) for the full support guide.

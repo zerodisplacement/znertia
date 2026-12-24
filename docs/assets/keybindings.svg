@@ -25,12 +25,12 @@
     <rect class="row" x="70" y="140" width="710" height="76" rx="10"/>
     <rect class="key" x="90" y="158" width="190" height="40" rx="6"/><text class="keycap" x="185" y="186" text-anchor="middle">SUPER + SPACE</text>
     <text class="action" x="305" y="176">Open the app launcher</text>
-    <text class="detail" x="305" y="196">Walker — apps, files, menus</text>
+    <text class="detail" x="305" y="196">Walker — applications</text>
 
     <rect class="row" x="70" y="230" width="710" height="76" rx="10"/>
     <rect class="key" x="90" y="248" width="250" height="40" rx="6"/><text class="keycap" x="215" y="276" text-anchor="middle">SUPER + ALT + SPACE</text>
-    <text class="action" x="365" y="266">System Control Center</text>
-    <text class="detail" x="365" y="286">Wi-Fi · Bluetooth · audio · setup</text>
+    <text class="action" x="365" y="266">Open the main menu</text>
+    <text class="detail" x="365" y="286">System Control — Wi-Fi, Bluetooth, setup, updates</text>
 
     <rect class="row" x="70" y="320" width="710" height="76" rx="10"/>
     <rect class="key" x="90" y="338" width="105" height="40" rx="6"/><text class="keycap" x="142" y="366" text-anchor="middle">SUPER + Q</text>
@@ -97,7 +97,7 @@
     <rect class="row" x="820" y="680" width="710" height="76" rx="10"/>
     <rect class="key" x="840" y="698" width="145" height="40" rx="6"/><text class="keycap" x="912" y="726" text-anchor="middle">ESC</text>
     <text class="action" x="1010" y="716">Close or go back</text>
-    <text class="detail" x="1010" y="736">In a Walker menu, Esc returns to System Control</text>
+    <text class="detail" x="1010" y="736">In a Walker menu, Esc returns to the main menu</text>
 
     <rect class="row" x="820" y="770" width="710" height="76" rx="10"/>
     <rect class="key" x="840" y="788" width="225" height="40" rx="6"/><text class="keycap" x="952" y="816" text-anchor="middle">VOLUME / BRIGHTNESS</text>
@@ -105,6 +105,6 @@
     <text class="detail" x="1085" y="826">Volume and brightness show SwayOSD</text>
   </g>
 
-  <text class="sub" x="800" y="922" text-anchor="middle">Update your system: Walker → Updates · Set up your desktop: Walker → Setup</text>
+  <text class="sub" x="800" y="922" text-anchor="middle">Main menu: SUPER + ALT + SPACE · Updates: Main menu → Updates · Setup: Main menu → Setup</text>
   <text class="detail" x="800" y="956" text-anchor="middle">Mouse: SUPER + left-drag moves a window · SUPER + right-drag resizes it · SUPER + scroll switches workspaces</text>
 </svg>

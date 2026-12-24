@@ -10,8 +10,8 @@ Everything on the ZNERTIA desktop is reachable from the keyboard. `Super` is the
 
 | Shortcut | What it does |
 | --- | --- |
-| `Super + Space` | Open the **Walker** app launcher (applications, files, menus) |
-| `Super + Alt + Space` | Open the **System Control Center** |
+| `Super + Space` | Open the **Walker** app launcher (applications only) |
+| `Super + Alt + Space` | Open the **main menu** (System Control Center) |
 | `Super + Q` | Open the **foot** terminal |
 | `Super + E` | Open the file manager (**Nautilus**) |
 | `Super + Ctrl + T` | Open the **theme selector** (Nord / Everforest) |
@@ -51,8 +51,8 @@ Screenshots are saved to `~/Pictures/Screenshots/` and copied to the clipboard, 
 
 **Walker** is the launcher and menu system.
 
-- `Super + Space` opens the app launcher. Press `Esc` to close it immediately.
-- `Super + Alt + Space` opens **System Control Center**.
+- `Super + Space` opens the app launcher only. Press `Esc` to close it immediately.
+- `Super + Alt + Space` opens the **main menu** (System Control Center).
 - If you open **Apps** from inside System Control, pressing `Esc` returns you to System Control.
 - Inside System Control menus, `Esc` closes the menu cleanly.
 - Use the arrow keys to move and `Enter` to select.
@@ -80,10 +80,10 @@ The **battery icon** in Waybar opens **Power Profiles**: Performance, Balanced, 
 - **Change audio devices:** **System Control → Trigger → Audio** or click the volume icon in Waybar.
 - **Edit settings:** **System Control → Setup**. Files are opened in your editor; existing edits are always kept.
 - **Install or remove software:** **System Control → Packages**.
-- **Keep the system current:** **System Control → Updates**, or run `znertia-update`. Press **Update ZNERTIA** and wait for the live update stream to finish.
+- **Keep the system current:** open the main menu with `Super + Alt + Space`, choose **Updates**, press **Update ZNERTIA**, and wait for the live update stream to finish.
 
 ## Theme-aware desktop
 
 ZNERTIA's theme engine paints the same palette across Hyprland, Waybar, Walker, Elephant menus, foot, mako notifications, SwayOSD, btop, Neovim, GTK/Nautilus, Hyprlock, and the wallpaper selector. Your settings live in `~/.config`; ZNERTIA's core lives in `~/.local/share/znertia`. Updates never overwrite your files.
 
-See [Configuration and Setup](configuration.md) and [Updates and rollback](updates.md) for more details.
+See [Configuration and Setup](configuration.md) and [Updates](updates.md) for more details.

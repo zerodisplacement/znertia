@@ -39,7 +39,7 @@ It is not a pile of dotfiles or unrelated tweaks. The desktop, themes, menus, in
 - **Your config stays yours** — ZNERTIA's core lives in `~/.local/share/znertia`; your files live in `~/.config`. Missing defaults are seeded once, and your edits survive updates. **Setup** opens the real config files for you.
 - **Ready to use** — LazyVim-powered Neovim with theme sync, ZNERTIA Software, LocalSend, imv image viewer, fastfetch, btop, terminals, browsers, and everyday utilities.
 - **A complete offline installer** — Install without a network connection. Use an entire disk or create your own partition with cfdisk. Btrfs/ext4/XFS/f2fs and other root filesystems, optional LUKS2 encryption, RAID1, extra users, and automatic ZRAM swap are built in.
-- **Safe, recoverable updates** — Whole-system updates apply Debian packages, ZNERTIA files, and your desktop config in one verified transaction. Watch them live in the terminal. On Btrfs, roll back through the boot menu after a reboot.
+- **System updates** — Open the main menu, choose **Updates**, and press **Update ZNERTIA**. It updates Debian packages, ZNERTIA files, and desktop improvements together while keeping your own files in `~/.config`.
 
 ## How it fits together
 
@@ -63,10 +63,10 @@ The installable ISO is distributed through the official ZNERTIA website. A plain
 ### What you need
 
 - 64-bit x86 (`amd64`) computer with UEFI firmware
-- 12 GiB or more free disk space for ZNERTIA
-- 2 GiB RAM minimum (4 GiB or more recommended)
+- 10 GB or more free disk space for ZNERTIA
+- 2 GB RAM minimum, 4 GB recommended
 - An 8 GB or larger USB drive
-- **Back up anything important first.** Installing an operating system can erase disks and partitions.
+- About 10 minutes to install
 
 ### Install in five steps
 
@@ -75,20 +75,20 @@ The installable ISO is distributed through the official ZNERTIA website. A plain
 3. **Boot the USB in UEFI mode** — choose the USB drive from your computer's boot menu.
 4. **Run the ZNERTIA installer** — choose how to install:
    - **Entire disk** — erases the selected disk and creates an automatic GPT layout (EFI + root). Best for a spare disk or a clean wipe.
-   - **Partition with cfdisk** — create, resize, or choose your own Linux partition (12 GiB+) while keeping other partitions. Requires UEFI boot.
+   - **Partition with cfdisk** — create, resize, or choose your own Linux partition (10 GB+) while keeping other partitions. Requires UEFI boot.
 5. **Reboot and sign in** — remove the USB drive, choose **Reboot now**, then log in with the account you created.
 
 📖 **[Full installation guide](docs/install.md)** — every screen, partitioning step, optional encryption, and first boot.
 
 ### After installing: update your system
 
-Open **Walker → Updates** with `Super + Space`, or run `znertia-update`. Press **Update ZNERTIA** to check and apply the latest Debian packages, ZNERTIA updates, and desktop improvements in one verified transaction. On Btrfs installs you can roll back to a pre-update snapshot from the boot menu if needed.
+Open the **main menu** with `Super + Alt + Space`, choose **Updates**, and press **Update ZNERTIA**. The update screen checks for and applies the latest Debian packages, ZNERTIA updates, and desktop improvements. Your files in `~/.config` stay yours.
 
 <p align="center">
   <img src="docs/assets/update-manager.png" alt="ZNERTIA System Update" width="760">
 </p>
 
-📖 **[Updates and rollback](docs/updates.md)**
+📖 **[Updates](docs/updates.md)**
 
 ## Keybinds
 
@@ -105,7 +105,7 @@ Open **Walker → Updates** with `Super + Space`, or run `znertia-update`. Press
 - [Installation guide](docs/install.md)
 - [Keybinds and desktop guide](docs/keybindings.md)
 - [Configuration and Setup](docs/configuration.md)
-- [Updates and rollback](docs/updates.md)
+- [Updates](docs/updates.md)
 - [Recovery and troubleshooting](docs/recovery.md)
 - [Releases and update channels](docs/releases.md)
 

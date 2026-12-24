@@ -13,14 +13,14 @@
 </p>
 
 <p align="center">
-  <sub>Developed by <strong>ZERO DISPLACEMENT</strong></sub>
+  <sub>Created by <strong>Daniel Feynman</strong> &nbsp;·&nbsp; CEO &amp; Co-Founder of <strong>ZERO DISPLACEMENT</strong></sub>
 </p>
 
 ---
 
 ## What is ZNERTIA?
 
-**ZNERTIA** is a complete Linux desktop system by **ZERO DISPLACEMENT**. It brings a Debian base, the Hyprland Wayland compositor, a curated set of desktop components, its own theme engine, installer, update manager, and configuration system into one intentional environment.
+**ZNERTIA** is a complete Linux desktop system by **ZERO DISPLACEMENT**. Created by **Daniel Feynman**, CEO & Co-Founder of Zero Displacement, the project brings a Debian base, the Hyprland Wayland compositor, a curated set of desktop components, its own theme engine, installer, update manager, and configuration system into one intentional environment.
 
 ZNERTIA is not a dotfiles collection or a pile of unrelated tweaks. The desktop, the installer, the themes, the menus, and the updater are designed together so that the system feels assembled, not patched together after the fact.
 
@@ -110,6 +110,7 @@ See the [bootstrap guide](docs/bootstrap.md) for details, logs, and reruns.
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Changelog](CHANGELOG.md)
 - [Third-party notices](third_party/NOTICE.md)
+- [Branding and trademark policy](TRADEMARK.md)
 
 ### Engineering
 - [Engineering documentation](docs/engineering/README.md)
@@ -126,7 +127,11 @@ Contributions are welcome. Start with the [contributing guide](CONTRIBUTING.md) 
 
 ## License and acknowledgements
 
-ZNERTIA source code is licensed under the [MIT License](LICENSE). ZNERTIA is built on Debian GNU/Linux and integrates open-source projects including Hyprland, Waybar, Walker, Elephant, Neovim, and many others. Upstream software remains under its own license; see [third_party/NOTICE.md](third_party/NOTICE.md).
+ZNERTIA's original source code and documentation are licensed under the [MIT License](LICENSE). The MIT License applies only to original ZNERTIA work and does not override or relicense third-party software.
+
+ZNERTIA is built on Debian GNU/Linux and integrates upstream software including Hyprland, Waybar, Walker, Elephant, Neovim, fonts, icons, and other components. Those components remain under their respective licenses and copyright notices. See [third_party/NOTICE.md](third_party/NOTICE.md) and the [third-party licence records](third_party/licenses/).
+
+The ZNERTIA and ZERO DISPLACEMENT names and the ZNERTIA wordmark are covered by the [branding and trademark policy](TRADEMARK.md).
 
 ---
 

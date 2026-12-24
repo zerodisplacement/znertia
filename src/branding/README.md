@@ -5,6 +5,10 @@ logo. The canonical lettering is **chunky bitmap lettering spelling `ZNERTIA`**
 on a black background, off-white lettering, layered shadow outlines with a
 subtle offset 3D effect, retro-computing title-screen aesthetic.
 
+The ZNERTIA name and wordmark are project branding; see the
+[branding and trademark policy](../../TRADEMARK.md). The assets in this
+directory are ZNERTIA project assets, not upstream third-party works.
+
 ## Assets
 
 | Path | What it is |

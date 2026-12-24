@@ -1,6 +1,6 @@
 # Contributing to ZNERTIA
 
-Thanks for your interest in contributing. ZNERTIA is a Debian-based Linux desktop project by **ZERO DISPLACEMENT**. Contributions should prioritize correctness, safety, and clarity over cosmetic change.
+Thanks for your interest in contributing. ZNERTIA is a Debian-based Linux desktop project created by **Daniel Feynman**, CEO & Co-Founder of **ZERO DISPLACEMENT**. Contributions should prioritize correctness, safety, and clarity over cosmetic change.
 
 ## Before you start
 
@@ -21,7 +21,7 @@ Thanks for your interest in contributing. ZNERTIA is a Debian-based Linux deskto
 - `installer/` — Python installer (CLI, orchestration, stages, media/disk helpers)
 - `deploy/` — deployment manifest, planner, engine, update helper, signing, snapshots
 - `bootstrap/` — upstream runtime and APT package manifest (`upstream.toml`)
-- `src/` — ZNERTIA-owned desktop source (Hyprland, Waybar, Walker, Elephant, theme system, System Control, branding, etc.)
+- `src/` — ZNERTIA-owned desktop source and configuration for upstream components (Hyprland, Waybar, Walker, Elephant, theme system, System Control, branding, etc.)
 - `iso/` — Debian live ISO configuration, installer UI, disk backend, and build scripts
 - `system/` — system-level assets such as greeter, update policy, and rollback units
 - `migrations/` — declarative update migrations
@@ -98,4 +98,6 @@ Include:
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the repository's [MIT License](LICENSE).
+By contributing, you agree that your original contributions are licensed under the repository's [MIT License](LICENSE) (inbound = outbound). You retain copyright in your original contributions; no copyright assignment or Contributor License Agreement (CLA) is currently required.
+
+Upstream components — including Debian packages, Hyprland, Waybar, Walker, Elephant, fonts, icons, and wallpapers — remain subject to their own licences and copyright notices. Contributions must not remove required notices or relicense third-party work. See [third_party/NOTICE.md](third_party/NOTICE.md) and the [branding and trademark policy](TRADEMARK.md).

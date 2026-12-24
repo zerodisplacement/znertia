@@ -1,7 +1,7 @@
-# Migration plan
+# Migration plan (historical record)
 
+> **Historical document:** this records the original plan for importing the ZNERTIA desktop into Git. Paths and commands below describe the migration-era layout; current runtime paths are documented in [Architecture](architecture.md), [Deployment](deployment.md), and [Configuration and Setup](../configuration.md).
 
-> Status: Migration planning document. Keep it aligned with actual imports and deployment behavior; do not treat historical notes as current runtime state.
 ## Scope
 
 This migration moves the ZNERTIA-owned desktop implementation into Git without

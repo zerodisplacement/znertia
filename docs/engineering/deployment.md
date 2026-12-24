@@ -7,7 +7,7 @@ Setup, validation, override discovery/composition, and override creation. An
 unset or empty `XDG_CONFIG_HOME` selects `~/.config`. A non-empty value must be
 an absolute, NUL-free path; relative or invalid values fail closed. No legacy
 tree is checked, merged, or migrated. See
-[`configuration.md`](configuration.md#authoritative-configuration-home-resolution).
+[`configuration.md`](../configuration.md#authoritative-configuration-home-resolution).
 
 The shared result is `<config-home>`. In `deploy/manifest.toml`, `~/.config`
 and `~/.config/...` destinations map to `<config-home>` and
@@ -38,7 +38,7 @@ Editable configuration is deployed into the canonical tree at
 a rendered shim over the modular Hyprland entrypoint, and the Walker `Setup`
 menus are generated from the validated
 `<config-home>/znertia/config/index.json`. See
-[`configuration.md`](configuration.md) before adding indexed files.
+[`configuration.md`](../configuration.md) before adding indexed files.
 
 ## Ownership classes at deploy time
 
@@ -52,7 +52,7 @@ menus are generated from the validated
 | `local` | Preserve in place; per-file overrides are composed into `source` files, never deployed themselves |
 | `ignore` | Do not inspect, copy, or modify |
 
-The full mapping is in [`../deploy/manifest.toml`](../deploy/manifest.toml).
+The full mapping is in [`../deploy/manifest.toml`](../../deploy/manifest.toml).
 
 ## Copy versus symlink
 
@@ -71,7 +71,7 @@ The full mapping is in [`../deploy/manifest.toml`](../deploy/manifest.toml).
 1. Verify GitHub authentication and repository privacy.
 2. Clone the repository.
 3. Load machine-local render tokens from `<config-home>/znertia/local.toml`.
-4. Resolve dependencies from [`../bootstrap/upstream.toml`](../bootstrap/upstream.toml).
+4. Resolve dependencies from [`../bootstrap/upstream.toml`](../../bootstrap/upstream.toml).
 5. Fetch missing runtime artifacts into versioned directories and verify
    checksums.
 6. Render portable templates into a temporary staging directory.
@@ -160,7 +160,7 @@ deleting anything to force convergence.
   writes, deletes, or backs up this tree. Malformed overrides, invalid or
   dangling symlinks, symlinked components, unsafe paths, and symlinked roots
   abort the deploy before any file is written. Unknown regular user files are
-  preserved. See [`configuration.md`](configuration.md).
+  preserved. See [`configuration.md`](../configuration.md).
 - User overlays live under `~/.local/share/znertia/overlays/`.
 - User-added themes and wallpapers under the theme tree are preserved.
 - Custom utilities in `~/.local/bin` are detected as unowned conflicts and are

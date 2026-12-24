@@ -15,7 +15,7 @@ class JournalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "install-state.json"
             journal = Journal.create(
-                path, channel="devs", version="0.1.0-dev", install_id="abc123"
+                path, channel="devs", version="1.0.0", install_id="abc123"
             )
             journal.stage_started("preflight")
             journal.stage_finished("preflight", "complete", "all checks passed")

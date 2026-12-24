@@ -1,42 +1,48 @@
 # Support
 
-## Project status
-
-ZNERTIA is pre-release. Support channels may change as the project approaches public launch.
-
 ## Where to get help
 
-### Installation / usage questions
-- Open a GitHub issue (once public issue tracking is enabled for the repository) with clear reproduction details.
-- Include logs and system information (see below), but redact secrets.
+ZNERTIA 1.0 is a stable release. Support and bug reports use [GitHub Issues](https://github.com/zerodisplacement/znertia/issues).
 
-### Bug reports
+Before opening an issue, check the documentation:
+
+- [Installation guide](docs/install.md)
+- [Bootstrap on Debian 13](docs/bootstrap.md)
+- [Configuration and Setup](docs/configuration.md)
+- [Updates and rollback](docs/updates.md)
+- [Recovery and troubleshooting](docs/recovery.md)
+
+## Reporting a bug
+
 Please include:
 
-- ZNERTIA commit/branch (`git rev-parse --short HEAD`)
-- Debian version (`/etc/os-release`)
-- Architecture (`uname -m`)
-- Install command used
-- Relevant logs from `~/.local/state/znertia/install.log`
-- Relevant state from `~/.local/state/znertia/install-state.json` (redact sensitive paths if needed)
+- ZNERTIA release version or tag, and update channel (`main` or `develop`)
+- Debian version (`cat /etc/os-release`) and architecture (`uname -m`)
+- Whether you installed from the ISO or the bootstrap path
+- Steps to reproduce the problem
+- Relevant logs:
+  - `~/.local/state/znertia/install.log`
+  - `~/.local/state/znertia/update-state.json` (redact anything sensitive)
+  - `systemctl --failed` and `systemctl --user --failed` output for session issues
+- Redact passwords, tokens, private keys, and personal data.
 
-### Feature requests
-Open a feature request describing:
+Use the bug report issue template so the required details are included.
 
-- The problem you are trying to solve
-- Proposed behavior
-- Why it fits ZNERTIA's scope
-- Alternatives considered
+## Feature requests
 
-### Security issues
-Do **not** use public issues for vulnerabilities. See [SECURITY.md](SECURITY.md).
+Open an issue describing the problem you want solved, the behaviour you expect, which part of the desktop it affects, and any alternatives you considered.
 
-## What this project cannot support
+## Security issues
 
-- Unsupported operating systems or non-Debian 13 targets (until officially supported)
-- Custom forks with undocumented installer/deploy modifications
-- Running pre-release installers on production machines
+Do **not** report vulnerabilities in public issues. Follow the private process in [SECURITY.md](SECURITY.md).
 
-## Maintainer note
+## What support cannot cover
 
-Before public launch, maintainers should confirm which GitHub features (Issues/Discussions) are enabled and update this document with the canonical support path.
+- Non-Debian or non-amd64 systems (ZNERTIA targets Debian 13 `trixie` `amd64`)
+- Third-party modifications that break the deployment contract or replace ZNERTIA's managed core
+- Recovering data that was erased without a backup
+- Hardware-specific firmware or kernel issues outside the ZNERTIA desktop stack
+
+## Contributing fixes
+
+Pull requests against `develop` are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -57,7 +57,7 @@ strategy = "copy"
                 """
 [[paths]]
 component = "a"
-live = "/home/rayllith/.config/a"
+live = "/home/user/.config/a"
 repo = "src/a"
 class = "source"
 strategy = "copy"

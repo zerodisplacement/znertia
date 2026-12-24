@@ -14,9 +14,9 @@ set -eu
 PROGRAM=znertia-install
 DEFAULT_CHANNEL=stable
 
-# Private GitHub repository + prerelease source.
+# Private GitHub repository release source (legacy authenticated path).
 ZNERTIA_REPO="${ZNERTIA_REPO:-zerodisplacement/znertia}"
-ZNERTIA_VERSION="${ZNERTIA_VERSION:-alpha-0.1.0}"
+ZNERTIA_VERSION="${ZNERTIA_VERSION:-1.0.0}"
 ZNERTIA_REF="${ZNERTIA_REF:-}"
 ZNERTIA_SOURCE_DIR="${ZNERTIA_SOURCE_DIR:-}"
 
@@ -69,7 +69,7 @@ while [ "$#" -gt 0 ]; do
             exit 0
             ;;
         --version)
-            printf '%s\n' "$PROGRAM (source checkout bootstrap, pre-release)"
+            printf '%s\n' "$PROGRAM ($ZNERTIA_VERSION)"
             exit 0
             ;;
         --channel)

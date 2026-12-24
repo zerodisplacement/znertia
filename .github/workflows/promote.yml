@@ -268,23 +268,27 @@ jobs:
             echo "::error::Configured signing key does not match the pinned release public key"
             exit 1
           fi
+          version="${TAG#v}"
+          public_sum="dist/Znertia-${version}.iso.sha256"
+          iso_sha="$(sha256sum "$iso" | awk '{print $1}')"
+          printf '%s  Znertia-%s.iso\n' "$iso_sha" "$version" > "$public_sum"
           gpg --batch --yes --armor --detach-sign \
             --local-user "$PINNED_RELEASE_FINGERPRINT" \
-            --output "$sum.asc" "$sum"
+            --output "$public_sum.asc" "$public_sum"
           gpg --batch --yes --dearmor --output "$workdir/pinned-keyring.gpg" "$PINNED_RELEASE_KEY"
-          gpgv --keyring "$workdir/pinned-keyring.gpg" "$sum.asc" "$sum"
-          test -s "$sum.asc"
+          gpgv --keyring "$workdir/pinned-keyring.gpg" "$public_sum.asc" "$public_sum"
+          test -s "$public_sum.asc"
 
-      - name: Create GitHub release with verified artifacts
+      - name: Create GitHub release with verified source and checksum artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.promote.outputs.tag }}
         run: |
+          version="${TAG#v}"
           gh release create "$TAG" \
-            dist/znertia-amd64.hybrid.iso \
-            dist/znertia-amd64.hybrid.iso.sha256 \
-            dist/znertia-amd64.hybrid.iso.sha256.asc \
+            "dist/Znertia-${version}.iso.sha256" \
+            "dist/Znertia-${version}.iso.sha256.asc" \
             deploy/keys/release-signing-key.asc \
             --verify-tag \
             --title "ZNERTIA $TAG" \
-            --generate-notes
+            --notes "ZNERTIA ${version} source is available at the signed tag ${TAG} and as GitHub source snapshots. The installable ISO (Znertia-${version}.iso) and checksum are distributed from the official ZNERTIA website; the ISO is not attached to GitHub Releases. Verify downloads with Znertia-${version}.iso.sha256 and its signature using the pinned release key."

@@ -3,9 +3,18 @@
 All notable changes to this project should be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once public releases begin.
+and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for public releases.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-24
+
+ZNERTIA 1.0 is the first stable release: a cohesive Debian 13 + Hyprland desktop with an offline installer, a palette-driven theme system, user-owned configuration that survives updates, and verified, recoverable whole-system updates.
+
+### Highlights
+- Offline live installer with automatic GPT or cfdisk manual partitioning, selectable root filesystems, optional LUKS2 encryption, RAID1, extra users, and automatic ZRAM swap.
+- Complete Hyprland desktop with Waybar, Walker/Elephant, System Control, Setup, LazyVim, LocalSend, imv, and theme-matched applications.
+- Theme engine covering the whole desktop, with Nord and Everforest palettes, wallpapers, fonts, icons, and GTK/Nautilus styling.
+- User configuration under `~/.config` is never overwritten by updates; ZNERTIA's core lives under `~/.local/share/znertia`.
+- Whole-system update manager with live terminal stream, signed stable releases, transactional recovery, and Btrfs snapshot rollback.
 
 ### Added
 - **imv is now the default image viewer** for PNG, JPEG, GIF, WebP, SVG, BMP, TIFF, AVIF, HEIF and other imv-supported image formats via a hidden (`NoDisplay=true`) user desktop entry and comprehensive MIME defaults; existing installs pick up new defaults on login while user-chosen associations remain untouched, and imv is not added to the Walker menu.
@@ -25,7 +34,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 
 ### Changed
 - Installer progress now tracks a fixed eight-phase denominator (completed phases / total phases) with a stable checklist instead of renumbering 2/3, 3/4, 4/5 as backend steps arrive; the final confirmation and partition review display proportional monochrome disk-layout charts with target/ESP/free-space roles.
-- Installation/testing/release documentation aligned with current repository implementation and pre-release status.
+- Installation, testing, release, and user documentation aligned with the current repository implementation.
 - Installed update helper is now a regular executable at `/usr/libexec/znertia-update-helper` (not a symlink), so Polkit resolves the exact annotated path; terminal `sudo` fallback authenticates visibly before capturing helper JSON; update regeneration reads active theme state from the canonical `~/.local/state/znertia/theme/state/current-theme` path with a legacy fallback.
 - Launcher Escape now closes Walker and waits for its layer to disappear before opening System Control Center; removed the obsolete pending-switch watcher.
 - Tests expanded for LazyVim defaults, installer visual layout, helper authorization fallback, and active theme state resolution.
@@ -69,5 +78,5 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 - Graphical environment validation is a pure-shell stat fast path when already attached to live Hyprland; transition/escape locks serialize rapid inputs; submap watching polls at 20 ms; Apps menu actions launch `open-launcher` directly.
 
 ### Notes
-- No public ZNERTIA release has been published yet.
-- Previous commits exist in Git history; this changelog starts formal tracking at the public-launch preparation stage.
+- This is the first stable ZNERTIA release. Earlier `alpha-0.1.0` pre-release builds are superseded.
+- Previous commits remain in Git history; this changelog begins formal release tracking at this stage.

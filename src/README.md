@@ -32,4 +32,4 @@ src/
 - Third-party binaries and fonts are never stored here. (The only vendored
   binary is the custom one-form greeter under `../system/gtkgreet/`.)
 - Machine-specific values are supplied at deploy time (local overrides/rendering).
-- Ownership/classification rules are defined in [`../OWNERSHIP.md`](../OWNERSHIP.md).
+- Ownership/classification rules are defined in [`../docs/engineering/OWNERSHIP.md`](../docs/engineering/OWNERSHIP.md).

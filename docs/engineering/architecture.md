@@ -4,11 +4,14 @@
 
 ZNERTIA is a Debian 13 + Hyprland desktop project by ZERO DISPLACEMENT. This
 repository contains the portable desktop source, installer, deployment contract,
-and upstream/runtime inventory. The live system remains the runtime instance.
+update infrastructure, and upstream/runtime inventory. Installed systems are
+the runtime instances.
 
-The initial repository does not contain live configuration. Source imports are
-separate, reviewable steps so a working desktop is never placed at risk by an
-unreviewed mass copy.
+ZNERTIA separates its managed core from user configuration. Core scripts,
+defaults, themes, templates, and generated output live under
+`~/.local/share/znertia` (with state under `~/.local/state/znertia`). Editable
+user configuration is seeded once into `~/.config` and is never overwritten by
+deployments or updates.
 
 ## Source-of-truth layers
 
@@ -16,14 +19,15 @@ Let `<config-home>` be the single directory returned by
 `znertia_config_core.config_home_dir`: `$XDG_CONFIG_HOME` when it is non-empty
 and valid, otherwise `~/.config`. A non-empty XDG value must be absolute;
 invalid values are rejected rather than silently relocated. No legacy tree is
-migrated. See [`configuration.md`](configuration.md#authoritative-configuration-home-resolution).
+migrated. See [`configuration.md`](../configuration.md#authoritative-configuration-home-resolution).
 
 ```text
 Git source (defaults)
   └── render / copy / fetch
-        ├── live user configuration   (<config-home>, ~/.local/bin)
-        ├── generated theme output    (<config-home>/theme-system/generated)
-        ├── runtime artifacts         (~/.local/share)
+        ├── ZNERTIA core              (~/.local/share/znertia: scripts, defaults, templates)
+        ├── user configuration        (<config-home>: seeded once, never overwritten)
+        ├── generated theme output    (~/.local/share/znertia/theme-system/generated)
+        ├── runtime artifacts         (~/.local/share: versioned upstream runtimes)
         └── user/system state         (~/.local/state, ~/.cache)
 
 User override tree (<config-home>/znertia/overrides)
@@ -87,7 +91,7 @@ system-control
 Rendered `{{HOME}}/.config` paths in the canonical Hyprland sources and
 generated Elephant Setup icons are not reintroduced; config-owned paths use
 `{{CONFIG_HOME}}`. See
-[`configuration.md` XDG rendering verification](configuration.md#xdg-rendering-verification).
+[`configuration.md` XDG rendering verification](../configuration.md#xdg-rendering-verification).
 
 ## Canonical configuration
 
@@ -115,7 +119,7 @@ Single-file categories open directly; multi-file categories use submenus.
 Generated output, state, and backups are rejected by validation and are never
 exposed through Setup.
 
-See [`configuration.md`](configuration.md) for the layout, index schema,
+See [`configuration.md`](../configuration.md) for the layout, index schema,
 extension steps, and generated-file rules.
 
 ## Runtime boundaries

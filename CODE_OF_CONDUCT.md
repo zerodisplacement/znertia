@@ -34,9 +34,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Project maintainers are responsible for enforcement. If no private contact channel is published yet, maintainers should configure one before public launch.
-
-For now, report conduct concerns through a private maintainer contact channel designated by ZERO DISPLACEMENT. Do not post sensitive personal details in public issues.
+Project maintainers are responsible for enforcing this Code of Conduct. To report a concern privately, contact a ZERO DISPLACEMENT organization owner directly through GitHub. Do not post sensitive personal details in public issues.
 
 ## Enforcement Guidelines
 

@@ -1,71 +1,74 @@
-# Configuration, core, and Setup
+# Configuration and Setup
 
-ZNERTIA keeps a firm boundary between its own versioned core and the user's
-configuration:
+ZNERTIA separates its managed core from your personal configuration so that updates can improve the desktop without overwriting your choices.
 
-| Tree | Owner | Update behaviour |
+| Location | Owner | What happens on update |
 | --- | --- | --- |
-| `~/.local/share/znertia/` | ZNERTIA | Updated by deployments and the update manager. Core scripts, templates, bundled themes, icons, default configs, and generated theme output live here. |
-| `~/.config/` | User | Seeded once from the defaults when missing; existing files are never overwritten by deployments or updates. |
-| `~/.local/state/znertia/` | ZNERTIA / state | Theme state, rollback backups, deployment state, and logs. Preserved across updates. |
+| `~/.local/share/znertia/` | ZNERTIA | Updated by deployments and the update manager. Contains core scripts, templates, bundled themes, icons, defaults, and generated theme output. |
+| `~/.config/` | You | Seeded once from defaults when files are missing. Existing files are never overwritten by deployments or updates. |
+| `~/.local/state/znertia/` | ZNERTIA / state | Active theme state, rollback backups, deployment state, and logs. Preserved across updates. |
 
-`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME` are honoured when set
-to absolute paths; invalid relative values are rejected. The default locations
-are the standard `~/.local/share`, `~/.config`, and `~/.local/state`.
+ZNERTIA honours `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME` when they are set to absolute paths. The defaults are the standard `~/.local/share`, `~/.config`, and `~/.local/state`.
 
-## Core layout
+## What lives where
 
 ```text
 ~/.local/share/znertia/
 ├── system-control/           # System Control scripts and libraries
 ├── theme-system/
-│   ├── bin/                  # theme-engine.py and helpers
+│   ├── bin/                  # theme engine and helpers
 │   ├── templates/            # rendered theme templates
-│   ├── themes/               # bundled Nord/Everforest wallpapers and defaults
-│   ├── icons/                # Lucide + brand icon registry, assets, renderer
-│   ├── fonts/fonts.toml      # bundled font registry
-│   └── generated/            # generated CSS, foot/mako config, icons, wallpaper link
-├── znertia-installer/        # ZNERTIA Software package manager TUI
+│   ├── themes/               # bundled Nord and Everforest themes and wallpapers
+│   ├── icons/                # icon registry, assets, and renderer
+│   ├── fonts/                # bundled font registry
+│   └── generated/            # generated CSS, app configs, icons, wallpaper link
+├── znertia-installer/        # ZNERTIA Software package manager
 ├── config/index.json         # validated Setup file index
 ├── defaults/                 # seed defaults for ~/.config
-└── bin/                      # user-runnable wrapper commands
+└── bin/                      # wrapper commands linked into ~/.local/bin
 ```
 
-Wrapper links in `~/.local/bin/` point at the core `bin/` commands. Runtime
-archives installed by Stage C remain under `~/.local/share/`.
-
-## User configuration
-
-On first deployment, defaults are copied into `~/.config` only when the
-destination does not exist:
+Your configuration is seeded into `~/.config` only when a destination does not already exist:
 
 - `~/.config/hypr/` — Hyprland entrypoint and modules
-- `~/.config/waybar/` — `config.jsonc` and scripts
-- `~/.config/walker/config.toml`
-- `~/.config/elephant/` — desktop-application rules and menus
-- `~/.config/fastfetch/config.jsonc`, `~/.config/btop/btop.conf`
-- `~/.config/swayosd/config.toml`, `~/.config/environment.d/10-editor.conf`
-- `~/.config/nvim/` — LazyVim starter defaults (`init.lua`, `lua/config/*`,
-  `lua/plugins/theme-system.lua`, `lazyvim.json`, `lazy-lock.json`). LazyVim
-  loads the generated theme-system colorscheme and follows theme switches.
-  LazyVim initializes its plugin manager on first launch.
+- `~/.config/waybar/` — status bar configuration and scripts
+- `~/.config/walker/` — launcher configuration
+- `~/.config/elephant/` — application rules and menus
+- `~/.config/fastfetch/` and `~/.config/btop/` — dashboard and system monitor
+- `~/.config/swayosd/` and `~/.config/environment.d/` — on-screen display and session environment
+- `~/.config/nvim/` — LazyVim starter with the ZNERTIA theme-sync plugin
 - `~/.config/theme-system/` — user-editable palettes and font registry
-- `~/.config/systemd/user/*.service`
+- `~/.config/systemd/user/` — user services
 
-Theme-generated outputs are symlinked into `~/.config` from the core generated
-tree (for example `~/.config/waybar/style.css`,
-`~/.config/foot/foot.ini`, `~/.config/mako/config`, GTK CSS/settings, and
-generated Elephant selector menus). If a user replaces such a symlink with a
-regular file, deployment preserves it as a user override.
-
-A later deployment updates `~/.local/share/znertia` core files and generated
-output but skips existing `~/.config` files. New files introduced by a release
-are seeded only if absent.
+Theme-generated outputs are symlinked into `~/.config` from the core generated tree, for example Waybar's `style.css`, `foot/foot.ini`, `mako/config`, GTK CSS, and generated selector menus. If you replace a generated symlink with your own regular file, deployment treats it as your file and leaves it alone.
 
 ## Setup menu
 
-`~/.config/system-control` is no longer used. `Walker → Setup` is generated from
-`~/.local/share/znertia/config/index.json`; each entry carries an opaque file ID
-(`config-file:<id>`), never a path. `znertia-config open-edit <id>` resolves the
-ID to the actual user file under `~/.config`, seeding a missing file from the core
-defaults, and System Control opens that file in the configured terminal editor.
+Open the launcher and go to **System Control → Setup**. Setup is generated from `~/.local/share/znertia/config/index.json` and opens the actual file under `~/.config` in your configured editor.
+
+- Missing files are seeded from ZNERTIA's defaults when you choose to edit them.
+- Existing edits are preserved.
+- You can inspect a file without changing it.
+- Setup never writes into or deletes the override tree without an explicit action.
+
+On a dynamic setup (Hyprland, Waybar, Walker, Elephant, themes, fonts, wallpapers, scripts, input, and monitors), edit the user files directly under `~/.config`. No legacy config root is used.
+
+## Overrides and upgrades
+
+Per-file overrides live under `~/.config/znertia/overrides/`. They are composed with rendered ZNERTIA defaults when configuration is deployed, so they survive upgrades. Create an override explicitly through Setup or `znertia-config`; inspection alone never creates one.
+
+User state — active theme, font, wallpaper, backups, and logs — lives under `~/.local/state/znertia/` and is preserved across updates. Direct edits to generated files are not preserved; change the source configuration or override instead.
+
+## Themes, fonts, wallpapers, and icons
+
+Use **System Control** or the theme engine to switch themes, fonts, wallpapers, and icon accents. ZNERTIA ships Nord and Everforest palettes. A theme change regenerates outputs across Hyprland, Waybar, Walker, foot, mako, Neovim, btop, SwayOSD, GTK, Hyprlock, and Waybar scripts so the whole desktop stays consistent.
+
+## Updating and maintenance
+
+Use **Walker → System Update** or run:
+
+```sh
+znertia-update
+```
+
+See [Updates and rollback](updates.md) for what is preserved and how recovery works. For deeper implementation details, see the [engineering documentation](engineering/README.md).

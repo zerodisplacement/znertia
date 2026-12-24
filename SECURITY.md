@@ -1,53 +1,52 @@
 # Security Policy
 
-## Project status
-
-ZNERTIA is pre-release and under active development. Security reports are still welcome and appreciated.
+ZNERTIA 1.0 is a stable release. Security reports are welcome and appreciated.
 
 ## Reporting a vulnerability
 
-**Please do not report security vulnerabilities in public issues, pull requests, or discussions.**
+**Please do not report security vulnerabilities in public issues, pull requests, discussions, or social media.**
 
-Because this project is hosted under a GitHub organization, the preferred path is **GitHub Private Vulnerability Reporting** (if enabled by the organization/repository owners).
+Report vulnerabilities privately through **GitHub Private Vulnerability Reporting**:
 
-If private vulnerability reporting is not available:
+1. Open the repository on GitHub.
+2. Go to the **Security** tab.
+3. Click **Report a vulnerability**.
 
-- Contact the ZERO DISPLACEMENT / ZNERTIA maintainers through a private channel controlled by the organization.
-- If no private contact channel is listed yet, open a minimal public issue asking for a private security contact **without** disclosing vulnerability details.
-
-> **Maintainer action required:** configure a documented private security contact or enable GitHub private vulnerability reporting before public launch.
+If Private Vulnerability Reporting is unavailable to you, contact the ZERO DISPLACEMENT organization owners privately through GitHub without disclosing vulnerability details publicly.
 
 ## What to include
 
-Please include as much of the following as possible:
+Please provide as much of the following as possible:
 
-- A clear description of the issue and affected component
+- A clear description of the issue and the affected component
 - Impact assessment (what an attacker can do)
-- Affected version/commit/branch
-- Reproduction steps or proof of concept (minimal and safe)
-- Preconditions (local access required, network position, etc.)
-- Suggested mitigation (if known)
+- Affected ZNERTIA version/tag, update channel, and Debian version
+- Reproduction steps or a minimal proof of concept
+- Preconditions (local access required, network position, privileges needed)
+- Suggested mitigation if known
 
-## Scope examples (non-exhaustive)
+## Scope examples
 
-Reports relevant to ZNERTIA may include:
+Reports relevant to ZNERTIA include:
 
-- Unsafe command execution or privilege escalation in installer/bootstrap/deploy code
-- Path traversal or unsafe archive extraction
-- Signature/checksum verification bypasses
-- Unsafe file permissions or ownership handling
-- Supply-chain risks in runtime download/verification logic
-- Sensitive data exposure in logs/state/artifacts
+- Unsafe command execution or privilege escalation in the installer, bootstrap, deployment, or update helper
+- Path traversal, symlink attacks, or unsafe archive extraction
+- Signature or checksum verification bypasses
+- Incorrect permissions or ownership handling in privileged operations
+- Supply-chain risks in runtime download or verification logic
+- Sensitive data exposure in logs, state files, or release artifacts
+- Update rollback or staging weaknesses
 
 ## Responsible disclosure
 
 - Give maintainers reasonable time to investigate and remediate before public disclosure.
-- Avoid destructive testing on systems you do not own.
+- Avoid destructive testing on systems you do not own or have permission to test.
 - Do not access or exfiltrate data that does not belong to you.
 
 ## Security notes for users
 
-- Do not run untrusted install scripts as root.
-- Inspect installer scripts before execution.
-- Prefer verified release artifacts and signed manifests (when public releases are available).
-- Use disposable VMs for testing pre-release builds.
+- Download ZNERTIA from the official website and verify the ISO checksum.
+- Verify stable release signatures using the pinned key in [`deploy/keys/release-signing-key.asc`](deploy/keys/release-signing-key.asc).
+- Review installer scripts before running them on a system with important data.
+- Keep backups of important data before installing or changing filesystems.
+- Do not paste passwords, tokens, or private keys into issues or logs.

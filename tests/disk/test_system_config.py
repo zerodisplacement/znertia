@@ -245,7 +245,7 @@ class SystemConfigTests(unittest.TestCase):
                 confirmation=plan.confirmation,
                 username=plan.username,
                 full_name=plan.full_name,
-                hostname="anton-box",
+                hostname="test-host",
                 password=plan.password,
                 root_password=plan.root_password,
                 keyboard_layout="in",
@@ -262,7 +262,7 @@ class SystemConfigTests(unittest.TestCase):
             self.assertEqual((root / "etc/default/locale").read_text().strip(), "LANG=hi_IN.UTF-8")
             self.assertIn("hi_IN.UTF-8 UTF-8", (root / "etc/locale.gen").read_text())
             self.assertIn('XKBLAYOUT="in"', (root / "etc/default/keyboard").read_text())
-            self.assertEqual((root / "etc/hostname").read_text().strip(), "anton-box")
+            self.assertEqual((root / "etc/hostname").read_text().strip(), "test-host")
 
     def test_configure_writes_crypttab_and_grub_cryptodisk_for_luks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

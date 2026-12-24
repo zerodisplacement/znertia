@@ -19,7 +19,7 @@ Current coverage:
 - `tests/test_install_script.py` — `install.sh` POSIX syntax, help, and channel
   rejection.
 
-Planned gates from [`docs/testing.md`](../docs/testing.md):
+Validation gates from [`docs/engineering/testing.md`](../docs/engineering/testing.md):
 
 - Shell syntax checks for imported scripts.
 - Python compilation for the theme engine and installer.

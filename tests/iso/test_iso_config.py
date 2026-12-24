@@ -71,9 +71,10 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertTrue(caps["user_account_creation"])
         self.assertTrue(caps["offline_base_install"])
         self.assertFalse(caps["secure_boot_signing"])
+        self.assertEqual(manifest["version"], "1.0.0")
+        self.assertNotIn("resize_install", caps)
         for capability in (
             "multiple_root_filesystems",
-            "resize_install",
             "luks_root_encryption",
             "raid1_root",
             "zram_swap",
@@ -84,8 +85,9 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertNotIn("swap_partition", caps)
         filesystems = manifest["filesystems"]["choices"]
         self.assertEqual(filesystems, ["btrfs", "ext4", "ext3", "ext2", "xfs", "f2fs"])
-        self.assertEqual(manifest["filesystems"]["shrinkable_filesystems"], ["btrfs", "ext4", "ext3", "ext2"])
+        self.assertNotIn("shrinkable_filesystems", manifest["filesystems"])
         self.assertTrue(any("fixed gpt layout" in item.lower() for item in manifest["limitations"]["items"]))
+        self.assertTrue(any("cfdisk" in item.lower() for item in manifest["limitations"]["items"]))
 
     def test_auto_config_is_uefi_debian_trixie_live_hybrid(self) -> None:
         path = LIVE_ROOT / "auto" / "config"

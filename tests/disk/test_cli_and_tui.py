@@ -270,7 +270,7 @@ class TuiPickerAndFormTests(unittest.TestCase):
             {
                 "full_name": "Alice Example",
                 "username": "alice",
-                "hostname": "anton-box",
+                "hostname": "test-host",
                 "timezone": "Asia/Kolkata",
                 "keyboard_layout": "in",
                 "locale": "hi_IN.UTF-8",
@@ -302,7 +302,7 @@ class TuiPickerAndFormTests(unittest.TestCase):
         self.assertEqual(ui.screen, "confirm")
         ui.confirm_text = confirmation_phrase(target)
         plan = ui._build_plan()
-        self.assertEqual(plan.hostname, "anton-box")
+        self.assertEqual(plan.hostname, "test-host")
         self.assertEqual(plan.timezone, "Asia/Kolkata")
         self.assertEqual(plan.locale, "hi_IN.UTF-8")
         self.assertEqual(plan.keyboard_layout, "in")

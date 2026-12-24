@@ -4,7 +4,7 @@
 
 | Layer | State |
 |---|---|
-| `bootstrap.sh` public source bootstrap | Implemented on `develop`; clones public source without GitHub authentication |
+| `bootstrap.sh` public source bootstrap | Implemented on `main` and `develop`; clones public source without GitHub authentication |
 | `install.sh` local/private-release bootstrap | Implemented for local checkouts; private release retrieval fails closed |
 | Installer core (CLI, logging, runner, privileges, journal, lock) | Implemented |
 | Stage A - preflight | Implemented with unit tests |
@@ -13,21 +13,22 @@
 | Stage D - ZNERTIA deployment | Implemented (planning, conflicts, backups, rollback) |
 | Stage E - first-login/session preparation | Implemented (enable user units; graphical login config path exists in code) |
 | Stage F - validation and completion | Implemented (commands, plan, drift, theme validate) |
-| Public release channel and signing | Signed `main` release-tag verification and fail-closed promotion workflow implemented; no stable release published yet |
+| Public release channel and signing | Implemented: stable `main` releases require signed annotated `v*` tags; v1.0.0 release shipped with pinned key verification |
 | Graphical login (greetd + cage + gtkgreet) | Implemented; no autologin |
-| ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented; baseline CI ISO build/VM smoke verified; Btrfs/update-support changes pending new ISO/QEMU acceptance; physical acceptance pending |
-| Offline payload mode (`--offline`, `--payload-path`) | Implemented and unit-tested |
-| Target-disk install (GPT, user, chroot deploy, GRUB UEFI) | Implemented and unit-tested; physical acceptance pending |
-| Whole-distro update/rollback lifecycle in disposable QEMU VM | Implemented and unit-tested; QEMU acceptance pending on new ISO |
-| Disposable blank Debian 13 VM acceptance (Stage A-F) | Not performed |
+| ISO installer (`iso/`, `installer/tui.py`, `installer/disk/`) | Implemented and validated: final 1.0 ISO built in CI, verified in QEMU/OVMF and QEMU/SeaBIOS, and installed on physical amd64 UEFI hardware |
+| Offline payload mode (`--offline`, `--payload-path`) | Implemented and tested |
+| Target-disk install (GPT, cfdisk partition target, user, chroot deploy, GRUB UEFI) | Implemented and tested; validated on physical amd64 UEFI hardware and in QEMU/OVMF |
+| Whole-distro update/rollback lifecycle | Implemented; transaction, migration, recovery, and signing paths covered by unit/integration tests; update flow exercised on installed systems. Btrfs rollback boot verification requires a Btrfs root |
+| Disposable blank Debian 13 VM acceptance (Stage A-F) | Validated during 1.0 release validation |
 
 ## Entry point
 
 `bootstrap.sh` is the public bare-Debian entry point. It installs missing
 prerequisites, clones the public source repository without GitHub
 authentication, and invokes `sh install.sh --install` from the complete
-checkout. The current development invocation uses `ZNERTIA_GIT_REF=develop`;
-`ZNERTIA_PRIVATE=1` retains the optional authenticated private-repository path.
+checkout. `main` is the default; `ZNERTIA_GIT_REF=develop` selects the
+development branch; `ZNERTIA_PRIVATE=1` retains the optional authenticated
+private-repository path.
 
 `install.sh` is a small POSIX shell bootstrap:
 
@@ -38,14 +39,20 @@ checkout. The current development invocation uses `ZNERTIA_GIT_REF=develop`;
 5. Supports a private, authenticated GitHub release download path for internal/pre-release use (requires `gh` auth/token, release asset, and SHA-256 verification before execution).
 6. Fails closed for private release downloads without authenticated access or a valid SHA-256 artifact.
 
-Current public development invocation:
+Public stable invocation:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/main/bootstrap.sh | sh
+```
+
+Development invocation:
 
 ```sh
 wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/develop/bootstrap.sh | ZNERTIA_GIT_REF=develop sh
 ```
 
-A signed stable release channel is still a separate planned artifact and is not
-claimed by this public source bootstrap.
+The ISO is distributed from the official website; GitHub releases carry source
+snapshots, checksums, signatures, and the public release key.
 
 ### Source branch model
 

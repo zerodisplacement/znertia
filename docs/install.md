@@ -1,221 +1,165 @@
 # Installation guide
 
-This document describes the current installer behavior in this repository.
+This guide covers installing ZNERTIA from the live ISO. For installing ZNERTIA on top of an existing Debian 13 system, see the [bootstrap guide](bootstrap.md).
 
-> **Status:** The installer pipeline is implemented and unit-tested, but a full fresh-install acceptance run on a disposable Debian 13 VM has not been completed in this environment. Do not treat this as a validated public install flow yet.
+> **Download placeholder:** the ZNERTIA 1.0 ISO will be available from the official ZNERTIA website.
+> <!-- PLACEHOLDER: replace with the official ISO download URL and published SHA-256 checksum. -->
 
-## Supported target (design target)
+## Requirements
 
-The intended first supported target is:
+- **Architecture:** `amd64` (64-bit x86)
+- **Firmware:** UEFI recommended. UEFI is required for partition-mode installation.
+- **Disk:** at least 12 GiB for the ZNERTIA installation
+- **Memory:** at least 2 GiB (4 GiB or more recommended for a comfortable Hyprland session)
+- **USB drive:** 8 GB or larger for the live installer
+- **Network:** not required during installation. The ISO contains the complete offline package and runtime payload.
 
-- Debian GNU/Linux 13 (trixie)
-- `amd64`
-- Debian installer selection: **Standard system utilities only** (no desktop environment)
-- A normal non-root user with `sudo`
-- Network access during installation (or the ISO offline payload with `--offline`)
+> **Warning:** installing an operating system can erase entire disks or partitions. Back up anything important before booting the ZNERTIA installer. If you use whole-disk encryption elsewhere (for example BitLocker), keep your recovery keys available and shut down other systems fully before repartitioning.
 
-Systems outside this target should be rejected by preflight or handled as unsupported.
+## 1. Download and verify the ISO
 
-## Branch and download model
-
-ZNERTIA's permanent Git branches are **`main`** (official stable product) and
-**`develop`** (all development and integration). There are no permanent
-`public-launch-prep`, `feature/*`, `release/*`, or replacement branches.
-
-The recommended Debian 13 bootstrap uses `main` by default. A development user
-can explicitly choose `develop`. Details:
-[`bootstrap.md`](bootstrap.md#stable-and-development-downloads).
-
-## Current install methods
-
-### 1. Public development one-command bootstrap (available on `develop`)
-
-On a fresh Debian 13 system with **Standard system utilities only**, run as your normal user:
+Download the ZNERTIA 1.0 ISO and its SHA-256 checksum from the official ZNERTIA website (link placeholder above). Then verify the download:
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/develop/bootstrap.sh | ZNERTIA_GIT_REF=develop sh
+sha256sum -c Znertia-1.0.iso.sha256
 ```
 
-This uses the public source repository, so no GitHub account or token is needed. The bootstrap installs missing prerequisites, clones `develop` into `~/.local/share/znertia`, and calls the canonical installer. Reboot after a successful run. The equivalent `curl -fsSL <url> | ZNERTIA_GIT_REF=develop sh` form is also supported when curl is installed.
+The command must report `Znertia-1.0.iso: OK`. If it does not, download the ISO again before writing it to a USB drive.
 
-This is the current development install path, not a claim of a signed stable release or completed blank-VM acceptance.
+## 2. Write the ISO to a USB drive
 
-### 2. Local checkout
-
-Use an existing checkout for development, preflight, or a local installation.
+Use any image writer you trust. With `dd`, replace `/dev/sdX` with the **whole USB device**, not a partition such as `/dev/sdX1`:
 
 ```sh
-cd /path/to/znertia
-sh install.sh --preflight-only
+lsblk
+sudo dd if=Znertia-1.0.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
-Run the full pipeline as a dry-run first:
+Graphical tools such as Rufus, balenaEtcher, or GNOME Disks work as well. Writing the ISO erases everything on the selected USB drive.
+
+## 3. Boot the installer
+
+1. Insert the USB drive and open your computer's boot menu (often `F12`, `F11`, `F9`, or `Esc` during power-on).
+2. Select the USB drive in **UEFI** mode.
+3. If the USB drive does not boot, check that Secure Boot and legacy/CSM settings are compatible with your firmware. UEFI boot is the supported and tested path for installing ZNERTIA.
+
+The live image boots into the ZNERTIA installer, a monochrome full-screen kiosk interface. No network connection is needed to install.
+
+## 4. Installer walkthrough
+
+### Welcome
+
+Choose **Install ZNERTIA** to begin. The welcome screen also offers:
+
+- **Run compatibility checks** — inspect memory, firmware mode, disk availability, and other readiness checks before installing.
+- **Try the live desktop** — start a ZNERTIA Hyprland session without installing anything.
+- **Network (optional)** — connect Wi-Fi with `nmcli` from the live environment. Installation itself never needs the network.
+- **Reboot** — leave the installer.
+
+### Checks
+
+The installer reviews the machine and reports any issues before any disk is modified. Continue to target selection when the checks pass.
+
+### Target selection
+
+Choose how ZNERTIA should use your storage:
+
+- **ENTIRE DISK** — erases the selected whole disk and creates an automatic GPT layout: a small BIOS boot partition, a 512 MiB FAT32 EFI System Partition, and a root partition using your chosen filesystem.
+- **PARTITIONING (cfdisk)** — opens cfdisk on the selected disk so you can create, resize, or delete partitions yourself. When you return, choose the Linux root partition to install ZNERTIA into. Partition installs require UEFI boot, use the disk's existing or newly created EFI System Partition, and leave your other partitions intact.
+
+Inside cfdisk, a typical fresh layout is:
+
+1. Set the partition table type to **GPT** if the disk is empty.
+2. Create a 512 MiB or larger **EFI System** partition.
+3. Create a **Linux filesystem** root partition of at least 12 GiB.
+4. Choose **Write**, confirm with `yes`, then **Quit**.
+
+Partition-table edits apply immediately. Do not touch partitions containing data you want to keep.
+
+### Account and system settings
+
+Fill in:
+
+- full name and username
+- hostname
+- timezone
+- keyboard layout
+- locale
+- preferred theme
+- root filesystem: **Btrfs** (default; required for snapshot rollback), **ext4**, **ext3**, **ext2**, **XFS**, or **f2fs**
+
+The account screen also lets you choose the root filesystem. Btrfs is the default and the only filesystem with built-in update snapshots and rollback.
+
+### Passwords
+
+Set the password for your user account and the root account. Passwords are entered hidden, never passed on command lines, and never written to installer logs.
+
+### Additional features (optional)
+
+Everything on this screen is optional and off by default:
+
+- **Disk encryption (LUKS2)** — encrypts the root partition. You unlock it at boot with the passphrase you set. GRUB cryptodisk support is configured automatically.
+- **RAID1 mirror** — mirrors the root across two or more eligible disks. Available for whole-disk installs only; the EFI System Partition stays on the primary disk.
+- **Additional users** — create extra login accounts with the same desktop deployment as the primary user. Accounts can be added, edited, or removed here.
+
+ZRAM swap is automatic on every install: a zstd-compressed swap device sized at twice physical RAM (8 GiB RAM → 16 GiB swap, 16 GiB RAM → 32 GiB swap). No swap partition is created.
+
+### Confirmation
+
+Review the disk-layout chart and summary carefully. Type the exact confirmation phrase shown on screen (for example `ERASE /dev/sdX`) to allow the installer to modify the selected target. Nothing is written before this step.
+
+### Progress and completion
+
+The installer copies the complete base system and ZNERTIA desktop to the target, configures boot, users, and services, and verifies the deployment. A fixed checklist shows completed steps against the total. When installation finishes, remove the USB drive and choose **Reboot now**.
+
+## First boot
+
+After reboot, the ZNERTIA graphical login greeter appears. Sign in with your user account.
+
+On first login, ZNERTIA:
+
+- creates your standard XDG folders (Downloads, Documents, Pictures, and so on);
+- applies your default application associations, including `imv` for images;
+- applies the Nord theme if you have not chosen another;
+- enables the ZNERTIA user services for the launcher, status bar, notifications, and wallpaper.
+
+## Updating ZNERTIA
+
+After installation, open **Walker → System Update** or run `znertia-update` to see the update screen. Updates are verified, staged, and applied as a transaction. On Btrfs installs, `znertia-update --rollback` schedules a boot into the pre-update snapshot. See the [updates guide](updates.md).
+
+## Installing on an existing Debian 13 system
+
+If you already run Debian 13 (trixie) with a minimal installation, you can install ZNERTIA's desktop without booting the ISO:
 
 ```sh
-python3 -m installer --install --dry-run --verbose
+wget -qO- https://raw.githubusercontent.com/zerodisplacement/znertia/main/bootstrap.sh | sh
 ```
 
-Run the actual installation:
+The bootstrap installs prerequisites, fetches the ZNERTIA source, and runs the staged installer. It requires Debian 13, a normal user with `sudo`, and network access. See the [bootstrap guide](bootstrap.md) for details.
 
-```sh
-sh install.sh --install
-```
+## Building ZNERTIA from source
 
-### 3. Private authenticated release bootstrap (internal/dev path)
+The full source is available in this repository and in every GitHub release. You can:
 
-`install.sh` and `bootstrap.sh` contain logic for downloading a verified source artifact from a **private** GitHub release using authenticated access (`gh auth login` or `GH_TOKEN`/`GITHUB_TOKEN` with appropriate repo scope).
+- install ZNERTIA onto Debian 13 with `sh bootstrap.sh` or `sh install.sh --install`;
+- build your own live ISO from Debian 13 using [`iso/scripts/build.sh`](../iso/README.md);
+- run the automated test suite with `python3 -m unittest discover -s tests -t .`.
 
-This is **not** a public end-user install path. It depends on private repository access and release assets.
+The installer and ISO build target Debian 13 (trixie) `amd64`; other distributions and architectures are not supported.
 
-### 4. ZNERTIA offline installer ISO
+## Limitations
 
-The [`iso/`](../iso/README.md) tree builds a Debian 13 amd64 UEFI live image
-that boots into the ZNERTIA monochrome installer UI. It supports welcome,
-hardware/compatibility checks, explicit target disk selection, automatic GPT
-partitioning, user account creation, final `ERASE <device>` confirmation,
-installation progress, offline system/desktop deployment, GRUB UEFI
-bootloader installation, and reboot.
+- UEFI is the supported installed boot path. A BIOS `grub-install` is attempted when the required GRUB modules are present, but UEFI is the verified path.
+- Partition-mode installs require booting the live ISO in UEFI mode.
+- LVM roots and RAID levels other than RAID1 are not supported.
+- Snapshot rollback is available only on Btrfs roots. Other filesystems use file-level update recovery.
+- Secure Boot uses Debian-signed shim/GRUB packages where available; no ZNERTIA-specific Secure Boot signing key is implemented.
+- `--resume` and `--repair` installer commands are not implemented. Re-running the installer is the intended convergence path.
 
-The ISO carries the complete base/desktop filesystem, firmware, Debian
-packages, ZNERTIA source/deployment assets, verified Walker/Elephant/font
-runtime archives, and a flat offline package payload. Installation does not
-require a network connection and does not depend on an existing Debian
-installation.
+## Troubleshooting
 
-The existing installer also accepts `--offline` and `--payload-path PATH`:
-
-```sh
-python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-only
-python3 -m installer --offline --payload-path /opt/znertia/payload --install --dry-run
-```
-
-**Targets:** the installer offers two storage modes. It can erase a selected
-whole disk with a fixed GPT layout (1 MiB BIOS boot + 512 MiB EFI System FAT32
-+ root; Btrfs is the default with `@`, `@home`, and `@snapshots` subvolumes,
-and ext4/ext3/ext2/XFS/f2fs are selectable), or open a cfdisk-style partition
-editor for a disk where you can create, resize, or delete partitions, then
-review a disk-layout chart and choose the Linux root partition. Partition
-installs require UEFI boot, preserve other partitions, and format the selected
-root plus a newly created/unformatted EFI System Partition when needed. Every
-target requires an exact `ERASE <device>` confirmation and shows the final
-layout chart on the confirmation screen. Optional features include LUKS2 root
-encryption, RAID1 across whole disks, additional login accounts, and live
-Wi-Fi setup. Swap is automatic ZRAM (twice physical RAM, zstd, priority 100);
-no swap partition is created. LVM roots, RAID levels other than 1, and Secure
-Boot key signing are not implemented. Physical hardware acceptance remains
-pending.
-
-### 5. Signed stable release bootstrap (planned, not ready)
-
-The public development bootstrap above is separate from the planned stable release channel. Signed manifests, immutable release artifacts, checksums/signatures, and a completed fresh-VM acceptance run are still required before publishing a stable install command.
-
-## What the installer does (Stages A-F)
-
-| Stage | Purpose | Typical behavior |
-|---|---|---|
-| A. Preflight | Validate host and target | Checks OS/arch/user/sudo/disk/network/conflicts; read-only. |
-| B. System preparation | Install system packages | Uses narrow `sudo apt-get` commands; configures backports when required; deploys Plymouth theme assets when applicable. |
-| C. Runtime installation | Install user-local runtimes | Verifies and installs declared runtime artifacts (Walker, Elephant, providers, Neovim, LocalSend, Satty, bluetui, nmrs-tui, fonts) from the network or ISO offline payload into user-local versioned directories. |
-| D. Deployment | Apply ZNERTIA desktop config | Renders/copies/links managed files from `src/` using `deploy/manifest.toml`; backups and rollback on failure. |
-| E. First-login/session preparation | Enable user services / login integration | Enables user units; configures graphical-login path (greetd + cage + gtkgreet) in code. |
-| F. Validation | Verify result | Checks commands, deployment state/drift, and theme validation. |
-
-## Useful commands
-
-```sh
-# Read-only checks
-sh install.sh --preflight-only
-sh install.sh --preflight-only --json
-
-# Show planned stages
-python3 -m installer --plan
-
-# Simulate full install
-python3 -m installer --install --dry-run --verbose
-
-# Install (local checkout)
-sh install.sh --install
-
-# Keep state/logs out of the default user state dir (useful for testing)
-python3 -m installer --install --dry-run \
-  --state-dir /tmp/znertia-install \
-  --log-file /tmp/znertia-install/install.log
-
-# Offline payload mode (ISO / local payload directory)
-python3 -m installer --offline --payload-path /opt/znertia/payload --preflight-only
-```
-
-Notes:
-
-- `--preflight-only` and `--install` are mutually exclusive.
-- The installer should be run as a normal user, not root.
-- `--dry-run` is the safest way to inspect behavior before a real install.
-
-## What gets installed / managed
-
-### APT packages (system-level, via sudo)
-Declared in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml), including Hyprland stack, Waybar/foot/mako/swaybg, desktop utilities, and supporting runtime packages.
-
-### User-local runtimes (verified)
-Declared in [`bootstrap/upstream.toml`](../bootstrap/upstream.toml), including:
-- Walker
-- Elephant
-- Elephant provider `.so` files
-- CaskaydiaCove Nerd Font
-- JetBrainsMono Nerd Font
-
-### ZNERTIA-managed desktop files
-Declared in [`deploy/manifest.toml`](../deploy/manifest.toml) and sourced from [`src/`](../src/).
-
-### System-level installer configuration
-The ISO installer writes target `/etc` configuration directly: filesystem-aware
-`/etc/fstab`, `/etc/crypttab` when LUKS is enabled, `/etc/default/grub`
-(including GRUB cryptodisk support for LUKS), `/etc/resolv.conf`, and the
-ZRAM drop-in at `/etc/systemd/zram-generator.conf.d/10-znertia.conf`. ZRAM swap
-is sized at twice physical RAM with zstd and priority 100; no swap partition is
-created. User deployment never touches `/etc`.
-
-## System updates and rollback
-
-Installed ISO systems seed the privileged update helper, Polkit policy, system
-manifest baseline, and Btrfs root subvolumes (`@`, `@home`, `@snapshots`) when
-Btrfs is the chosen root filesystem. Other root filesystems record their
-filesystem in `/var/lib/znertia/install.json`, skip Btrfs snapshots, and use
-file-level update recovery. **Walker → Updates** / `znertia-update` can check
-and apply verified updates:
-- `main` (default) requires a signed annotated `v*` release tag verified with
-  the pinned key in `/usr/share/znertia/deploy/keys/release-signing-key.asc`;
-- `develop` verifies the allowlisted HTTPS origin and exact commit.
-
-Updates run through phased helper transactions that install only newly declared
-Debian packages (no auto-removal or downgrades), preserve direct edits as
-overrides or stop with reported conflicts, run idempotent migrations, and
-recover interrupted transactions without claiming a failed update succeeded.
-`znertia-update --recover` retries recovery. On Btrfs installs,
-`znertia-update --rollback` schedules a boot rollback; success is reported only
-after the restored clone boots and passes verification. See
-[`deployment.md`](deployment.md), [`recovery.md`](recovery.md), and
-[`releases.md`](releases.md).
-
-## Known limitations (current)
-
-- Full VM acceptance (fresh install, ISO boot, reboot, graphical login/session validation) is **not completed** in this environment.
-- Whole-disk installation uses a fixed automatic GPT layout; the second storage mode launches cfdisk to create/resize/delete partitions and installs into a selected Linux root partition on UEFI systems (other partitions are preserved; a new/unformatted EFI System Partition is formatted during install). Root filesystem selection, LUKS2 root encryption, RAID1, additional users, optional live networking, and ZRAM-only swap are implemented and unit-tested; LVM roots, RAID levels other than 1, and Secure Boot key signing are not implemented.
-- Public stable release/bootstrap channel is **not published** (signed `main` release-tag verification and promotion workflow exist, but no signed stable release has been approved or published, and the QEMU update/rollback acceptance run is pending on a new ISO).
-- Waybar, Walker, and the shipped desktop launch `nmrs-tui` and `bluetui` for Wi-Fi/Bluetooth configuration (falling back to `nmtui`/`bluetoothctl`), and include the bundled ZNERTIA Software package manager, fastfetch, and btop customizations.
-- Desktop components not provided by Debian 13 (Walker, Elephant, Neovim, LocalSend, Satty, bluetui, nmrs-tui, Nerd Fonts) are pinned user-local runtimes; other desktop packages use the declared Debian runtime/backports set.
-- `--resume` / `--repair` CLI commands are not implemented. Re-running the installer is the intended convergence path.
-
-## Security and safety notes
-
-- Do not run the installer as root.
-- Review the source before running it, especially on a real machine.
-- Use a disposable Debian 13 VM for first validation.
-- The installer writes logs/state under `~/.local/state/znertia/` by default (or custom `--state-dir`).
-
-## Troubleshooting and support
-
-- Recovery/log locations: [`docs/recovery.md`](recovery.md)
-- Test/validation commands: [`docs/testing.md`](testing.md)
-- Bug reports and support process: [`../SUPPORT.md`](../SUPPORT.md)
-- Security reports: [`../SECURITY.md`](../SECURITY.md)
+- Installer logs on the live system: `~/.local/state/znertia/installer-ui.log`
+- Install log on the installed system: `/var/log/znertia-install.log`
+- Recovery procedures: [Recovery and troubleshooting](recovery.md)
+- Support and bug reports: [SUPPORT.md](../SUPPORT.md)
+- Security reports: [SECURITY.md](../SECURITY.md)

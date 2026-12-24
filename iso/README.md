@@ -8,6 +8,11 @@ The machine-readable capability and limitation manifest is
 [`manifest.toml`](manifest.toml); it is the source of truth for what this
 build does and does not do.
 
+This file documents the ISO build and installer internals for engineers. For
+end-user installation steps, see [Installation guide](../docs/install.md).
+The ZNERTIA 1.0 ISO is distributed from the official website; it is not
+attached to GitHub Releases.
+
 ## What works
 
 - Debian 13 (trixie) amd64 hybrid live ISO built with `live-build`
@@ -41,21 +46,22 @@ build does and does not do.
     `/etc/apt/sources.list.d` or refresh host package lists;
   - offline runtime installation verifies every pending local archive against
     its pinned SHA-256 before extracting anything and never downloads.
-- `/usr/local/bin/znertia-install-live` invokes the existing installer with
-  the offline payload. It runs a read-only preflight by default, never adds
-  `--install` on its own, and states clearly that no target-disk installation
-  exists.
+- `/usr/local/bin/znertia-install-live` is the direct offline CLI installer
+  path for the Debian base system from the live desktop. The kiosk installer
+  handles target-disk installation.
 
 ## Installer
 
 - **Kiosk installer UI** (`installer/tui.py`): full-screen monochrome curses
   interface with ANSI Shadow wordmark. Screens: Welcome, Hardware &
   compatibility checks, explicit target disk selection (model, capacity,
-  device, removable/ineligible reasons), system/account settings (full name,
-  username, hostname, timezone picker, keyboard-layout picker, locale picker),
-  user and root password setup, partition-layout preview, final confirmation
-  requiring the exact phrase `ERASE <device>`, live progress,
-  completion/reboot, and live-desktop fallback.
+  device, removable/ineligible reasons), target selection (entire disk or
+  cfdisk manual partitioning), system/account settings (full name, username,
+  hostname, timezone picker, keyboard-layout picker, locale picker, theme,
+  root filesystem), user and root password setup, optional features (LUKS2,
+  RAID1, additional users), disk-layout chart and final confirmation requiring
+  the exact phrase `ERASE <device>`, live progress, completion/reboot, and
+  live-desktop fallback.
 - **Privileged disk backend** (`installer/disk/`): read-only whole-disk
   discovery refuses mounted, read-only, swap/held, changed, or undersized
   (< 12 GiB) disks before any command. After confirmation it creates a GPT
@@ -128,12 +134,12 @@ Reached as step 05 after passwords. Nothing here changes the default install:
   attempted when i386-pc modules are available but not treated as verified.
 - Secure Boot uses Debian-signed GRUB/shim packages on the target where
   available; no ZNERTIA signing key is implemented.
-- Physical hardware boot/installation acceptance is still required on real
-  hardware; automated tests and VM smoke checks are not a substitute.
-- The Btrfs subvolume layout and seeded update/rollback support are implemented
-  and unit-tested; a newly built ISO must pass the QEMU update lifecycle
-  acceptance matrix in [`../docs/testing.md`](../docs/testing.md) before stable
-  promotion. The existing baseline ISO predates these changes.
+- The ZNERTIA 1.0 ISO was validated by maintainers on physical amd64 UEFI
+  hardware and in QEMU/OVMF and QEMU/SeaBIOS virtual machines. See
+  [Testing and validation](../docs/engineering/testing.md) for the release
+  validation record and limits.
+- The Btrfs subvolume layout and seeded update/rollback support are included in
+  the 1.0 ISO. Rollback requires a Btrfs root.
 - Build and tests never open a real block device for writing. Never run the
   installer against disks containing valuable data.
 

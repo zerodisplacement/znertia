@@ -80,7 +80,7 @@ Best for a spare disk, a new computer, or a clean wipe.
 
 #### Option B — Partition with cfdisk (keep other systems or partitions)
 
-Use this to dual-boot with Windows, keep a data partition, or install into a partition you already made. Partition installs require UEFI boot.
+Use this to dual-boot with Windows/any other os on a supported device, keep a data partition, or install into a partition you already made. Partition installs require UEFI boot.
 
 1. Choose the **PARTITIONING → cfdisk** entry for your disk.
 2. In cfdisk:

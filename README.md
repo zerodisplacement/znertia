@@ -51,10 +51,9 @@ It is not a pile of dotfiles or unrelated tweaks. The desktop, themes, menus, in
 
 ## Install ZNERTIA 1.0
 
-> **Download placeholder:** the ZNERTIA 1.0 ISO will be available from the official ZNERTIA website.
-> <!-- PLACEHOLDER: replace with the official website ISO download URL. -->
+>  The ZNERTIA ISO will be available from the official [ZNERTIA](https://znertia.zerodisplacement-co.workers.dev/) website. The same is also available on the [Internet Archive](https://archive.org/details/znertia-1.0).
 
-The installable ISO is distributed through the official ZNERTIA website. A plain-language, illustrated version of this guide will also live on the website (link coming soon).
+A plain-language, illustrated version of this guide will also live on the website.
 
 <p align="center">
   <img src="docs/assets/installer-modes.svg" alt="Two ways to install ZNERTIA: entire disk or partition with cfdisk" width="100%">

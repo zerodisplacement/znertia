@@ -113,7 +113,6 @@ Open the **main menu** with `Super + Alt + Space`, choose **Updates**, and press
 - [Contributing](CONTRIBUTING.md)
 - [Support](SUPPORT.md)
 - [Security policy](SECURITY.md)
-- [Code of conduct](CODE_OF_CONDUCT.md)
 - [Changelog](CHANGELOG.md)
 - [Third-party notices](third_party/NOTICE.md)
 - [Branding and trademark policy](TRADEMARK.md)

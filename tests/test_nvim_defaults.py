@@ -21,6 +21,13 @@ class DefaultNvimConfigurationTests(unittest.TestCase):
         self.assertIn("vim.opt.rtp:prepend(lazypath)", lazy)
         self.assertIn('{ "LazyVim/LazyVim", import = "lazyvim.plugins" }', lazy)
         self.assertIn('{ import = "plugins" }', lazy)
+        # A partial clone (directory exists, lazy module missing) must be
+        # treated as broken and repaired instead of poisoning every launch.
+        self.assertIn("/lua/lazy/init.lua", lazy)
+        self.assertIn("local staging = lazypath .. \".tmp-\"", lazy)
+        self.assertIn('vim.fn.delete(lazypath, "rf")', lazy)
+        self.assertIn("uv.fs_rename, staging, lazypath", lazy)
+        self.assertIn("if not lazy_installed(lazypath) then", lazy)
         for relative in (
             "lua/config/options.lua",
             "lua/config/keymaps.lua",

@@ -5,6 +5,11 @@ All notable changes to this project should be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) for public releases.
 
+## [Unreleased]
+
+### Fixed
+- LazyVim's first-run bootstrap now verifies that `lazy.nvim` is a complete checkout, repairs broken or partial clones left by interrupted or concurrent launches, and stages new clones atomically so Neovim always reaches LazyVim. Existing installs pick this up through the normal config-default refresh on update.
+
 ## [1.0.0] - 2026-12-24
 
 ZNERTIA 1.0 is the first stable release: a cohesive Debian 13 + Hyprland desktop with an offline installer, a palette-driven theme system, user-owned configuration that survives updates, and verified, recoverable whole-system updates.

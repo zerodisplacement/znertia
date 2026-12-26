@@ -95,13 +95,16 @@ prefix = "?"
 provider = "menus:control-center"
 
 [providers.actions]
+# Walker merges provider actions by action name and keeps its bundled defaults
+# unless an action is explicitly unset. Its bundled fallback binds menus:parent
+# to Escape; leaving that in place makes Escape run an async provider switch and
+# repeated presses append stale menu responses into the new menu. Unset it so
+# Escape reaches the top-level close keybind above instead.
 fallback = [
   { action = "menus:open", label = "open", after = "Nothing" },
   { action = "menus:default", label = "run", bind = "Return", after = "Close" },
+  { action = "menus:parent", unset = true },
 ]
 
-# Escape always uses the top-level close binding above. Do not bind Escape to
-# menus:parent here: every provider switch triggers an async requery in Walker,
-# and pressing Escape repeatedly while queries are in flight makes stale menu
-# responses append into the new menu. Submenus rely on this clean top-level
-# close with no redundant Back/Cancel rows.
+# Escape always uses the top-level close binding above. Submenus rely on this
+# clean top-level close with no redundant Back/Cancel rows.

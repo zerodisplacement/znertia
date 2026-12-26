@@ -135,6 +135,41 @@ close_walker() {
     done
 }
 
+# Walker reads config.toml once when its resident gapplication service starts.
+# The wrapper records the config stamp at service start; if a ZNERTIA update or
+# manual edit has refreshed config.toml, restart the active service before
+# opening a menu so no session keeps running with stale bindings. Inactive
+# services need no restart because the next foreground launch reads the file.
+ensure_walker_config_fresh() {
+    config_file="$CONFIG_HOME/walker/config.toml"
+    [ -r "$config_file" ] || return 0
+    stamp=$(stat -c '%Y:%Z:%s:%i' "$config_file" 2>/dev/null || true)
+    [ -n "$stamp" ] || return 0
+    stamp_file="${XDG_RUNTIME_DIR:-/tmp}/znertia-walker-config.stamp"
+    loaded=$(sed -n '1p' "$stamp_file" 2>/dev/null || true)
+    [ "$loaded" = "$stamp" ] && return 0
+
+    command_in_path systemctl || return 0
+    systemctl --user is-active --quiet walker.service 2>/dev/null || return 0
+    systemctl --user try-restart walker.service >/dev/null 2>&1 || true
+
+    # Wait for the restarted wrapper to record the loaded config and for the
+    # gapplication service to own its bus name before issuing a CLI activation.
+    i=0
+    while [ "$i" -lt 100 ]; do
+        loaded=$(sed -n '1p' "$stamp_file" 2>/dev/null || true)
+        if [ "$loaded" = "$stamp" ]; then
+            if ! command_in_path busctl ||
+                busctl --user status dev.benz.walker >/dev/null 2>&1; then
+                return 0
+            fi
+        fi
+        sleep 0.02
+        i=$((i + 1))
+    done
+    return 0
+}
+
 open_walker_provider() {
     mode=$1
     provider=$2
@@ -144,6 +179,7 @@ open_walker_provider() {
     refresh_graphical_env
     require_walker
     walker_transition_lock || return 0
+    ensure_walker_config_fresh
 
     set_walker_mode "$mode"
     walker_transition_unlock

@@ -20,6 +20,7 @@ esac
 refresh_graphical_env
 require_walker
 walker_transition_lock || exit 0
+ensure_walker_config_fresh
 
 # Tag this launcher invocation before requesting the provider. An older watcher
 # sees a different token and can never reset the submap of this new launcher.

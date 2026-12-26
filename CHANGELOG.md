@@ -8,6 +8,7 @@ and this project aims to follow [Semantic Versioning](https://semver.org/spec/v2
 ## [Unreleased]
 
 ### Fixed
+- Walker's bundled fallback action now has `menus:parent` explicitly unset so its built-in `Escape` binding no longer survives config merge and races async menu queries; pressing Escape in System Control now closes cleanly instead of mixing stale submenu results. Menu openers also detect a refreshed Walker config and restart the active `walker.service` once so existing sessions load the fix on the next menu open without logging out.
 - LazyVim's first-run bootstrap now verifies that `lazy.nvim` is a complete checkout, repairs broken or partial clones left by interrupted or concurrent launches, and stages new clones atomically so Neovim always reaches LazyVim. Existing installs pick this up through the normal config-default refresh on update.
 
 ## [1.0.0] - 2026-12-24

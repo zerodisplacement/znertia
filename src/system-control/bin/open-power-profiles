@@ -6,6 +6,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 refresh_graphical_env
 require_walker
 walker_transition_lock || exit 0
+ensure_walker_config_fresh
 set_walker_mode power-profiles
 walker_transition_unlock
 exec walker --provider menus:control-power-profiles --nosearch \

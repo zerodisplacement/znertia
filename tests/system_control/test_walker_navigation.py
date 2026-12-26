@@ -76,9 +76,59 @@ class ElephantMenuNavigationTests(unittest.TestCase):
         actions = config["providers"]["actions"]
         for name, bindings in actions.items():
             for binding in bindings:
+                if binding.get("unset") is True:
+                    continue
                 with self.subTest(provider=name, binding=binding):
                     self.assertNotEqual(binding.get("action"), "menus:parent")
                     self.assertNotEqual(binding.get("bind"), "Escape")
+
+        # Walker merges bundled provider actions by action name and retains
+        # unspecified defaults, so the bundled Escape -> menus:parent binding
+        # must be explicitly unset or it silently returns during config merge.
+        fallback = actions["fallback"]
+        self.assertIn(
+            {"action": "menus:parent", "unset": True},
+            fallback,
+        )
+
+        bundled = {
+            "menus:open": {
+                "action": "menus:open",
+                "label": "open",
+                "after": "Nothing",
+            },
+            "menus:default": {
+                "action": "menus:default",
+                "label": "run",
+                "after": "Close",
+            },
+            "menus:parent": {
+                "action": "menus:parent",
+                "label": "back",
+                "bind": "Escape",
+                "after": "Nothing",
+            },
+            "erase_history": {
+                "action": "erase_history",
+                "label": "clear hist",
+                "bind": "ctrl h",
+                "after": "AsyncReload",
+            },
+        }
+        user = {binding["action"]: binding for binding in fallback}
+        bundled.update(user)
+        active_fallback = [
+            binding
+            for binding in bundled.values()
+            if binding.get("unset") is not True
+        ]
+        self.assertFalse(
+            any(
+                binding.get("action") == "menus:parent"
+                or binding.get("bind") == "Escape"
+                for binding in active_fallback
+            )
+        )
 
     def test_submenus_rely_on_escape_without_back_entries(self) -> None:
         # Escape closes Walker cleanly at the provider level; adding Back
@@ -178,6 +228,69 @@ class ElephantMenuNavigationTests(unittest.TestCase):
                 "Wallpapers": "theme-system-wallpapers",
             },
         )
+
+
+class WalkerWrapperConfigStampTests(unittest.TestCase):
+    def test_service_start_records_config_stamp(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="znertia-walker-wrapper-") as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            config_home = home / ".config"
+            runtime = root / "runtime"
+            runtime.mkdir(parents=True)
+            config = config_home / "walker" / "config.toml"
+            config.parent.mkdir(parents=True)
+            config.write_text('theme = "theme-system"\n', encoding="utf-8")
+
+            runtime_bin = (
+                home / ".local" / "share" / "walker-runtime" / "current" / "walker"
+            )
+            runtime_bin.parent.mkdir(parents=True)
+            log = root / "walker.log"
+            runtime_bin.write_text(
+                "#!/bin/sh\n"
+                'printf "%s\\n" "$*" >"$WALKER_LOG"\n',
+                encoding="utf-8",
+            )
+            runtime_bin.chmod(0o755)
+
+            wrapper = root / "walker"
+            wrapper.write_text(
+                (REPO_ROOT / "src" / "bin" / "walker.template")
+                .read_text(encoding="utf-8")
+                .replace("{{HOME}}", str(home)),
+                encoding="utf-8",
+            )
+            wrapper.chmod(0o755)
+
+            env = dict(os.environ)
+            env.update(
+                {
+                    "HOME": str(home),
+                    "XDG_CONFIG_HOME": str(config_home),
+                    "XDG_RUNTIME_DIR": str(runtime),
+                    "WALKER_LOG": str(log),
+                }
+            )
+            subprocess.run(
+                [str(wrapper), "--gapplication-service"],
+                env=env,
+                check=True,
+                timeout=10,
+            )
+            self.assertEqual(
+                log.read_text(encoding="utf-8").strip(),
+                "--gapplication-service",
+            )
+            expected = subprocess.check_output(
+                ["stat", "-c", "%Y:%Z:%s:%i", str(config)],
+                text=True,
+            ).strip()
+            stamp = runtime / "znertia-walker-config.stamp"
+            self.assertEqual(
+                stamp.read_text(encoding="utf-8").strip(),
+                expected,
+            )
 
 
 class GraphicalEnvTests(unittest.TestCase):
@@ -355,6 +468,60 @@ exit 0
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
         self.assertNotIn("walker -q", calls)
+
+    def test_opener_restarts_active_walker_when_config_changed(self) -> None:
+        config = self.config_home / "walker" / "config.toml"
+        config.parent.mkdir(parents=True)
+        config.write_text('theme = "theme-system"\n', encoding="utf-8")
+        stamp = self.runtime / "znertia-walker-config.stamp"
+        stamp.write_text("stale\n", encoding="utf-8")
+        self._write_executable(
+            "systemctl",
+            """#!/bin/sh
+printf 'systemctl %s\\n' "$*" >>"$CALL_LOG"
+case "$*" in
+    *try-restart*walker.service*)
+        stat -c '%Y:%Z:%s:%i' "$TEST_CONFIG" >"$TEST_STAMP"
+        ;;
+esac
+exit 0
+""",
+        )
+        self._write_executable("busctl", "#!/bin/sh\nexit 0\n")
+        self.env["TEST_CONFIG"] = str(config)
+        self.env["TEST_STAMP"] = str(stamp)
+
+        calls = self._run_opener("open-control-center", visible=True)
+        self.assertEqual(
+            calls[:2],
+            [
+                "systemctl --user is-active --quiet walker.service",
+                "systemctl --user try-restart walker.service",
+            ],
+        )
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(calls[2].startswith("walker --provider menus:control-center "))
+
+        # The matching stamp from the restarted service skips the restart.
+        again = self._run_opener("open-control-center", visible=True)
+        self.assertEqual(len(again), 1)
+        self.assertTrue(again[0].startswith("walker --provider menus:control-center "))
+
+    def test_all_walker_openers_check_config_freshness(self) -> None:
+        self.assertIn(
+            "ensure_walker_config_fresh",
+            (SYSTEM_CONTROL_BIN / "open-launcher").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "ensure_walker_config_fresh",
+            (SYSTEM_CONTROL_BIN / "open-power-profiles").read_text(encoding="utf-8"),
+        )
+        lib = (SYSTEM_CONTROL_BIN / "system-control-lib").read_text(encoding="utf-8")
+        opener = lib.index("open_walker_provider()")
+        self.assertIn(
+            "ensure_walker_config_fresh",
+            lib[opener:],
+        )
 
     def test_launcher_switches_in_place_and_arms_menu_escape_after_visible(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "open-launcher").read_text(encoding="utf-8")

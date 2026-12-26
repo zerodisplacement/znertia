@@ -139,7 +139,12 @@ class SetupMenuTests(unittest.TestCase):
                 binding.get("action") == "menus:parent" or binding.get("bind") == "Escape"
                 for bindings in actions.values()
                 for binding in bindings
+                if binding.get("unset") is not True
             )
+        )
+        self.assertIn(
+            {"action": "menus:parent", "unset": True},
+            actions["fallback"],
         )
         for category in index_document()["categories"]:
             if len(category["files"]) == 1:

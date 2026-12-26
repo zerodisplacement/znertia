@@ -1,4 +1,20 @@
 #!/bin/sh
 # User-local Walker launcher. The runtime is replaced by changing the
 # versioned directory behind ~/.local/share/walker-runtime/current.
+# Walker loads its config once per service process. Record which config the
+# gapplication service was started with so openers can detect a refreshed
+# config (for example after a ZNERTIA update) and restart the active service.
+for arg in "$@"; do
+    if [ "$arg" = "--gapplication-service" ]; then
+        config_file="${XDG_CONFIG_HOME:-$HOME/.config}/walker/config.toml"
+        if [ -r "$config_file" ]; then
+            stamp=$(stat -c '%Y:%Z:%s:%i' "$config_file" 2>/dev/null || true)
+            if [ -n "$stamp" ]; then
+                stamp_file="${XDG_RUNTIME_DIR:-/tmp}/znertia-walker-config.stamp"
+                (umask 077; printf '%s\n' "$stamp" >"$stamp_file") 2>/dev/null || true
+            fi
+        fi
+        break
+    fi
+done
 exec "{{HOME}}/.local/share/walker-runtime/current/walker" "$@"

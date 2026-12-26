@@ -51,7 +51,7 @@ It is not a pile of dotfiles or unrelated tweaks. The desktop, themes, menus, in
 
 ## Install ZNERTIA 1.0
 
->  The ZNERTIA ISO will be available from the official [ZNERTIA](https://znertia.zerodisplacement-co.workers.dev/) website. The same is also available on the [Internet Archive](https://archive.org/details/znertia-1.0).
+>  The ZNERTIA ISO will be available from the official [ZNERTIA](https://znertia.zerodisplacement.workers.dev/) website. The same is also available on the [Internet Archive](https://archive.org/details/znertia-1.0).
 
 A plain-language, illustrated version of this guide will also live on the website.
 

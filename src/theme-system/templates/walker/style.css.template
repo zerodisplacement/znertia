@@ -155,6 +155,35 @@ row:selected .item-box {
   opacity: 0.78;
 }
 
+/* Selector menus (themes, wallpapers, power profiles): Walker exposes each
+ * Elephant entry's state as a CSS class on .item-box. Only the entry TEXT is
+ * styled: the current choice glows in the theme accent; the other choices sit
+ * quieter/greyer. The row box, border and icons are left untouched. */
+.item-box.menus-theme-selector .item-text,
+.item-box.menus-theme-system-wallpapers .item-text,
+.item-box.menus-control-power-profiles .item-text {
+  color: @theme_secondary_color;
+  opacity: 0.62;
+}
+
+child:hover .item-box.menus-theme-selector .item-text,
+child:selected .item-box.menus-theme-selector .item-text,
+child:hover .item-box.menus-theme-system-wallpapers .item-text,
+child:selected .item-box.menus-theme-system-wallpapers .item-text,
+child:hover .item-box.menus-control-power-profiles .item-text,
+child:selected .item-box.menus-control-power-profiles .item-text {
+  color: @theme_fg_color;
+  opacity: 0.9;
+}
+
+.item-box.menus-theme-selector.active .item-text,
+.item-box.menus-theme-system-wallpapers.active .item-text,
+.item-box.menus-control-power-profiles.active .item-text {
+  color: @accent_bg_color;
+  font-weight: 700;
+  opacity: 1;
+}
+
 /* Control-center + application rows: name only, centred beside its icon. */
 .item-box.menus-control-center,
 .item-box.desktopapplications {

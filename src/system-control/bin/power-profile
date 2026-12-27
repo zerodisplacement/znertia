@@ -42,8 +42,6 @@ profile_status() {
     current=$(current_profile || true)
     if [ -z "$current" ]; then
         printf '%s - unavailable\n' "$(profile_label "$id")"
-    elif [ "$current" = "$id" ]; then
-        printf '%s - active\n' "$(profile_label "$id")"
     else
         printf '%s\n' "$(profile_label "$id")"
     fi
@@ -63,6 +61,7 @@ case "${1:-}" in
         profile=$(current_profile || true)
         if [ -n "$profile" ]; then
             log_action "power profile: restored $profile"
+            "$SCRIPT_DIR/control-center-menu-state" control-power-profiles.toml "power-profile:$profile" >/dev/null 2>&1 || true
         else
             log_action 'power profile: daemon unavailable at session start'
         fi
@@ -96,6 +95,14 @@ case "${1:-}" in
             exit 1
         fi
         log_action "power profile: set $profile"
+        "$SCRIPT_DIR/control-center-menu-state" control-power-profiles.toml "power-profile:$profile" >/dev/null 2>&1 || true
+        # Elephant caches static menus at startup; defer a provider refresh so
+        # the active-row glow follows the new profile on the next menu open.
+        if command -v systemd-run >/dev/null 2>&1; then
+            systemd-run --user --collect --unit "znertia-menu-refresh-$$" \
+                /bin/sh -c 'sleep 1; systemctl --user restart elephant.service' \
+                >/dev/null 2>&1 || true
+        fi
         ;;
     status)
         profile_status "${2:-}"

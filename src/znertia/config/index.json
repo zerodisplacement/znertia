@@ -340,6 +340,22 @@
           ]
         },
         {
+          "id": "theme-darknight",
+          "label": "Darknight palette",
+          "subtext": "Palette tokens for the Darknight theme",
+          "path": "theme-system/themes/darknight/colors.toml",
+          "icon": "menu.theme",
+          "keywords": [
+            "darknight",
+            "vantablack",
+            "monochrome",
+            "black",
+            "palette",
+            "colors",
+            "theme"
+          ]
+        },
+        {
           "id": "theme-fonts",
           "label": "Font registry",
           "subtext": "Central font families and sizes",

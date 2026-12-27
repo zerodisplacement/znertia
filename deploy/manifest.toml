@@ -283,6 +283,20 @@ class = "link"
 strategy = "symlink"
 target = "~/.local/share/znertia/applications/imv.desktop"
 
+[[paths]]
+component = "nvim"
+live = "~/.local/share/znertia/applications/nvim.desktop"
+repo = "src/applications/nvim.desktop"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "nvim"
+live = "~/.local/share/applications/nvim.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/nvim.desktop"
+
 # --- Core defaults (rendered, under ~/.local/share/znertia/defaults) --------
 
 [[paths]]
@@ -317,6 +331,13 @@ strategy = "copy"
 component = "defaults-waybar"
 live = "~/.local/share/znertia/defaults/waybar/scripts/audio-status.sh"
 repo = "src/waybar/scripts/audio-status.sh"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "defaults-waybar"
+live = "~/.local/share/znertia/defaults/waybar/scripts/clock.sh"
+repo = "src/waybar/scripts/clock.sh"
 class = "source"
 strategy = "copy"
 
@@ -370,6 +391,13 @@ class = "source"
 strategy = "copy"
 
 [[paths]]
+component = "defaults-nmrs-tui"
+live = "~/.local/share/znertia/defaults/nmrs-tui/config.ron"
+repo = "src/nmrs-tui/config.ron"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
 component = "defaults-nvim"
 live = "~/.local/share/znertia/defaults/nvim/"
 repo = "src/nvim/"
@@ -417,6 +445,13 @@ strategy = "copy"
 component = "config-waybar"
 live = "~/.config/waybar/scripts/audio-status.sh"
 repo = "src/waybar/scripts/audio-status.sh"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-waybar"
+live = "~/.config/waybar/scripts/clock.sh"
+repo = "src/waybar/scripts/clock.sh"
 class = "default"
 strategy = "copy"
 
@@ -484,6 +519,13 @@ class = "default"
 strategy = "copy-tree"
 
 [[paths]]
+component = "config-nmrs-tui"
+live = "~/.config/nmrs-tui/config.ron"
+repo = "src/nmrs-tui/config.ron"
+class = "default"
+strategy = "render-copy"
+
+[[paths]]
 component = "config-theme"
 live = "~/.config/theme-system/fonts/fonts.toml"
 repo = "src/theme-system/fonts/fonts.toml"
@@ -501,6 +543,13 @@ strategy = "copy"
 component = "config-theme"
 live = "~/.config/theme-system/themes/everforest/colors.toml"
 repo = "src/theme-system/themes/everforest/colors.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-theme"
+live = "~/.config/theme-system/themes/darknight/colors.toml"
+repo = "src/theme-system/themes/darknight/colors.toml"
 class = "default"
 strategy = "copy"
 

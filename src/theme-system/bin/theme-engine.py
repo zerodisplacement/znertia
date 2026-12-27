@@ -52,7 +52,7 @@ SWAYOSD_SERVICE = "swayosd-server.service"
 MENU_REFRESH_UNIT_PREFIX = "theme-menu-refresh"
 WAYBAR_UNIT_PREFIX = "znertia-waybar"
 
-ALLOWED_THEMES = ("nord", "everforest")
+ALLOWED_THEMES = ("nord", "everforest", "darknight")
 
 EXPECTED_SCHEMA: dict[str, set[str]] = {
     "background": {"primary", "secondary", "tertiary"},
@@ -133,6 +133,8 @@ KNOWN_WALLPAPERS = {
     str(HOME / "Downloads/forest.webp"),
     str(HOME / "Downloads/Silent Hill 2.jpg"),
     str(HOME / "Downloads/everforest/Silent Hill 2.jpg"),
+    str(HOME / "Downloads/themes/darknight/The Creation of Adam.jpg"),
+    str(HOME / "Downloads/themes/darknight/The Dark Water.jpeg"),
     str(WALLPAPER_LINK),
 }
 
@@ -543,7 +545,7 @@ def active_wallpaper_path(theme: str) -> pathlib.Path:
 
 
 def theme_label(theme: str) -> str:
-    return {"nord": "Nord", "everforest": "Everforest"}.get(theme, theme)
+    return {"nord": "Nord", "everforest": "Everforest", "darknight": "Darknight"}.get(theme, theme)
 
 
 def wallpaper_display_name(name: str) -> str:
@@ -554,13 +556,17 @@ def wallpaper_display_name(name: str) -> str:
 def wallpaper_menu_entries(theme: str) -> str:
     """Render only the active theme's curated wallpapers into Elephant entries."""
     icon = GENERATED_ROOT / "icons/current/menu.wallpaper.png"
+    selected = read_wallpaper_selections().get(theme, "")
+    selected_name = selected.split("/", 1)[-1] if selected else ""
     blocks: list[str] = []
     for name in list_wallpapers(theme):
         label = wallpaper_display_name(name)
         value = f"wallpaper:{theme}:{name}"
+        state_line = 'state = ["active"]\n' if name == selected_name else ""
         blocks.append(
             "[[entries]]\n"
             f"text = {json.dumps(label)}\n"
+            f"{state_line}"
             f"icon = {json.dumps(str(icon))}\n"
             f"keywords = {json.dumps(['wallpaper', 'background', theme, name])}\n"
             "async = \"$HOME/.local/share/znertia/system-control/bin/control-center-status "
@@ -1123,7 +1129,7 @@ def create_backup(previous_theme: str | None, *, fast_icons: bool = False) -> di
         generated = [
             path
             for path in generated
-            if not (path.parent.name in {"nord", "everforest"} and path.suffix == ".png")
+            if not (path.parent.name in ALLOWED_THEMES and path.suffix == ".png")
         ]
     paths.extend(generated)
     paths.extend(LIVE_SYMLINKS)
@@ -1348,6 +1354,29 @@ def restart_swayosd() -> None:
     result = systemctl_user("restart", SWAYOSD_SERVICE, check=False, timeout=15)
     if result.returncode != 0:
         raise ThemeError(f"failed to restart {SWAYOSD_SERVICE}")
+
+
+def sync_static_menu_state(menu_file: str, active_value: str) -> bool:
+    """Mark the active entry in a static Elephant menu TOML with state=["active"]."""
+    candidates = (
+        CORE_ROOT / "system-control/bin/control-center-menu-state",
+        CONFIG_HOME / "system-control/bin/control-center-menu-state",
+        HOME / ".config/system-control/bin/control-center-menu-state",
+    )
+    helper = next((path for path in candidates if path.is_file()), None)
+    if helper is None:
+        return False
+    result = run(
+        [str(helper), menu_file, active_value],
+        check=False,
+        timeout=10,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        if detail:
+            print(f"theme-engine: warning: menu state sync failed: {detail}", file=sys.stderr)
+        return False
+    return True
 
 
 def schedule_menu_refresh() -> None:
@@ -1586,6 +1615,7 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
     active_wallpaper = current_wallpaper
     changed: list[str] = []
     menu_warnings: list[str] = []
+    theme_menu_synced = False
 
     try:
         changed = write_changed(rendered)
@@ -1600,6 +1630,7 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
         restart_swayosd()
 
         atomic_write(STATE_CURRENT, theme + "\n")
+        theme_menu_synced = sync_static_menu_state("theme-selector.toml", f"theme:{theme}")
         registry = load_font_registry()
         font_id = active_font_id(registry)
         last_apply = {
@@ -1648,7 +1679,7 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
     # Elephant loads static TOML menus once at startup. When a theme switch
     # rewrites the active-theme wallpaper selector, restart the provider after
     # this action exits so the live menu is not stuck on the old theme.
-    if "elephant/wallpaper-selector.toml" in changed:
+    if "elephant/wallpaper-selector.toml" in changed or theme_menu_synced:
         try:
             schedule_menu_refresh()
         except Exception as exc:
@@ -1812,8 +1843,10 @@ def cmd_wallpaper_set(theme: str, name: str) -> int:
 
     backup = create_backup(previous_theme=theme, fast_icons=True)
     current_wallpaper = backup.get("wallpaper") or read_wallpaper_state() or None
+    wallpaper_menu_changed: list[str] = []
     try:
         write_wallpaper_selections(selections)
+        wallpaper_menu_changed = write_changed(render_all(theme))
         wallpaper = apply_wallpaper(theme, current_wallpaper)
         last_apply = read_json(STATE_LAST_APPLY)
         last_apply["backup_id"] = backup["backup_id"]
@@ -1841,6 +1874,11 @@ def cmd_wallpaper_set(theme: str, name: str) -> int:
         )
         raise ThemeError(message) from exc
 
+    if "elephant/wallpaper-selector.toml" in wallpaper_menu_changed:
+        try:
+            schedule_menu_refresh()
+        except Exception as exc:
+            print(f"Menu refresh warnings: {exc}", file=sys.stderr)
     print(f"Wallpaper set to {theme_label(theme)} / {name}.")
     print(f"Backup: {BACKUPS_ROOT / backup['backup_id']}")
     return 0

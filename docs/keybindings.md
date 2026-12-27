@@ -14,7 +14,7 @@ Everything on the ZNERTIA desktop is reachable from the keyboard. `Super` is the
 | `Super + Alt + Space` | Open the **main menu** (System Control Center) |
 | `Super + Q` | Open the **foot** terminal |
 | `Super + E` | Open the file manager (**Nautilus**) |
-| `Super + Ctrl + T` | Open the **theme selector** (Nord / Everforest) |
+| `Super + Ctrl + T` | Open the **theme selector** (Nord / Everforest / Darknight) |
 | `Super + Ctrl + Shift + T` | Open the **wallpaper selector** for the active theme |
 
 ## Windows and workspaces
@@ -73,7 +73,7 @@ The **battery icon** in Waybar opens **Power Profiles**: Performance, Balanced, 
 
 ## Everyday tasks
 
-- **Change the theme:** `Super + Ctrl + T`, choose Nord or Everforest. The whole desktop changes together.
+- **Change the theme:** `Super + Ctrl + T`, choose Nord, Everforest, or Darknight. The whole desktop changes together.
 - **Change the wallpaper:** `Super + Ctrl + Shift + T`, or use **System Control → Style → Wallpapers**.
 - **Connect Wi-Fi:** **System Control → Trigger → Wi-Fi** (or click the network icon in Waybar).
 - **Use Bluetooth:** **System Control → Trigger → Bluetooth**.

@@ -18,7 +18,7 @@ ZNERTIA honours `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME` when th
 ├── theme-system/
 │   ├── bin/                  # theme engine and helpers
 │   ├── templates/            # rendered theme templates
-│   ├── themes/               # bundled Nord and Everforest themes and wallpapers
+│   ├── themes/               # bundled Nord, Everforest, and Darknight themes and wallpapers
 │   ├── icons/                # icon registry, assets, and renderer
 │   ├── fonts/                # bundled font registry
 │   └── generated/            # generated CSS, app configs, icons, wallpaper link
@@ -61,7 +61,7 @@ User state — active theme, font, wallpaper, backups, and logs — lives under 
 
 ## Themes, fonts, wallpapers, and icons
 
-Use **System Control** or the theme engine to switch themes, fonts, wallpapers, and icon accents. ZNERTIA ships Nord and Everforest palettes. A theme change regenerates outputs across Hyprland, Waybar, Walker, foot, mako, Neovim, btop, SwayOSD, GTK, Hyprlock, and Waybar scripts so the whole desktop stays consistent.
+Use **System Control** or the theme engine to switch themes, fonts, wallpapers, and icon accents. ZNERTIA ships Nord, Everforest, and Darknight palettes. A theme change regenerates outputs across Hyprland, Waybar, Walker, foot, mako, Neovim, btop, SwayOSD, GTK, Hyprlock, and Waybar scripts so the whole desktop stays consistent.
 
 ## Updating and maintenance
 

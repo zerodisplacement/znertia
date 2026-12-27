@@ -15,6 +15,12 @@ if [ "${1:-}" = '--confirm' ]; then
     shift
 fi
 action=${1:-}
+shift || true
+if [ "$#" -gt 0 ]; then
+    # Walker/Elephant may split an unquoted wallpaper value on spaces; rejoin
+    # every remaining argument so filenames like "The Dark Water.jpeg" work.
+    action="$action $*"
+fi
 
 open_text_file() {
     path=$1
@@ -139,7 +145,7 @@ case "$action" in
     control-center)
         exec "$SCRIPT_DIR/open-control-center"
         ;;
-    theme:nord|theme:everforest)
+    theme:nord|theme:everforest|theme:darknight)
         exec "$THEME_ENGINE" set "${action#theme:}"
         ;;
     wallpaper:*)

@@ -1,8 +1,8 @@
 # Theme system runtime
 
-A lightweight, reversible theme system for this Hyprland desktop. It renders two dark palettes into application-specific configs and wires them into the running desktop without a heavyweight theme manager.
+A lightweight, reversible theme system for this Hyprland desktop. It renders three dark palettes into application-specific configs and wires them into the running desktop without a heavyweight theme manager.
 
-Nord uses the official Nord palette. Everforest uses the Everforest palette by sainnhe (dark, medium contrast; MIT License), mapped into the same semantic schema.
+Nord uses the official Nord palette. Everforest uses the Everforest palette by sainnhe (dark, medium contrast; MIT License). Darknight uses Bjarne Oeverli's Vantablack monochrome palette (MIT License) with the bundled Darknight wallpapers, mapped into the same semantic schema.
 
 ## Design
 
@@ -13,7 +13,7 @@ Nord uses the official Nord palette. Everforest uses the Everforest palette by s
 - **Engine:** `bin/theme-engine.py` (Python 3.13 standard library only).
 - **Selector:** `bin/open-theme-selector` → Walker's native `menus:theme-selector` menu; `bin/theme-selector` is a compatibility wrapper.
 
-No palette schema change was needed. Both themes keep the original 19 semantic colour keys and identical metadata schema.
+No palette schema change was needed. All themes keep the original 19 semantic colour keys and identical metadata schema.
 
 ## Directory layout
 
@@ -23,7 +23,10 @@ No palette schema change was needed. Both themes keep the original 19 semantic c
 │   ├── nord/
 │   │   ├── colors.toml
 │   │   └── wallpapers/            # theme-owned images, no external paths
-│   └── everforest/
+│   ├── everforest/
+│   │   ├── colors.toml
+│   │   └── wallpapers/
+│   └── darknight/
 │       ├── colors.toml
 │       └── wallpapers/
 ├── fonts/
@@ -84,6 +87,7 @@ No palette schema change was needed. Both themes keep the original 19 semantic c
 |---|---|---|---|
 | Nord | https://www.nordtheme.com/docs/colors-and-palettes | dark / default | `themes/nord/wallpapers/Mountains.jpeg` |
 | Everforest | https://github.com/sainnhe/everforest (dark, medium; MIT) | dark | `themes/everforest/wallpapers/Silent-Hill-2.jpg` |
+| Darknight | https://github.com/bjarneo/vantablack.nvim (Vantablack, MIT) | dark | `themes/darknight/wallpapers/The Dark Water.jpeg` |
 
 Everforest mapping notes (upstream dark/medium palette identifiers):
 
@@ -100,9 +104,21 @@ Everforest mapping notes (upstream dark/medium palette identifiers):
 
 All palette values come from sainnhe's Everforest palette (MIT License, https://github.com/sainnhe/everforest). No colours were invented by ZNERTIA. See `third_party/licenses/everforest-MIT.txt`.
 
+Darknight mapping notes (Vantablack palette identifiers):
+
+- Vantablack `#0D0D0D` → `background.primary`
+- Vantablack `#111111` → `background.secondary` and `surface.primary`
+- Vantablack `#1A1A1A` → `background.tertiary` and `surface.secondary`
+- Vantablack `#222222` → `selection.background` and `surface.elevated`
+- Vantablack T7 `#E0E0E0` → `foreground.primary`, T6 `#C8C8C8` → `foreground.secondary`, T2 `#7A7A7A` → `foreground.muted`
+- Vantablack `#FFFFFF` → `accent.primary` and `selection.foreground`, T5 `#B0B0B0` → `accent.secondary`
+- Vantablack luminance tiers → monochrome `status.*` and `border.*` values
+
+Darknight uses Vantablack palette values by Bjarne Oeverli (MIT License). See `third_party/licenses/vantablack-MIT.txt`.
+
 ## Semantic schema
 
-Both palettes use the same 19 keys:
+All palettes use the same 19 keys:
 
 ```text
 background.primary/secondary/tertiary
@@ -145,7 +161,7 @@ The theme selector is a native Elephant menu displayed by Walker. `bin/theme-sel
 
 The typography selector lives at `Walker → System Control → Style → Font`. Its Elephant menu is generated from `fonts/fonts.toml`, and selection delegates to `control-center-action font:<id>` → `theme-engine.py font-set <id>`. The menu contains no font configuration of its own.
 
-The wallpaper selector lives at `Walker → System Control → Style → Wallpapers`. Its Elephant menu is regenerated on every theme switch and lists **only the active theme's** `themes/<id>/wallpapers/**`, so Nord shows Nord images and Everforest shows Everforest images. Selection delegates to `control-center-action wallpaper:<theme>:<file>` → `theme-engine.py wallpaper-set <theme> <file>` and applies instantly. Switch theme first to browse that theme's images. The palette is never changed by this menu.
+The wallpaper selector lives at `Walker → System Control → Style → Wallpapers`. Its Elephant menu is regenerated on every theme switch and lists **only the active theme's** `themes/<id>/wallpapers/**`, so each theme shows only its own bundled images. Selection delegates to `control-center-action wallpaper:<theme>:<file>` → `theme-engine.py wallpaper-set <theme> <file>` and applies instantly. Switch theme first to browse that theme's images. The palette is never changed by this menu.
 
 Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/style.css`. The stylesheet is rendered from the same palette and active font registry as every other integration. Walker 2.17 does not watch CSS files: `font-set` restarts only `walker.service` so the new typography is live on the next menu activation. A theme switch re-renders the stylesheet but does not restart Walker.
 
@@ -207,7 +223,7 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Greetd / gtkgreet | `font.mono` in generated `gtkgreet.css` | `font-set` refreshes the generated stylesheet; rerun the login stage to copy it to `/etc/greetd`. |
 | Wofi | `font.mono-css` (legacy rollback artifact) | Not active. |
 
-Current registered fonts are `caskaydia-cove` (CaskaydiaCove Nerd Font, default) and `jetbrains-mono` (JetBrainsMono Nerd Font). Font selection is stored in `state/font` and applied without touching theme, wallpaper, Hyprland or icon state. Both Nord and Everforest render from the active font, so theme switching preserves it.
+Current registered fonts are `caskaydia-cove` (CaskaydiaCove Nerd Font, default) and `jetbrains-mono` (JetBrainsMono Nerd Font). Font selection is stored in `state/font` and applied without touching theme, wallpaper, Hyprland or icon state. All themes render from the active font, so theme switching preserves it.
 
 Preserved GNOME interface settings: `icon-theme`, `cursor-theme`, font antialiasing/hinting/rgba-order.
 
@@ -219,6 +235,7 @@ Backend: `swaybg 1.2.2` (user-local upstream build, selected via `~/.local/bin/s
 |---|---|---|
 | Nord | `Mountains.jpeg`, `Lake.png`, `Earth.png` | `Mountains.jpeg` |
 | Everforest | `Silent-Hill-2.jpg`, `Tree-Tops.jpg` | `Silent-Hill-2.jpg` |
+| Darknight | `The Creation of Adam.jpg`, `The Dark Water.jpeg` | `The Dark Water.jpeg` |
 
 `state/wallpapers.json` remembers one choice per theme. Switching theme applies that theme's remembered image; `wallpaper-set` on the active theme applies instantly (~0.4s), while `wallpaper-set` on an inactive theme only records the preference.
 
@@ -246,7 +263,7 @@ Pre-runtime snapshots:
 
 ### Return to either theme at any time
 
-Press `SUPER + CTRL + T`, or run `theme-engine.py set nord|everforest`.
+Press `SUPER + CTRL + T`, or run `theme-engine.py set nord|everforest|darknight`.
 
 ### Full removal back to the original pre-runtime state
 

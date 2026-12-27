@@ -41,7 +41,7 @@ class GreetdTemplateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             module = load_engine(Path(tmp))
 
-            for theme in ("nord", "everforest"):
+            for theme in ("nord", "everforest", "darknight"):
                 with self.subTest(theme=theme):
                     rendered = render(module, theme)
                     self.assertIn("greetd/gtkgreet.css", rendered)

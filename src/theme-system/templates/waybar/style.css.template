@@ -83,13 +83,13 @@ tooltip label {
   font-size: 23px;
 }
 #custom-network {
-  font-size: 27px;
+  font-size: 25px;
 }
 #custom-network.ethernet {
-  font-size: 24px;
+  font-size: 23px;
 }
 #custom-network.disconnected {
-  font-size: 26px;
+  font-size: 24px;
 }
 #bluetooth {
   font-size: 16px;
@@ -141,7 +141,7 @@ tooltip label {
 
 #battery.charging,
 #battery.plugged {
-  color: @success;
+  /* Keep the normal foreground colour: only the charging icon should change. */
   opacity: 1;
 }
 
@@ -212,7 +212,8 @@ tooltip label {
 }
 
 /* Clock: tabular numerals keep the centre stable as digits change. */
-#clock {
+#clock,
+#custom-clock {
   color: alpha(@foreground, 0.94);
   font-family: {{ font.mono-css }};
   font-size: 11px;

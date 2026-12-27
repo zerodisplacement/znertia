@@ -22,14 +22,14 @@ Libadwaita renders Nautilus surfaces using CSS custom properties such as `--wind
 
 The `color-mix()` tints are derived only from existing semantic palette tokens. No new colour values are invented. They give each theme a distinct surface family:
 
-| Surface | Nord | Everforest |
-|---|---|---|
-| Window | `#3E4A54` slate blue | `#3B4B49` earthy green |
-| Header bar | `#4C5A67` steel blue | `#445954` forest green |
-| Sidebar | `#4A5B6B` deep blue | `#43585A` muted teal |
-| Accent | `#88C0D0` frost blue | `#7FBBB3` Everforest teal |
+| Surface | Nord | Everforest | Darknight |
+|---|---|---|---|
+| Window | `#3E4A54` slate blue | `#3B4B49` earthy green | `#0E0E0E` near-black |
+| Header bar | `#4C5A67` steel blue | `#445954` forest green | `#0E0E0E` near-black |
+| Sidebar | `#4A5B6B` deep blue | `#43585A` muted teal | `#111111` ink |
+| Accent | `#88C0D0` frost blue | `#7FBBB3` Everforest teal | `#FFFFFF` pure white |
 
-No palette schema change was needed. Both themes keep the same 19 semantic keys.
+No palette schema change was needed. All themes keep the same 19 semantic keys; Nautilus is regenerated from the active palette on every theme switch like every other themed application.
 
 ## Visual language (borderless, single-surface)
 
@@ -54,6 +54,10 @@ No palette schema change was needed. Both themes keep the same 19 semantic keys.
 - Header controls keep native compact sizing; no oversized padding, margins or
   button boxes. Popovers, tooltips, dialogs and the floating status bar are
   borderless elevated surfaces with a soft shadow.
+- Header row alignment: Nautilus 48 renders the sidebar `AdwHeaderBar` at 46px
+  while the content toolbar is 48px. The sidebar headerbar is pinned to 48px
+  with zero vertical padding/margin so the `Files` title, search button and
+  breadcrumb/navigation controls share one horizontal line.
 
 ## Preserved settings
 
@@ -63,7 +67,7 @@ The following interface values are intentionally left unchanged:
 - `cursor-theme`
 - font antialiasing / hinting / rgba-order
 
-They are recorded in each apply backup for audit and rollback. The `font-name`, `document-font-name` and `monospace-font-name` keys are now managed from the central `fonts/fonts.toml` registry (via `theme-engine.py font-set`), not preserved as-is; their previous values are still captured in every backup. `gtk-theme` and `color-scheme` are intentionally identical for both themes because both palettes are dark; libadwaita ignores `gtk-theme` for palette purposes and `color-scheme` only controls light/dark mode.
+They are recorded in each apply backup for audit and rollback. The `font-name`, `document-font-name` and `monospace-font-name` keys are now managed from the central `fonts/fonts.toml` registry (via `theme-engine.py font-set`), not preserved as-is; their previous values are still captured in every backup. `gtk-theme` and `color-scheme` are intentionally identical for both themes because all palettes are dark; libadwaita ignores `gtk-theme` for palette purposes and `color-scheme` only controls light/dark mode.
 
 ## Live vs next-launch behaviour
 

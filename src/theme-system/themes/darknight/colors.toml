@@ -1,0 +1,41 @@
+[metadata]
+id = "darknight"
+name = "Darknight"
+variant = "dark"
+contrast = "high"
+source = "https://github.com/bjarneo/vantablack.nvim"
+wallpaper = "wallpapers/The Dark Water.jpeg"
+notes = "Vantablack monochrome palette by Bjarne Oeverli (MIT License), mapped to the shared semantic schema. All seven foreground tiers are luminance steps on the near-black #0D0D0D background."
+
+[palette.background]
+primary = "#0D0D0D"
+secondary = "#111111"
+tertiary = "#1A1A1A"
+
+[palette.foreground]
+primary = "#E0E0E0"
+secondary = "#C8C8C8"
+muted = "#7A7A7A"
+
+[palette.accent]
+primary = "#FFFFFF"
+secondary = "#B0B0B0"
+
+[palette.status]
+success = "#B6B6B6"
+warning = "#CECECE"
+error = "#A4A4A4"
+info = "#8D8D8D"
+
+[palette.border]
+active = "#8D8D8D"
+inactive = "#333333"
+
+[palette.selection]
+background = "#222222"
+foreground = "#FFFFFF"
+
+[palette.surface]
+primary = "#111111"
+secondary = "#1A1A1A"
+elevated = "#222222"

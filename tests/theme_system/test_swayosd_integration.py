@@ -58,7 +58,7 @@ class SwayOSDThemeTests(unittest.TestCase):
     def test_stylesheet_renders_for_both_themes_with_sharp_vertices(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             module = load_engine(Path(tmp))
-            for theme in ("nord", "everforest"):
+            for theme in ("nord", "everforest", "darknight"):
                 with self.subTest(theme=theme):
                     rendered = module.render_all(theme)["swayosd/style.css"]
                     self.assertNotIn("{{", rendered)

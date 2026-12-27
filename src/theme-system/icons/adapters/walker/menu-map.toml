@@ -235,6 +235,10 @@ text = "Everforest palette"
 icon = "menu.theme"
 
 [[menus.entries]]
+text = "Darknight palette"
+icon = "menu.theme"
+
+[[menus.entries]]
 text = "Font registry"
 icon = "menu.font"
 [[menus]]
@@ -391,6 +395,10 @@ icon = "menu.theme"
 [[menus.entries]]
 text = "Everforest"
 icon = "menu.theme"
+
+[[menus.entries]]
+text = "Darknight"
+icon = "menu.theme"
 [[menus]]
 file = "control-wallpaper.toml"
 icon = "menu.wallpaper"
@@ -401,4 +409,8 @@ icon = "menu.wallpaper"
 
 [[menus.entries]]
 text = "Everforest wallpaper"
+icon = "menu.wallpaper"
+
+[[menus.entries]]
+text = "Darknight wallpaper"
 icon = "menu.wallpaper"

@@ -93,6 +93,29 @@ class DefaultNvimConfigurationTests(unittest.TestCase):
         )
         self.assertIn("{{HOME}}/.local/share/nvim-runtime/current/bin/nvim", wrapper)
 
+    def test_lazyvim_c_compiler_toolchain_and_walker_desktop_entry(self) -> None:
+        with (REPO_ROOT / "bootstrap" / "upstream.toml").open("rb") as handle:
+            upstream = tomllib.load(handle)
+        for package in ("gcc", "libc6-dev", "make"):
+            self.assertIn(package, upstream["apt"]["runtime"])
+        desktop = REPO_ROOT / "src" / "applications" / "nvim.desktop"
+        text = desktop.read_text(encoding="utf-8")
+        self.assertIn("Name=Neovim", text)
+        self.assertIn("Exec=nvim %F", text)
+        self.assertIn("Terminal=true", text)
+        self.assertIn("TryExec=nvim", text)
+        with MANIFEST.open("rb") as handle:
+            manifest = tomllib.load(handle)
+        by_live = {item["live"]: item for item in manifest["paths"]}
+        source = by_live["~/.local/share/znertia/applications/nvim.desktop"]
+        self.assertEqual(source["repo"], "src/applications/nvim.desktop")
+        self.assertEqual(source["class"], "source")
+        link = by_live["~/.local/share/applications/nvim.desktop"]
+        self.assertEqual(link["class"], "link")
+        self.assertEqual(
+            link["target"], "~/.local/share/znertia/applications/nvim.desktop"
+        )
+
     def test_debian_neovim_is_not_installed_and_path_prefers_managed_wrapper(self) -> None:
         with (REPO_ROOT / "bootstrap" / "upstream.toml").open("rb") as handle:
             upstream = tomllib.load(handle)

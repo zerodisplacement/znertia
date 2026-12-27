@@ -1,0 +1,30 @@
+/* ZNERTIA default nmrs-tui configuration.
+ * Keep the normal TUI panels (known/available networks, devices, help hints)
+ * but drop nmrs-tui 0.2's top header/status line so the window does not look
+ * like a taskbar strip above the interface. Other upstream defaults are
+ * inherited automatically by nmrs-tui's partial-config merge.
+ */
+Config(
+    ui: (
+        layout: (
+            panels: [
+                (
+                    kind: KnownNetworks,
+                    constraint: Percentage(50),
+                ),
+                (
+                    kind: AvailableNetworks,
+                    constraint: Percentage(50),
+                ),
+                (
+                    kind: Devices,
+                    constraint: Min(5),
+                ),
+                (
+                    kind: Help,
+                    constraint: Length(1),
+                ),
+            ],
+        ),
+    ),
+)

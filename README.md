@@ -35,7 +35,7 @@ It is not a pile of dotfiles or unrelated tweaks. The desktop, themes, menus, in
 
 - **Hyprland desktop** — Fast Wayland tiling, keyboard-driven workspaces, window rules, animations, automatic display handling, and Hyprlock.
 - **Walker + Elephant** — One fast launcher for apps, files, settings, and **System Control**: Wi-Fi, Bluetooth, audio, power profiles, packages, updates, screenshots, themes, and wallpapers.
-- **One theme for everything** — Nord and Everforest palettes colour Hyprland, Waybar, Walker, foot, Neovim, btop, SwayOSD, GTK/Nautilus, Hyprlock, and notifications together. Change the theme once and the desktop follows.
+- **One theme for everything** — Nord, Everforest, and Darknight palettes colour Hyprland, Waybar, Walker, foot, Neovim, btop, SwayOSD, GTK/Nautilus, Hyprlock, and notifications together. Change the theme once and the desktop follows.
 - **Your config stays yours** — ZNERTIA's core lives in `~/.local/share/znertia`; your files live in `~/.config`. Missing defaults are seeded once, and your edits survive updates. **Setup** opens the real config files for you.
 - **Ready to use** — LazyVim-powered Neovim with theme sync, ZNERTIA Software, LocalSend, imv image viewer, fastfetch, btop, terminals, browsers, and everyday utilities.
 - **A complete offline installer** — Install without a network connection. Use an entire disk or create your own partition with cfdisk. Btrfs/ext4/XFS/f2fs and other root filesystems, optional LUKS2 encryption, RAID1, extra users, and automatic ZRAM swap are built in.

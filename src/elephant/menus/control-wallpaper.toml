@@ -26,3 +26,13 @@ value = "theme:everforest"
 
 [entries.actions]
 "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action theme:everforest"
+
+[[entries]]
+text = "Darknight wallpaper"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.wallpaper.png"
+keywords = ["darknight", "vantablack", "dark water", "background"]
+async = "{{CORE_HOME}}/system-control/bin/control-center-status wallpaper darknight"
+value = "theme:darknight"
+
+[entries.actions]
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action theme:darknight"

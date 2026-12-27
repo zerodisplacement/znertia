@@ -35,6 +35,7 @@ source assets in `src/theme-system/icons/LICENSES/`.
 | Feather icons | [feathericons/feather](https://github.com/feathericons/feather) | Derived icons under `src/theme-system/icons/assets/` | MIT | [`src/theme-system/icons/LICENSES/feather-MIT.txt`](../src/theme-system/icons/LICENSES/feather-MIT.txt) |
 | Hyprland logo mark | [hyprwm/Hyprland](https://github.com/hyprwm/Hyprland) | Vendored monochrome SVG under `src/theme-system/icons/assets/brand/` | All rights reserved; subject to the [Hyprland trademark usage policy](https://hypr.land/trademark-usage/) | [`src/theme-system/icons/LICENSES/hyprland-logo-NOTICE.txt`](../src/theme-system/icons/LICENSES/hyprland-logo-NOTICE.txt) |
 | Everforest palette | [sainnhe/everforest](https://github.com/sainnhe/everforest) | Palette colour values and metadata under `src/theme-system/themes/everforest/colors.toml` | MIT | [`everforest-MIT.txt`](licenses/everforest-MIT.txt) |
+| Vantablack palette (Darknight) | [bjarneo/vantablack.nvim](https://github.com/bjarneo/vantablack.nvim) / [bjarneo/vantablack-vscode](https://github.com/bjarneo/vantablack-vscode) | Palette colour values and metadata under `src/theme-system/themes/darknight/colors.toml` | MIT | [`vantablack-MIT.txt`](licenses/vantablack-MIT.txt) |
 | gtkgreet (one-form patch) | [gtkgreet](https://git.sr.ht/~kennylevinsen/gtkgreet) 0.8 + `src/login/gtkgreet-onestep.patch` | Bundled patched build at `system/gtkgreet/gtkgreet-znertia` | GPL-3.0-only | [`GPL-3.0-only.txt`](licenses/GPL-3.0-only.txt); corresponding source is upstream gtkgreet 0.8 with the patch in `src/login/` |
 
 ## Project asset notes
@@ -60,6 +61,7 @@ All licence records in [`third_party/licenses/`](licenses/):
 - `neovim-Apache-2.0.txt`
 - `satty-MPL-2.0.txt`
 - `swaybg-MIT.txt`
+- `vantablack-MIT.txt`
 - `waybar-MIT.txt`
 
 The icon subsystem carries its upstream notices with its source assets:

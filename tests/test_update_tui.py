@@ -137,6 +137,16 @@ def test_theme_binding_module_is_wired() -> None:
     assert {"selected_green", "panel", "panel_subtle"} <= set(tui._THEME.PAIR_IDS)
 
 
+def test_installed_script_dir_is_preferred_over_repo_module_shadow() -> None:
+    source = TUI.read_text(encoding="utf-8")
+    assert "while str(_SCRIPT_DIR) in sys.path:" in source
+    assert "sys.path.insert(0, str(_SCRIPT_DIR))" in source
+    # The local module import must happen after the script dir is moved front.
+    assert source.index("while str(_SCRIPT_DIR) in sys.path:") < source.index(
+        "import znertia_update_theme as _theme_module"
+    )
+
+
 def test_narrow_render_and_revision_shortening() -> None:
     tui = load_tui()
     view = tui.View(installed_revision="a" * 40, available_revision="b" * 40, status="UPDATE AVAILABLE")

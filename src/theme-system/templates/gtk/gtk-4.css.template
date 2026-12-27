@@ -106,6 +106,18 @@ window.nautilus-window headerbar:backdrop {
   color: color-mix(in srgb, var(--headerbar-fg-color) 72%, transparent);
 }
 
+/* Nautilus 48's sidebar AdwHeaderBar is naturally 46px while the content
+ * toolbar is 48px, leaving the "Files" title row 1-2px higher than the
+ * breadcrumb/search row. Give both rows the same 48px height so their
+ * titles, icons and controls sit on one horizontal line. */
+window.nautilus-window .sidebar-pane headerbar {
+  min-height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
 window.nautilus-window .title {
   font-weight: 600;
 }

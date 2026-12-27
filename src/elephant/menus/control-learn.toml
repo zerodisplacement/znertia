@@ -28,7 +28,7 @@ value = "url:hyprland"
 [[entries]]
 text = "Nord palette reference"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.open-external.png"
-keywords = ["nord", "colors", "docs"]
+keywords = ["nord", "colors", "darknight", "docs"]
 value = "url:theme"
 
 [[entries]]

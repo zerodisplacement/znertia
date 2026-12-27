@@ -430,19 +430,23 @@ def font_tokens(font_id: str, registry: dict[str, Any]) -> dict[str, str]:
         "font.pango": f"{entry['family']} {size}",
         "font.mono-pango": f"{entry['mono']} {size}",
         "font.foot": f"{entry['mono']}:size={size}",
-        "font.menu-entries": font_menu_entries(registry),
+        "font.menu-entries": font_menu_entries(registry, font_id),
     }
 
 
-def font_menu_entries(registry: dict[str, Any]) -> str:
+def font_menu_entries(
+    registry: dict[str, Any], active_font: str | None = None
+) -> str:
     """Render Elephant entries for every registered font."""
     icon = GENERATED_ROOT / "icons/current/menu.font.png"
     blocks: list[str] = []
     for font_id in sorted(registry["fonts"]):
         label = json.dumps(str(registry["fonts"][font_id]["label"]))
+        state_line = 'state = ["active"]\n' if font_id == active_font else ""
         blocks.append(
             "[[entries]]\n"
             f"text = {label}\n"
+            f"{state_line}"
             f"icon = {json.dumps(str(icon))}\n"
             f"keywords = {json.dumps(['font', 'typography', font_id])}\n"
             "async = \"$HOME/.local/share/znertia/system-control/bin/control-center-status "
@@ -1909,8 +1913,7 @@ def cmd_font_status(font_id: str) -> int:
     if font_id not in registry["fonts"]:
         raise ThemeError(f"unknown font '{font_id}'")
     label = registry["fonts"][font_id]["label"]
-    suffix = " - active" if active_font_id(registry) == font_id else ""
-    print(f"{label}{suffix}")
+    print(label)
     return 0
 
 

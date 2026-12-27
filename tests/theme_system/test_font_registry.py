@@ -78,6 +78,13 @@ class FontRegistryTests(unittest.TestCase):
         menu = rendered["elephant/font-selector.toml"]
         self.assertEqual(menu.count("[[entries]]"), 2)
         self.assertNotIn('text = "Back"', menu)
+        import tomllib
+        doc = tomllib.loads(menu)
+        states = {
+            entry["value"]: entry.get("state") for entry in doc["entries"]
+        }
+        self.assertEqual(states["font:caskaydia-cove"], ["active"])
+        self.assertIsNone(states.get("font:jetbrains-mono"))
         for font_id, label in (
             ("caskaydia-cove", "CaskaydiaCove Nerd Font"),
             ("jetbrains-mono", "JetBrainsMono Nerd Font"),
@@ -91,6 +98,31 @@ class FontRegistryTests(unittest.TestCase):
                 self.assertIn(
                     f'control-center-action font:{font_id}', menu
                 )
+
+    def test_font_status_has_no_active_text_suffix(self) -> None:
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                module.cmd_font_status("caskaydia-cove")
+        self.assertEqual(output.getvalue(), "CaskaydiaCove Nerd Font\n")
+
+    def test_rendering_with_selected_font_marks_that_entry_active(self) -> None:
+        import tomllib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            menu = render(module, "nord", "jetbrains-mono")["elephant/font-selector.toml"]
+        doc = tomllib.loads(menu)
+        states = {
+            entry["value"]: entry.get("state") for entry in doc["entries"]
+        }
+        self.assertEqual(states["font:jetbrains-mono"], ["active"])
+        self.assertIsNone(states.get("font:caskaydia-cove"))
+        self.assertEqual(menu.count('state = ["active"]'), 1)
 
     def test_switching_to_jetbrains_updates_every_generated_consumer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

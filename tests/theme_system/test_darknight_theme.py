@@ -93,6 +93,7 @@ class DarknightThemeTests(unittest.TestCase):
         )
         for selector in (
             ".item-box.menus-theme-selector.active",
+            ".item-box.menus-font-selector.active",
             ".item-box.menus-theme-system-wallpapers.active",
             ".item-box.menus-control-power-profiles.active",
         ):

@@ -152,10 +152,11 @@ row:selected .item-box {
   opacity: 0.72;
 }
 
-/* Selector menus (themes, fonts, wallpapers, power profiles): Walker exposes each
- * Elephant entry's state as a CSS class on .item-box. Only the entry TEXT is
- * styled: the current choice glows in the theme accent; the other choices sit
- * quieter/greyer. The row pill, border and icons are left untouched. */
+/* Selector menus (themes, fonts, wallpapers, power profiles) and active toggle
+ * entries such as Night Light: Walker exposes each Elephant entry's state as a
+ * CSS class on .item-box. Only the entry TEXT is styled: the current choice
+ * glows in the theme accent; selector alternatives sit quieter/greyer. The row
+ * pill, border and icons are left untouched. */
 .item-box.menus-theme-selector .item-text,
 .item-box.menus-font-selector .item-text,
 .item-box.menus-theme-system-wallpapers .item-text,
@@ -179,7 +180,8 @@ child:selected .item-box.menus-control-power-profiles .item-text {
 .item-box.menus-theme-selector.active .item-text,
 .item-box.menus-font-selector.active .item-text,
 .item-box.menus-theme-system-wallpapers.active .item-text,
-.item-box.menus-control-power-profiles.active .item-text {
+.item-box.menus-control-power-profiles.active .item-text,
+.item-box.menus-control-trigger.active .item-text {
   color: @accent_bg_color;
   font-weight: 700;
   opacity: 1;

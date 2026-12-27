@@ -305,22 +305,37 @@ nightlight_stop() {
     fi
 }
 
+nightlight_sync_menu_state() {
+    active_value=
+    if [ -n "$(nightlight_pids)" ]; then
+        active_value=nightlight-toggle
+    fi
+    helper="${SCRIPT_DIR:-$(dirname -- "$0")}/control-center-menu-state"
+    if [ -x "$helper" ]; then
+        "$helper" control-trigger.toml "$active_value" >/dev/null 2>&1 || true
+    fi
+}
+
+schedule_elephant_menu_refresh() {
+    if command_in_path systemd-run; then
+        systemd-run --user --collect --unit "znertia-menu-refresh-$$" \
+            /bin/sh -c 'sleep 1; systemctl --user restart elephant.service' \
+            >/dev/null 2>&1 || true
+    fi
+}
+
 nightlight_toggle() {
     if [ -n "$(nightlight_pids)" ]; then
         nightlight_stop
     else
         nightlight_start
     fi
+    nightlight_sync_menu_state
+    schedule_elephant_menu_refresh
 }
 
 nightlight_status_text() {
-    if ! nightlight_supported; then
-        printf 'Night Light - unavailable (hyprsunset missing)\n'
-    elif [ -n "$(nightlight_pids)" ]; then
-        printf 'Night Light - ON (%s K)\n' "$NIGHTLIGHT_TEMPERATURE"
-    else
-        printf 'Night Light - OFF\n'
-    fi
+    printf 'Night Light\n'
 }
 
 power_method() {

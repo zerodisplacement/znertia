@@ -99,7 +99,7 @@ Hyprland's `PATH` starts with `~/.local/bin` so `exec` bindings resolve managed 
 
 ## Night Light
 
-`trigger → Night Light` is a single ON/OFF toggle; there is no temperature menu or confirmation step. It starts `hyprsunset -t 4500` in the user session and stops that same process on the next activation. The process carries a private `ZNERTIA_SYSTEM_CONTROL_NIGHTLIGHT=1` environment marker, so state checks and shutdown only affect this feature's instance and never an unrelated `hyprsunset` client. Hyprland reloads and session restarts need no service or extra setup: the menu checks the live process each time and reports `Night Light - ON (4500 K)` or `Night Light - OFF` through the existing async entry text.
+`trigger → Night Light` is a single ON/OFF toggle; there is no temperature menu or confirmation step. It starts `hyprsunset -t 4500` in the user session and stops that same process on the next activation. The process carries a private `ZNERTIA_SYSTEM_CONTROL_NIGHTLIGHT=1` environment marker, so state checks and shutdown only affect this feature's instance and never an unrelated `hyprsunset` client. Hyprland reloads and session restarts need no service or extra setup: the menu checks the live process each time. When night light is active the Night Light entry carries `state = ["active"]` and glows in the Walker accent like the selector choices; when off, that marker is removed. No temperature or ON/OFF suffix is shown beside the label.
 
 ## Screenshots
 

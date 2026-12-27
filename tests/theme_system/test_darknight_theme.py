@@ -96,6 +96,7 @@ class DarknightThemeTests(unittest.TestCase):
             ".item-box.menus-font-selector.active",
             ".item-box.menus-theme-system-wallpapers.active",
             ".item-box.menus-control-power-profiles.active",
+            ".item-box.menus-control-trigger.active",
         ):
             self.assertIn(selector, css)
         helper = REPO_ROOT / "src/system-control/bin/control-center-menu-state"

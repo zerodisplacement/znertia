@@ -208,6 +208,34 @@ strategy = "render-copy"
 
 [[paths]]
 component = "wrappers"
+live = "~/.local/share/znertia/bin/iotas"
+repo = "src/bin/iotas.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/nautilus"
+repo = "src/bin/nautilus.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/evince"
+repo = "src/bin/evince.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/gnome-disks"
+repo = "src/bin/gnome-disks.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
 live = "~/.local/bin/nvim"
 class = "link"
 strategy = "symlink"
@@ -254,6 +282,62 @@ live = "~/.local/bin/localsend"
 class = "link"
 strategy = "symlink"
 target = "~/.local/share/znertia/bin/localsend"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/iotas"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/iotas"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/nautilus"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/nautilus"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/evince"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/evince"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/gnome-disks"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/gnome-disks"
+
+[[paths]]
+component = "nautilus"
+live = "~/.local/share/znertia/dbus-1/services/org.gnome.Nautilus.service"
+repo = "src/dbus-1/services/org.gnome.Nautilus.service"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "nautilus"
+live = "~/.local/share/dbus-1/services/org.gnome.Nautilus.service"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/dbus-1/services/org.gnome.Nautilus.service"
+
+[[paths]]
+component = "gnome-disks"
+live = "~/.local/share/znertia/dbus-1/services/org.gnome.DiskUtility.service"
+repo = "src/dbus-1/services/org.gnome.DiskUtility.service"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "gnome-disks"
+live = "~/.local/share/dbus-1/services/org.gnome.DiskUtility.service"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/dbus-1/services/org.gnome.DiskUtility.service"
 
 [[paths]]
 component = "localsend"

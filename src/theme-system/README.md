@@ -46,8 +46,6 @@ No palette schema change was needed. All themes keep the original 19 semantic co
 │   └── gtk/
 │       ├── gtk-3.css.template
 │       ├── gtk-4.css.template
-│       ├── gtk-user-3.css.template
-│       ├── gtk-user-4.css.template
 │       ├── settings.ini.template
 │       └── nautilus-integration.md
 ├── generated/
@@ -63,9 +61,10 @@ No palette schema change was needed. All themes keep the original 19 semantic co
 │   ├── foot/foot.ini
 │   ├── mako/config
 │   ├── nvim/theme-system.lua
-│   └── gtk/{gtk-3.css,gtk-4.css,gtk-user-3.css,gtk-user-4.css,settings.ini}
+│   └── gtk/{gtk-3.css,gtk-4.css,settings.ini}
 ├── bin/
 │   ├── theme-engine.py
+│   ├── nautilus-live-css.c
 │   └── theme-selector
 ├── state/
 │   ├── current-theme
@@ -203,8 +202,9 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Foot | `~/.config/foot/foot.ini` symlink; existing terminals receive OSC 4/10/11/12/17/19 palette updates | New terminals use the generated config; running terminals recolour live. OpenCode's `system` theme receives `SIGUSR2` only when its TUI is attached to one of the detected terminal PTYs, causing it to re-query the updated palette. |
 | Mako | `~/.config/mako/config` symlink; `makoctl reload` | Background, text and accent border update immediately. Notification behaviour is preserved. |
 | SwayOSD | `~/.config/swayosd/style.css` symlink; `swayosd-server.service` restarts to reload | Sharp-cornered volume, brightness and lock-key OSD uses palette background, accent progress/icon and foreground label. Hyprland disables layer animation for the `swayosd` namespace. |
-| GTK 3 / GTK 4 / libadwaita | Alternating generated named themes `~/.local/share/themes/Znertia-Dark-{A,B}` written from `generated/gtk/gtk-{3,4}.css` plus each toolkit's base stylesheet; `gsettings org.gnome.desktop.interface gtk-theme` switches to the inactive name. User `gtk.css` links contain no palette declarations so they cannot mask reloads. | Running GTK 3, GTK 4 and libadwaita apps reload the named theme live. Session environment uses empty `GTK_THEME` (Hyprland `environment.conf`, autostart propagation to systemd/D-Bus) so libadwaita skips its fixed provider; `theme-engine.py` re-syncs that environment on each apply. Verified live with Nautilus, Iotas, Disks and Evince. Apps are never force-closed. |
-| Nautilus | Explicit `window.nautilus-window` rules in `gtk-4.css.template`; active named theme plus `color-scheme=prefer-dark` | Window, header bar, sidebar, file view, rows, selection, buttons, entries, popovers, dialogs and tooltips follow the palette live without restarting Nautilus. |
+| GTK 3 / GTK 4 / libadwaita | `~/.config/gtk-{3,4}.0/gtk.css` symlinks to generated palette CSS; `gtk-theme=Adwaita-dark`, `color-scheme=prefer-dark` | Normal startup-only theming: a theme switch rewrites the generated CSS and other GTK apps show the new palette after restarting. Theme switching never force-closes them. |
+| Nautilus | Explicit `window.nautilus-window` rules in `gtk-4.css.template`; user-local Nautilus launcher preloads `libnautilus-live-css.so` and DBus activation uses the same launcher | The scoped GTK4 CSS shim reloads `~/.config/gtk-4.0/gtk.css` when generated CSS changes, so Nautilus recolours live without restarting; the shim no-ops in every non-Nautilus process. |
+| Evince / Disks / Iotas | User wrappers launch the stock `/usr/bin` apps with an isolated config home containing no themed `gtk.css`, sharing dconf (and GTK bookmarks for Evince/Disks); Disks D-Bus activation uses the same wrapper | Evince, Disks and Iotas stay on their stock system GTK/libadwaita default appearance and ignore ZNERTIA theme palettes. |
 | Neovim | `~/.config/nvim/colors/theme-system.lua` symlink to `generated/nvim/theme-system.lua`; LazyVim sets `colorscheme = "theme-system"` | Core syntax, treesitter, LSP diagnostics and UI highlights use the active palette. A 1s watcher re-sources the generated colorscheme in running Neovim instances after a theme switch. |
 | Icons | `icons/` registry + renderer; `generated/icons/current` symlink | Lucide interface icons and vendored brand marks (Hyprland logo) are tinted from the same palette during `set`/`prepare`/rollback. Native application artwork is not affected. See `icons/README.md`. |
 
@@ -217,7 +217,7 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Foot | `[main] font={{ font.foot }}` (Mono variant, fontconfig pattern) | New windows only; foot 1.28 cannot change family in an existing window. |
 | Waybar | `font.css` in generated CSS | Full Waybar restart in a transient user unit so Pango loads a fresh font map (CSS-only reload cannot discover a newly installed font bundle). |
 | Walker | `font.mono-css` in generated CSS | `walker.service` restart (Walker 2.17 has no CSS file monitor). |
-| GTK 3 / GTK 4 / Nautilus | `font.css` in the generated named theme, `gtk-font-name={{ font.pango }}` and gsettings `font-name` / `document-font-name` / `monospace-font-name` | `font-set` rewrites the inactive named theme and flips gsettings, so running GTK 3/GTK 4/libadwaita apps reload typography live along with the gsettings font keys. |
+| GTK 3 / GTK 4 / Nautilus | `font.css`, `gtk-font-name={{ font.pango }}` and gsettings `font-name` / `document-font-name` / `monospace-font-name` | gsettings font keys update live; CSS-level font details are startup-only except Nautilus, whose scoped shim reloads its CSS file live. |
 | Mako | `font={{ font.pango }}` | `makoctl reload`. |
 | SwayOSD | `font.mono-css` in generated OSD stylesheet | `swayosd-server.service` restart. |
 | Hyprlock | `font.mono` in generated config | New lock-screen process reads the updated config. |
@@ -303,7 +303,9 @@ No other application configuration needs restoration. Do not use the older `hypr
 ## Known limitations
 
 - GTK 4/libadwaita can still ignore experimental CSS; this project uses documented custom properties and ordinary GTK CSS only.
-- GTK 3/GTK 4/libadwaita live reload requires the app to have started with empty `GTK_THEME` and the palette-free user CSS. The session config and autostart propagate that environment to Hyprland, systemd/Walker/Elephant and D-Bus activation; an app started before that environment was first deployed must be relaunched once, after which all switches are live.
+- Live palette sync is intentionally limited to terminal/Foot (OSC) and Nautilus (scoped GTK4 CSS shim). Other GTK apps keep startup-only user CSS and must be restarted to show a theme change.
+- Evince, Disks and Iotas are intentionally excluded from ZNERTIA theming and remain on their stock system GTK/libadwaita default appearance. Their wrappers isolate `XDG_CONFIG_HOME` away from the themed `gtk.css` files while preserving dconf settings.
+- The Nautilus shim is compiled from `bin/nautilus-live-css.c` into `~/.local/lib/znertia/libnautilus-live-css.so` and is loaded only by the user-local Nautilus launcher.
 - Existing Foot windows recolour live through OSC updates; the font family still needs a new terminal (foot has no live family switch).
 - GTK gsettings font keys and named-theme CSS reload live for apps launched with the live environment.
 - Walker 2.17 has no CSS file monitor; `font-set` restarts `walker.service`, which closes any open Walker window.

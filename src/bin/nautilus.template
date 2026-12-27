@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nautilus keeps its configured palette CSS and reloads it live through the
+# scoped GTK4 CSS shim; other applications are untouched.
+exec env -u GTK_THEME LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}{{HOME}}/.local/lib/znertia/libnautilus-live-css.so" /usr/bin/nautilus "$@"

@@ -33,8 +33,6 @@ The implementation is lightweight: one Python standard-library engine, one compa
 │   └── gtk/
 │       ├── gtk-3.css.template
 │       ├── gtk-4.css.template
-│       ├── gtk-user-3.css.template
-│       ├── gtk-user-4.css.template
 │       ├── settings.ini.template
 │       └── nautilus-integration.md
 ├── generated/
@@ -59,8 +57,6 @@ The implementation is lightweight: one Python standard-library engine, one compa
 │   └── gtk/
 │       ├── gtk-3.css
 │       ├── gtk-4.css
-│       ├── gtk-user-3.css
-│       ├── gtk-user-4.css
 │       └── settings.ini
 ├── icons/
 │   ├── assets/lucide/{system,actions,menus}/
@@ -109,11 +105,9 @@ The implementation is lightweight: one Python standard-library engine, one compa
 | `templates/mako/config.template` | template | Mako background, text and accent border colours. |
 | `templates/nvim/theme-system.lua.template` | template | Neovim/LazyVim colorscheme (core, treesitter, LSP, UI and terminal colours) driven by the shared palette. |
 | `templates/elephant/wallpaper-selector.toml.template` | template | Walker wallpaper menu generated from the curated theme-owned images. |
-| `templates/gtk/gtk-3.css.template` | template | GTK 3 palette layer wrapped into generated named themes with the Adwaita base import. |
-| `templates/gtk/gtk-4.css.template` | template | Window-scoped libadwaita variables, palette-derived `color-mix()` surface tints, explicit Nautilus surface rules and GTK3-compatible aliases; wrapped into generated named themes with GTK Default and Adwaita base imports. |
-| `templates/gtk/gtk-user-3.css.template` | template | Palette-free user CSS linked from `~/.config/gtk-3.0/gtk.css` so it cannot mask live named themes. |
-| `templates/gtk/gtk-user-4.css.template` | template | Palette-free user CSS linked from `~/.config/gtk-4.0/gtk.css` so it cannot mask live named themes. |
-| `templates/gtk/settings.ini.template` | template | Non-colour GTK settings only; theme name and dark preference are driven live through gsettings. |
+| `templates/gtk/gtk-3.css.template` | template | GTK 3 user CSS. |
+| `templates/gtk/gtk-4.css.template` | template | Window-scoped libadwaita variables, palette-derived `color-mix()` surface tints, explicit Nautilus surface rules and GTK3-compatible aliases. |
+| `templates/gtk/settings.ini.template` | template | GTK 3 settings with dark preference and preserved interface values. |
 | `templates/gtk/nautilus-integration.md` | documentation | Nautilus/GTK integration points and limitations. |
 | `icons/registry/icons.toml` | registry | Stable semantic icon IDs, Lucide asset mapping, roles and legacy aliases. |
 | `icons/assets/lucide/{system,actions,menus}/` | vendored assets | 63 unmodified official Lucide SVGs at pinned version/commit. |
@@ -125,6 +119,7 @@ The implementation is lightweight: one Python standard-library engine, one compa
 | `icons/LICENSES/` | documentation | Upstream ISC, Feather MIT, and Hyprland logo notices. |
 | `icons/README.md` | documentation | Architecture, provenance, registry contract, consumers, theming and validation. |
 | `bin/theme-engine.py` | runtime | Renderer, validator, atomic writer, state manager, backup/rollback manager, app reload coordinator, static menu refresh, wallpaper controller, icon orchestration hook. |
+| `bin/nautilus-live-css.c` | runtime source | Scoped LD_PRELOAD GTK4 CSS reload shim for Nautilus only; compiled to `~/.local/lib/znertia/libnautilus-live-css.so`. |
 | `bin/theme-selector` | runtime | Compatibility wrapper delegating to Walker's native theme-selector menu. |
 | `README.md` | documentation | Architecture, usage, palette sources, integration status, wallpaper, rollback and limitations. |
 | `MANIFEST.md` | documentation | This inventory. |
@@ -161,11 +156,9 @@ These are derived and must never be edited by hand. Each is rendered from its ma
 | `generated/icons/<theme>/<id>.png` | `icons/assets/lucide/**` + `themes/<theme>/colors.toml` | Palette-tinted 24×24 PNGs for Waybar and Walker. |
 | `generated/icons/manifest.json` | icon renderer | Per-theme SHA-256 digests and provenance. |
 | `generated/icons/current` | icon renderer | Stable symlink consumed by Waybar config and Elephant menu files. |
-| `generated/gtk/gtk-3.css` | `templates/gtk/gtk-3.css.template` | Wrapped with the Adwaita base import and written into active/inactive generated named themes (`~/.local/share/themes/Znertia-Dark-{A,B}/gtk-3.0/gtk.css` and `gtk-dark.css`). |
-| `generated/gtk/gtk-4.css` | `templates/gtk/gtk-4.css.template` | Wrapped with GTK Default/Adwaita base imports and written into active/inactive generated named themes (`gtk-4.0/gtk.css` and `gtk-dark.css`). |
-| `generated/gtk/gtk-user-3.css` | `templates/gtk/gtk-user-3.css.template` | Linked from `~/.config/gtk-3.0/gtk.css`; intentionally palette-free. |
-| `generated/gtk/gtk-user-4.css` | `templates/gtk/gtk-user-4.css.template` | Linked from `~/.config/gtk-4.0/gtk.css`; intentionally palette-free. |
-| `generated/gtk/settings.ini` | `templates/gtk/settings.ini.template` | Linked from `~/.config/gtk-3.0/settings.ini` and `~/.config/gtk-4.0/settings.ini`. |
+| `generated/gtk/gtk-3.css` | `templates/gtk/gtk-3.css.template` | Linked from `~/.config/gtk-3.0/gtk.css`. |
+| `generated/gtk/gtk-4.css` | `templates/gtk/gtk-4.css.template` | Linked from `~/.config/gtk-4.0/gtk.css`. |
+| `generated/gtk/settings.ini` | `templates/gtk/settings.ini.template` | Linked from `~/.config/gtk-3.0/settings.ini`. |
 
 ## State files
 
@@ -200,12 +193,10 @@ These are derived and must never be edited by hand. Each is rendered from its ma
 | `~/.config/foot/foot.ini` | New symlink to `generated/foot/foot.ini` (no prior user config). |
 | `~/.config/mako/config` | New symlink to `generated/mako/config` (no prior user config). |
 | `~/.config/nvim/colors/theme-system.lua` | New symlink to `generated/nvim/theme-system.lua`; LazyVim selects `theme-system`. |
-| `~/.config/gtk-3.0/gtk.css` | New symlink to palette-free `generated/gtk/gtk-user-3.css`. |
-| `~/.config/gtk-4.0/gtk.css` | New symlink to palette-free `generated/gtk/gtk-user-4.css`. |
+| `~/.config/gtk-3.0/gtk.css` | New symlink to `generated/gtk/gtk-3.css`. |
+| `~/.config/gtk-4.0/gtk.css` | New symlink to `generated/gtk/gtk-4.css`. |
 | `~/.config/gtk-3.0/settings.ini` | New symlink to `generated/gtk/settings.ini`. |
-| `~/.config/gtk-4.0/settings.ini` | New symlink to `generated/gtk/settings.ini`. |
-| gsettings `org.gnome.desktop.interface gtk-theme` | Alternates between generated named themes `Znertia-Dark-A` / `Znertia-Dark-B` for live GTK reloads. |
-| `~/.local/share/themes/Znertia-Dark-{A,B}/` | Generated named GTK 3/4 theme bundles; inactive name is rewritten before the gsettings switch. |
+| gsettings `org.gnome.desktop.interface gtk-theme` | `Adwaita` → `Adwaita-dark`. |
 | gsettings `org.gnome.desktop.interface color-scheme` | `default` → `prefer-dark`. |
 | gsettings `org.gnome.desktop.background picture-uri` | Set to the stable `generated/wallpaper/current` symlink. |
 | gsettings `org.gnome.desktop.background picture-uri-dark` | Set to the stable `generated/wallpaper/current` symlink. |

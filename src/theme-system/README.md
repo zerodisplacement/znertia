@@ -306,7 +306,7 @@ No other application configuration needs restoration. Do not use the older `hypr
 - GTK 4/libadwaita can still ignore experimental CSS; this project uses documented custom properties and ordinary GTK CSS only.
 - Live palette sync is intentionally limited to terminal/Foot (OSC) and Nautilus (scoped GTK4 CSS shim). Other GTK apps keep startup-only user CSS and must be restarted to show a theme change.
 - Evince, Disks and Iotas are intentionally excluded from ZNERTIA theming and remain on their stock system GTK/libadwaita default appearance. Their wrappers isolate `XDG_CONFIG_HOME` away from the themed `gtk.css` files while preserving dconf settings.
-- The Nautilus shim is compiled from `bin/nautilus-live-css.c` into `~/.local/lib/znertia/libnautilus-live-css.so` and is loaded only by the user-local Nautilus launcher.
+- The Nautilus shim is compiled from `bin/nautilus-live-css.c` into `~/.local/lib/znertia/libnautilus-live-css.so`; the user-local Nautilus launcher builds it automatically on first launch (or when stale) using the base `gcc`/`libc6-dev` packages, and loads it only into Nautilus.
 - Existing Foot windows recolour live through OSC updates; the font family still needs a new terminal (foot has no live family switch).
 - GTK gsettings font keys and named-theme CSS reload live for apps launched with the live environment.
 - Walker 2.17 has no CSS file monitor; `font-set` restarts `walker.service`, which closes any open Walker window.

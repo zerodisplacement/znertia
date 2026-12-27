@@ -82,7 +82,13 @@ class LiveThemeSyncTests(unittest.TestCase):
         self.assertIn("gtk_style_context_add_provider_for_display", source)
         self.assertIn("801", source)
         self.assertIn("gtk-4.0", source)
-        self.assertIn("g_file_get_contents", source)
+        self.assertIn("read_file_hash", source)
+        wrapper = (REPO_ROOT / "src" / "bin" / "nautilus.template").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("-shared -fPIC -O2", wrapper)
+        self.assertIn("nautilus-live-css.c", wrapper)
+        self.assertIn("LD_PRELOAD", wrapper)
 
     def test_sync_signals_only_detected_opencode_tuis(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

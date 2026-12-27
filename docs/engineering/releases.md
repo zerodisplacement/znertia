@@ -76,5 +76,4 @@ Keep these in sync when releasing:
 
 - `installer/__init__.py` (`__version__`)
 - `iso/manifest.toml` (`version`)
-- `CHANGELOG.md`
 - Git tag `vMAJOR.MINOR.PATCH`

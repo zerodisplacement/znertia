@@ -5,7 +5,6 @@ Checklist for stable ZNERTIA releases. Complete every item before announcing a r
 ## Source and documentation
 
 - [ ] All changes are merged into `develop`; working tree clean.
-- [ ] `CHANGELOG.md` has a dated `MAJOR.MINOR.PATCH` release section.
 - [ ] User documentation reflects the release (install, bootstrap, configuration, updates, recovery, releases).
 - [ ] Engineering documentation is current (architecture, installer, deployment, testing, release process).
 - [ ] Version numbers updated in `installer/__init__.py` and `iso/manifest.toml`.

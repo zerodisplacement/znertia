@@ -185,6 +185,9 @@ case "${FAKE_SLURP:-ok}" in
     cancel) printf 'selection cancelled\\n' >&2; exit 1 ;;
     empty) exit 0 ;;
     fail) printf 'invalid box format: screenshot-region\\n' >&2; exit 1 ;;
+    wait)
+        trap 'exit 0' TERM INT
+        while :; do sleep 0.05; done ;;
     *) printf '%s\\n' "${FAKE_SLURP_GEOMETRY:-10,20 300x200}" ;;
 esac
 """,
@@ -410,6 +413,60 @@ printf 'ANNOTATED' >"$output"
                 if self.shots.exists():
                     for child in self.shots.iterdir():
                         child.unlink()
+
+    def test_second_region_press_cancels_active_selector(self) -> None:
+        env = dict(self.env)
+        env["ZNERTIA_SCREENSHOT_TIMESTAMP"] = "2026-12-21_10-00-00"
+        env["FAKE_SLURP"] = "wait"
+        first = subprocess.Popen(
+            [sys.executable, str(SCRIPT), "region"],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        self.addCleanup(
+            lambda: first.kill() if first.poll() is None else None
+        )
+        lock = self.runtime / f"znertia-screenshot-{os.getuid()}.lock"
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if lock.is_file() and any(
+                line == "slurp" for line in self.calls()
+            ):
+                break
+            time.sleep(0.02)
+        self.assertTrue(lock.is_file(), "first selector never created its lock")
+        first_pid = json.loads(lock.read_text(encoding="utf-8"))["pid"]
+
+        second = self.run_shot(
+            "region", extra_env={"FAKE_SLURP": "wait"}
+        )
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual(second.stdout, "")
+        stdout, stderr = first.communicate(timeout=10)
+        self.assertEqual(first.returncode, 0, stdout + stderr)
+        self.assertFalse(lock.exists())
+
+        calls = self.calls()
+        self.assertEqual(calls.count("slurp"), 1)
+        self.assertFalse(any(line.startswith("grim ") for line in calls))
+        self.assertEqual(self.saved_files(), [])
+        log = (self.home / ".local/state/system-control/actions.log").read_text()
+        self.assertIn(f"screenshot region: cancelled by toggle", log)
+        self.assertIn("screenshot region: cancelled", log)
+        self.assertTrue(first_pid > 0)
+
+        third = self.run_shot("region")
+        self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
+        self.assertEqual(self.calls().count("slurp"), 2)
+        self.assertTrue(
+            (
+                self.shots
+                / "screenshot-2026-12-21_10-00-00-region.png"
+            ).is_file()
+        )
 
     def test_window_capture_uses_focused_hyprland_window(self) -> None:
         result = self.run_shot(

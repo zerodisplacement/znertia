@@ -676,11 +676,15 @@ exit 0
             "Super + Alt + Space",
             "Super + Ctrl + T",
             "Super + Q",
-            "Super + 1…0",
+            "Super + 1...0",
+            "Super + Shift + 1...0",
             "Print",
             "Shift + Print",
         ):
             self.assertIn(fragment, text)
+        self.assertNotIn("'Escape'", text)
+        self.assertNotIn("Close menu / return to System Control", text)
+        self.assertNotIn("…", text)
 
     def test_launcher_escape_uses_existing_clean_opener(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "launcher-escape").read_text(encoding="utf-8")

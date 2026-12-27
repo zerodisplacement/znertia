@@ -24,7 +24,6 @@ feed_keybindings() {
         'Super + Alt + Space' 'System Control Center' \
         'Super + Ctrl + T' 'Theme selector' \
         'Super + Ctrl + Shift + T' 'Wallpaper selector' \
-        'Escape' 'Close menu / return to System Control' \
         'Super + Q' 'Open terminal (Foot)' \
         'Super + E' 'Open file manager (Files)' \
         'Super + C' 'Close active window' \
@@ -34,8 +33,8 @@ feed_keybindings() {
         'Super + L' 'Lock screen' \
         'Super + J' 'Toggle Dwindle split' \
         'Super + Arrows' 'Move focus between windows' \
-        'Super + 1…0' 'Switch to workspace 1–10' \
-        'Super + Shift + 1…0' 'Move window to workspace 1–10' \
+        'Super + 1...0' 'Switch to workspace 1–10' \
+        'Super + Shift + 1...0' 'Move window to workspace 1–10' \
         'Super + S' 'Toggle scratchpad workspace' \
         'Super + Shift + S' 'Move window to scratchpad' \
         'Super + Scroll wheel' 'Switch workspaces' \

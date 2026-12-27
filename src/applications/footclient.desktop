@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Foot Client
+Comment=Hidden duplicate Foot client launcher
+Exec=footclient
+Icon=foot
+Terminal=false
+Hidden=true
+NoDisplay=true

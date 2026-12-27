@@ -388,6 +388,34 @@ repo = "src/applications/nvim.png"
 class = "source"
 strategy = "copy"
 
+[[paths]]
+component = "foot"
+live = "~/.local/share/znertia/applications/footclient.desktop"
+repo = "src/applications/footclient.desktop"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "foot"
+live = "~/.local/share/applications/footclient.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/footclient.desktop"
+
+[[paths]]
+component = "foot"
+live = "~/.local/share/znertia/applications/foot-server.desktop"
+repo = "src/applications/foot-server.desktop"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "foot"
+live = "~/.local/share/applications/foot-server.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/foot-server.desktop"
+
 # --- Core defaults (rendered, under ~/.local/share/znertia/defaults) --------
 
 [[paths]]

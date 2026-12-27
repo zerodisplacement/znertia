@@ -381,6 +381,13 @@ class = "link"
 strategy = "symlink"
 target = "~/.local/share/znertia/applications/nvim.desktop"
 
+[[paths]]
+component = "nvim"
+live = "~/.local/share/icons/hicolor/128x128/apps/nvim.png"
+repo = "src/applications/nvim.png"
+class = "source"
+strategy = "copy"
+
 # --- Core defaults (rendered, under ~/.local/share/znertia/defaults) --------
 
 [[paths]]

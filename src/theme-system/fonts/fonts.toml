@@ -25,3 +25,6 @@ mono = "JetBrainsMono Nerd Font Mono"
 css = '"JetBrainsMono Nerd Font", "JetBrainsMono NF", monospace'
 mono_css = '"JetBrainsMono Nerd Font Mono", "JetBrainsMono NFM", monospace'
 size = 11
+# JetBrains Mono has taller ascent/descent metrics than CaskaydiaCove. Scale
+# only Waybar's oversized Nerd Font icon sizes so its bar height stays 31px.
+waybar_scale = 0.88

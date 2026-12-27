@@ -211,7 +211,7 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 
 ### Typography
 
-`fonts/fonts.toml` is the only place font families, CSS stacks and the shared size are defined. `theme-engine.py` resolves them into template tokens (`font.family`, `font.mono`, `font.css`, `font.mono-css`, `font.pango`, `font.mono-pango`, `font.foot`) so no component config hardcodes a family. The generated `font-selector` Elephant menu is also rendered from this registry; the active font entry carries `state = ["active"]` so Walker highlights it with the same accent glow as the theme, wallpaper and power-profile selectors, and adding a font requires one registry entry and `theme-engine.py prepare`, not menu edits.
+`fonts/fonts.toml` is the only place font families, CSS stacks and the shared size are defined. An optional `waybar_scale` keeps Waybar icon sizes height-normalized across fonts with different vertical metrics (JetBrainsMono uses `0.88` so its bar stays 31px like CaskaydiaCove). `theme-engine.py` resolves them into template tokens (`font.family`, `font.mono`, `font.css`, `font.mono-css`, `font.pango`, `font.mono-pango`, `font.foot`) so no component config hardcodes a family. The generated `font-selector` Elephant menu is also rendered from this registry; the active font entry carries `state = ["active"]` so Walker highlights it with the same accent glow as the theme, wallpaper and power-profile selectors, and adding a font requires one registry entry and `theme-engine.py prepare`, not menu edits.
 
 | Target | Source of font | Refresh on `font-set` |
 |---|---|---|

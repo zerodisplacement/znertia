@@ -99,6 +99,35 @@ class FontRegistryTests(unittest.TestCase):
                     f'control-center-action font:{font_id}', menu
                 )
 
+    def test_waybar_icon_sizes_are_scaled_per_font_to_keep_bar_height(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            cask = render(module, "nord", "caskaydia-cove")["waybar/style.css"]
+            jetbrains = render(module, "nord", "jetbrains-mono")["waybar/style.css"]
+        self.assertIn("#custom-network {\n  font-size: 25px;\n}", cask)
+        self.assertIn("#custom-launcher,\n#cpu {\n  font-size: 23px;\n}", cask)
+        self.assertIn("#custom-network {\n  font-size: 22px;\n}", jetbrains)
+        self.assertIn("#custom-launcher,\n#cpu {\n  font-size: 20px;\n}", jetbrains)
+        self.assertIn("#custom-audio.muted {\n  font-size: 19px;\n", jetbrains)
+        self.assertIn("#battery {\n  font-size: 14px;\n}", jetbrains)
+        for text in (cask, jetbrains):
+            self.assertNotIn("{{", text)
+
+    def test_waybar_scale_validation_rejects_out_of_range_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            registry_path = module.USER_FONT_REGISTRY
+            registry_path.parent.mkdir(parents=True, exist_ok=True)
+            registry_path.write_text(
+                registry_path.read_text(encoding="utf-8") if registry_path.is_file() else
+                module.FONT_REGISTRY.read_text(encoding="utf-8").replace(
+                    "waybar_scale = 0.88", "waybar_scale = 1.4"
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(module.ThemeError):
+                module.load_font_registry()
+
     def test_font_status_has_no_active_text_suffix(self) -> None:
         import contextlib
         import io

@@ -396,6 +396,16 @@ def load_font_registry() -> dict[str, Any]:
         size = entry["size"]
         if isinstance(size, bool) or not isinstance(size, int) or size < 6 or size > 72:
             raise ThemeError(f"{path}: font '{font_id}'.size must be an integer 6..72")
+        scale = entry.get("waybar_scale", 1.0)
+        if (
+            isinstance(scale, bool)
+            or not isinstance(scale, (int, float))
+            or scale < 0.5
+            or scale > 1.0
+        ):
+            raise ThemeError(
+                f"{path}: font '{font_id}'.waybar_scale must be a number 0.5..1.0"
+            )
 
     default = meta.get("default")
     if default not in fonts:
@@ -422,6 +432,11 @@ def font_tokens(font_id: str, registry: dict[str, Any]) -> dict[str, str]:
     """Resolve one font definition into every token templates may use."""
     entry = registry["fonts"][font_id]
     size = int(entry["size"])
+    scale = float(entry.get("waybar_scale", 1.0))
+
+    def waybar_px(base: int) -> str:
+        return f"{max(1, int(round(base * scale)))}px"
+
     return {
         "font.family": str(entry["family"]),
         "font.mono": str(entry["mono"]),
@@ -430,6 +445,18 @@ def font_tokens(font_id: str, registry: dict[str, Any]) -> dict[str, str]:
         "font.pango": f"{entry['family']} {size}",
         "font.mono-pango": f"{entry['mono']} {size}",
         "font.foot": f"{entry['mono']}:size={size}",
+        "font.waybar-size-launcher": waybar_px(23),
+        "font.waybar-size-network": waybar_px(25),
+        "font.waybar-size-network-ethernet": waybar_px(23),
+        "font.waybar-size-network-disconnected": waybar_px(24),
+        "font.waybar-size-bluetooth": waybar_px(16),
+        "font.waybar-size-bluetooth-connected": waybar_px(20),
+        "font.waybar-size-bluetooth-disabled": waybar_px(18),
+        "font.waybar-size-audio": waybar_px(16),
+        "font.waybar-size-audio-medium": waybar_px(19),
+        "font.waybar-size-audio-high": waybar_px(23),
+        "font.waybar-size-audio-muted": waybar_px(22),
+        "font.waybar-size-battery": waybar_px(16),
         "font.menu-entries": font_menu_entries(registry, font_id),
     }
 

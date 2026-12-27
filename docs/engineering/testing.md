@@ -31,7 +31,7 @@ sh -n install.sh
 sh -n bootstrap.sh
 sh -n iso/scripts/build.sh
 sh -n iso/live/config/hooks/normal/*.chroot
-sh -n iso/live/config/includes.chroot/usr/local/bin/znertia-live-session \
+sh -n iso/live/config/includes.chroot/usr/local/bin/znertia-installer-session \
       iso/live/config/includes.chroot/usr/local/bin/znertia-install-live
 python3 -m compileall -q installer deploy tests iso/scripts
 python3 -m unittest discover -s tests -t .

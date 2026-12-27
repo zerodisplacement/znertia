@@ -21,8 +21,8 @@ attached to GitHub Releases.
   GRUB theme).
 - Live user `znertia` (default live-config password `live`). On boot,
   `greetd` starts a kiosk `cage` + `foot` session running the monochrome
-  ZNERTIA installer UI. "Try live desktop" hands off to the Hyprland live
-  session.
+  ZNERTIA installer UI. The live image is installer-only; there is no live
+  desktop handoff.
 - A boot-time oneshot (`znertia-live-setup.service`) runs before `greetd` as
   the live user and invokes the existing installer stages:
   - Stage C `run_runtime` installs SHA-256 verified Walker, Elephant,
@@ -31,8 +31,7 @@ attached to GitHub Releases.
   - Stage D `run_deploy` renders and deploys the ZNERTIA Hyprland desktop from
     `/usr/share/znertia`.
   It enables the deployed user units for `default.target` without requiring a
-  user systemd bus. If setup fails, the session wrapper falls back to a
-  minimal static Hyprland configuration.
+  user systemd bus.
 - An offline payload at `/opt/znertia/payload`:
   - `repo/`: flat APT repository built from the live image's own APT cache
     (all resolved runtime packages, including backports, plus `Packages` and
@@ -164,9 +163,8 @@ iso/
 │           ├── etc/systemd/system/znertia-live-setup.service
 │           ├── usr/local/bin/znertia-installer-session
 │           ├── usr/local/bin/znertia-live-setup
-│           ├── usr/local/bin/znertia-live-session
 │           ├── usr/local/bin/znertia-install-live
-│           └── usr/share/znertia-live/hyprland-fallback.conf
+│           └── usr/share/znertia-live/foot-installer.ini
 ├── installer/tui.py                      kiosk installer UI
 ├── installer/disk/                       disk discovery/plan/backend/chroot helpers
 └── scripts/
@@ -226,10 +224,10 @@ workflow artifacts. It never publishes a release or pushes to `main`.
 
 ## Live use and recovery
 
-Boot the ISO in UEFI mode. The ZNERTIA installer appears in a black/white
-kiosk terminal. Follow Welcome -> Checks -> Target disk -> Account -> final
-`ERASE <device>` confirmation -> progress -> completion/reboot. Select "Try
-ZNERTIA live desktop" to enter Hyprland without installing.
+Boot the ISO in UEFI mode. The ZNERTIA installer appears in a black/white/grey
+kiosk terminal. Follow Welcome -> Checks -> Choose installation -> Create
+account -> Passwords -> Additional security (optional LUKS) -> Review ->
+progress -> completion/reboot.
 
 Installer logs are written on the live system under
 `~/.local/state/znertia/installer-ui.log`; the installed target also gets

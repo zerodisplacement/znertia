@@ -54,12 +54,9 @@ The ZNERTIA installer opens as a full-screen monochrome interface. If the USB dr
 
 ### Welcome
 
-Choose **Install ZNERTIA**. The welcome screen also lets you:
-
-- **Run compatibility checks** — check the system before changing anything
-- **Try the live desktop** — test ZNERTIA without installing
-- **Network (optional)** — connect Wi-Fi from the live session (not needed for installing)
-- **Reboot** — exit the installer
+The welcome screen shows the ZNERTIA wordmark, "Debian + Hyprland", and one
+centered **Install Znertia** button. Press **Enter** to start the compatibility
+checks, then continue through target selection.
 
 ### Checks
 
@@ -71,7 +68,7 @@ The installer inspects the computer and reports anything that could get in the w
 
 Best for a spare disk, a new computer, or a clean wipe.
 
-1. Choose an **ENTIRE DISK** entry.
+1. Choose **Erases entire disk**.
 2. The installer creates an automatic GPT layout: 1 MiB BIOS boot, a 512 MiB EFI System Partition, and the rest for ZNERTIA.
 3. Choose the root filesystem during setup: **Btrfs (default)**, ext4, ext3, ext2, XFS, or f2fs.
 4. Confirm the summary and type the exact **`ERASE /dev/…`** phrase.

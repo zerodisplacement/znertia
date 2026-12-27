@@ -270,8 +270,8 @@ class LiveSessionAndSetupTests(unittest.TestCase):
         self.assertIn("WantedBy=graphical.target", unit)
 
     def test_live_scripts_are_executable_and_shell_valid(self) -> None:
+        self.assertFalse((INCLUDES / "usr/local/bin/znertia-live-session").exists())
         for relative in (
-            "usr/local/bin/znertia-live-session",
             "usr/local/bin/znertia-install-live",
             "usr/local/bin/znertia-installer-session",
         ):
@@ -288,26 +288,16 @@ class LiveSessionAndSetupTests(unittest.TestCase):
         self.assertTrue(os.access(setup, os.X_OK))
         compile(setup.read_text(encoding="utf-8"), str(setup), "exec")
 
-    def test_session_wrapper_uses_deployed_config_or_static_fallback(self) -> None:
-        wrapper = (
-            INCLUDES / "usr/local/bin/znertia-live-session"
-        ).read_text(encoding="utf-8")
-        self.assertIn("/usr/bin/start-hyprland", wrapper)
-        self.assertIn("/usr/share/znertia-live/hyprland-fallback.conf", wrapper)
-        self.assertIn("deployed configuration unavailable", wrapper)
+    def test_session_wrapper_is_installer_only(self) -> None:
         installer_session = (
             INCLUDES / "usr/local/bin/znertia-installer-session"
         ).read_text(encoding="utf-8")
         self.assertIn("/usr/share/znertia-live/foot-installer.ini", installer_session)
         self.assertIn("znertia-installer", installer_session)
-        fallback = (
-            INCLUDES / "usr/share/znertia-live/hyprland-fallback.conf"
-        ).read_text(encoding="utf-8")
-        self.assertNotIn("{{", fallback)
-        self.assertIn("exec-once = foot", fallback)
-        self.assertIn("exec-once = swaybg", fallback)
-        self.assertIn("$mainMod", fallback)
-        self.assertIn("exec-once = waybar", fallback)
+        self.assertNotIn("znertia-live-session", installer_session)
+        self.assertFalse(
+            (INCLUDES / "usr/share/znertia-live/hyprland-fallback.conf").exists()
+        )
 
     def test_launcher_states_limitations_and_never_adds_install(self) -> None:
         launcher = (

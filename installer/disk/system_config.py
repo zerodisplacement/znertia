@@ -33,7 +33,6 @@ LIVE_ONLY_PATHS = (
     "etc/systemd/system/greetd.service.d/20-znertia-live-vt.conf",
     "etc/live/config.conf.d/010-znertia.conf",
     "usr/local/bin/znertia-live-setup",
-    "usr/local/bin/znertia-live-session",
     "usr/local/bin/znertia-installer-session",
     "usr/local/bin/znertia-install-live",
 )

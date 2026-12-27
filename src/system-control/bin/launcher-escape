@@ -57,4 +57,4 @@ fi
 # single synchronous CLI provider activation (never an async menus:parent
 # update), so rapid Escape presses cannot mix old and new menu results.
 open_walker_provider control-center menus:control-center "System Control" \
-  --width 460 --height 460
+  --height 540

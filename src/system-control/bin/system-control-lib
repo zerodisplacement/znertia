@@ -12,6 +12,9 @@ THEME_SYSTEM_ROOT="$CORE_HOME/theme-system"
 THEME_CONFIG_ROOT="$CONFIG_HOME/theme-system"
 THEME_STATE_ROOT="$STATE_HOME/znertia/theme/state"
 THEME_ENGINE="$THEME_SYSTEM_ROOT/bin/theme-engine.py"
+if [ ! -x "$THEME_ENGINE" ] && [ -x "$THEME_CONFIG_ROOT/bin/theme-engine.py" ]; then
+    THEME_ENGINE="$THEME_CONFIG_ROOT/bin/theme-engine.py"
+fi
 ACTION_LOG="$STATE_HOME/system-control/actions.log"
 WALKER_STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/system-control-walker"
 WALKER_MODE_FILE="$WALKER_STATE_DIR/mode"
@@ -189,8 +192,13 @@ open_walker_provider() {
     # stays deterministic because no async menus:parent/Elephant update runs.
     # The lock is released before exec so a foreground Walker (service down)
     # can never hold the transition lock for the whole UI session.
+    height_args="--height 460"
+    case " $* " in
+        *" --height "*) height_args="" ;;
+    esac
     exec walker --provider "$provider" --placeholder "$placeholder" \
-        --nohints --hideqa "$@"
+        --nohints --hideqa --width 340 --minwidth 320 --maxwidth 320 \
+        $height_args "$@"
 }
 
 # Night Light is one user-session hyprsunset process. A private environment

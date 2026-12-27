@@ -94,21 +94,6 @@ icon = "action.screenshot"
 [[menus.entries]]
 text = "Select Region"
 icon = "action.screenshot"
-[[menus]]
-file = "control-power-profiles.toml"
-icon = "menu.power"
-
-[[menus.entries]]
-text = "Performance"
-icon = "power.performance"
-
-[[menus.entries]]
-text = "Balanced"
-icon = "power.balanced"
-
-[[menus.entries]]
-text = "Power Saver"
-icon = "power.power-saver"
 
 [[menus]]
 file = "control-style.toml"

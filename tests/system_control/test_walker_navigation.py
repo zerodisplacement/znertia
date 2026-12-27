@@ -665,7 +665,10 @@ exit 0
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0].startswith("walker --provider menus:control-center "))
         self.assertRegex(calls[0], r"--placeholder System Control")
-        self.assertRegex(calls[-1], r"--width 460 --height 460")
+        self.assertRegex(
+            calls[-1],
+            r"--width 340 --minwidth 320 --maxwidth 320 --height 540",
+        )
 
     def test_launcher_escape_closes_direct_super_space_launcher_immediately(self) -> None:
         mode_dir = self.runtime / "system-control-walker"

@@ -39,6 +39,7 @@ runtime = [
     "cage",
     "desktop-file-utils",
     "evince",
+    "eza",
     "fastfetch",
     "file-roller",
     "firefox-esr",
@@ -355,6 +356,7 @@ required = [
     "xdg-open",
     "xdg-settings",
     "xdg-user-dirs-update",
+    "eza",
 ]
 
 [commands.optional]

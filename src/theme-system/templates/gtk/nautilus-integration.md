@@ -1,14 +1,15 @@
 # Nautilus / GTK integration notes
 
-Nautilus 48 is a GTK 4 application linked against `libadwaita-1`. It does not consume a palette TOML file directly, so this project applies colour through three mechanisms:
+Nautilus 48 is a GTK 4 application linked against `libadwaita-1`. It does not consume a palette TOML file directly, so this project applies colour through generated named themes and live gsettings switching:
 
-1. `generated/gtk/gtk-3.css` → `~/.config/gtk-3.0/gtk.css`
-2. `generated/gtk/gtk-4.css` → `~/.config/gtk-4.0/gtk.css`
-3. gsettings:
-   - `org.gnome.desktop.interface gtk-theme` → `Adwaita-dark`
+1. `generated/gtk/gtk-3.css` and `generated/gtk/gtk-4.css` are wrapped with each toolkit's base stylesheet imports and written into two alternating named themes: `~/.local/share/themes/Znertia-Dark-A` and `~/.local/share/themes/Znertia-Dark-B`.
+2. `theme-engine.py` writes the complete inactive named theme, then sets:
+   - `org.gnome.desktop.interface gtk-theme` → the inactive `Znertia-Dark-*` name
    - `org.gnome.desktop.interface color-scheme` → `prefer-dark`
+3. `~/.config/gtk-3.0/gtk.css` and `~/.config/gtk-4.0/gtk.css` link to palette-free generated user CSS (`gtk-user-3.css` / `gtk-user-4.css`). They must not contain palette declarations because user CSS has higher priority than the named theme and would mask live reloads.
+4. Session environment carries empty `GTK_THEME` (Hyprland `environment.conf`, systemd/D-Bus propagation in `autostart.conf`). GTK treats empty `GTK_THEME` as unset and reads gsettings; libadwaita treats the variable as present and skips its fixed `Adwaita-empty` provider, allowing the named theme to style it and reload live.
 
-`generated/gtk/settings.ini` is also linked to `~/.config/gtk-3.0/settings.ini` for GTK 3 applications that read it at startup.
+`generated/gtk/settings.ini` is linked to both `~/.config/gtk-3.0/settings.ini` and `~/.config/gtk-4.0/settings.ini` for non-colour interface values only; it no longer pins `gtk-theme-name` or `gtk-application-prefer-dark-theme`.
 
 ## Why the GTK4 stylesheet is explicit
 
@@ -67,13 +68,14 @@ The following interface values are intentionally left unchanged:
 - `cursor-theme`
 - font antialiasing / hinting / rgba-order
 
-They are recorded in each apply backup for audit and rollback. The `font-name`, `document-font-name` and `monospace-font-name` keys are now managed from the central `fonts/fonts.toml` registry (via `theme-engine.py font-set`), not preserved as-is; their previous values are still captured in every backup. `gtk-theme` and `color-scheme` are intentionally identical for both themes because all palettes are dark; libadwaita ignores `gtk-theme` for palette purposes and `color-scheme` only controls light/dark mode.
+They are recorded in each apply backup for audit and rollback. The `font-name`, `document-font-name` and `monospace-font-name` keys are managed from the central `fonts/fonts.toml` registry (via `theme-engine.py font-set`), not preserved as-is; their previous values are still captured in every backup. `gtk-theme` now alternates between the generated named themes and `color-scheme` stays `prefer-dark` because all palettes are dark.
 
 ## Live vs next-launch behaviour
 
-- gsettings dark-mode and font keys are normally picked up by libadwaita applications without a restart.
-- GTK 4 user CSS is read when a GTK 4 process starts. An already-running Nautilus keeps the stylesheet it loaded at startup.
-- After a theme or font switch, relaunch Nautilus to see the new palette and CSS-level typography details. This system never force-closes Nautilus or Foot.
+- `theme-engine.py` writes the inactive generated named theme before changing `org.gnome.desktop.interface gtk-theme`; running GTK 3, GTK 4 and libadwaita apps reload the complete named theme when the name changes. Nautilus, Iotas, Disks and Evince were verified recolouring live on this stack.
+- Existing user CSS in `~/.config/gtk-{3,4}.0/gtk.css` is palette-free so it cannot override the live named theme. `settings.ini` no longer pins the theme name.
+- Empty `GTK_THEME` must be present when a GTK app starts; the Hyprland environment and autostart propagation set it for session services and D-Bus activation, and `theme-engine.py` refreshes them on apply. An app already running from before the first deployment of this environment must be relaunched once; later theme switches are live without closing apps.
+- Foot terminals recolour live via OSC palette updates; only CSS-level typography changes still use the next freshly launched terminal.
 
 ## libadwaita limitations
 

@@ -46,6 +46,8 @@ No palette schema change was needed. All themes keep the original 19 semantic co
 │   └── gtk/
 │       ├── gtk-3.css.template
 │       ├── gtk-4.css.template
+│       ├── gtk-user-3.css.template
+│       ├── gtk-user-4.css.template
 │       ├── settings.ini.template
 │       └── nautilus-integration.md
 ├── generated/
@@ -61,7 +63,7 @@ No palette schema change was needed. All themes keep the original 19 semantic co
 │   ├── foot/foot.ini
 │   ├── mako/config
 │   ├── nvim/theme-system.lua
-│   └── gtk/{gtk-3.css,gtk-4.css,settings.ini}
+│   └── gtk/{gtk-3.css,gtk-4.css,gtk-user-3.css,gtk-user-4.css,settings.ini}
 ├── bin/
 │   ├── theme-engine.py
 │   └── theme-selector
@@ -198,12 +200,11 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Waybar | `~/.config/waybar/style.css` symlink; config has `reload_style_on_change: true`; Waybar restarted safely | Background, text, workspaces, tooltips, borders and module states use the palette. `config.jsonc` now uses Lucide image modules for utility icons; native module behaviour is preserved. |
 | Walker | `~/.config/walker/themes/theme-system/style.css` symlink; `config.toml` sets `theme = "theme-system"` | Launcher, control center, theme selector and the generated wallpaper selector use palette background, surface, foreground, selection, accent and border values. A thin, solid accent edge line and soft glow on the main box follow the active palette. CSS is reloaded on activation. |
 | Wofi | `~/.config/wofi/style.css` symlink | Retained only as a rollback/legacy artifact; no active menu binding uses Wofi. |
-| Foot | `~/.config/foot/foot.ini` symlink | New terminals use the palette. Existing terminals are not restarted. Validated with `foot -C`. |
+| Foot | `~/.config/foot/foot.ini` symlink; existing terminals receive OSC 4/10/11/12/17/19 palette updates | New terminals use the generated config; running terminals recolour live. OpenCode's `system` theme receives `SIGUSR2` only when its TUI is attached to one of the detected terminal PTYs, causing it to re-query the updated palette. |
 | Mako | `~/.config/mako/config` symlink; `makoctl reload` | Background, text and accent border update immediately. Notification behaviour is preserved. |
 | SwayOSD | `~/.config/swayosd/style.css` symlink; `swayosd-server.service` restarts to reload | Sharp-cornered volume, brightness and lock-key OSD uses palette background, accent progress/icon and foreground label. Hyprland disables layer animation for the `swayosd` namespace. |
-| GTK 3 | `~/.config/gtk-3.0/gtk.css` and `settings.ini` symlinks | New GTK 3 apps read the CSS; running apps may need a restart. |
-| GTK 4 | `~/.config/gtk-4.0/gtk.css` symlink | Window-scoped libadwaita custom properties and palette-derived `color-mix()` tints. New GTK 4 apps read them at startup. |
-| Nautilus | Explicit `window.nautilus-window` rules plus `gtk-theme=Adwaita-dark`, `color-scheme=prefer-dark` | Window, header bar, sidebar, file view, rows, selection, buttons, entries, popovers, dialogs and tooltips follow the palette. Relaunch Nautilus after a switch. Nautilus is never force-closed. |
+| GTK 3 / GTK 4 / libadwaita | Alternating generated named themes `~/.local/share/themes/Znertia-Dark-{A,B}` written from `generated/gtk/gtk-{3,4}.css` plus each toolkit's base stylesheet; `gsettings org.gnome.desktop.interface gtk-theme` switches to the inactive name. User `gtk.css` links contain no palette declarations so they cannot mask reloads. | Running GTK 3, GTK 4 and libadwaita apps reload the named theme live. Session environment uses empty `GTK_THEME` (Hyprland `environment.conf`, autostart propagation to systemd/D-Bus) so libadwaita skips its fixed provider; `theme-engine.py` re-syncs that environment on each apply. Verified live with Nautilus, Iotas, Disks and Evince. Apps are never force-closed. |
+| Nautilus | Explicit `window.nautilus-window` rules in `gtk-4.css.template`; active named theme plus `color-scheme=prefer-dark` | Window, header bar, sidebar, file view, rows, selection, buttons, entries, popovers, dialogs and tooltips follow the palette live without restarting Nautilus. |
 | Neovim | `~/.config/nvim/colors/theme-system.lua` symlink to `generated/nvim/theme-system.lua`; LazyVim sets `colorscheme = "theme-system"` | Core syntax, treesitter, LSP diagnostics and UI highlights use the active palette. A 1s watcher re-sources the generated colorscheme in running Neovim instances after a theme switch. |
 | Icons | `icons/` registry + renderer; `generated/icons/current` symlink | Lucide interface icons and vendored brand marks (Hyprland logo) are tinted from the same palette during `set`/`prepare`/rollback. Native application artwork is not affected. See `icons/README.md`. |
 
@@ -216,7 +217,7 @@ Walker uses `themes/theme-system/style.css`, a symlink into `generated/walker/st
 | Foot | `[main] font={{ font.foot }}` (Mono variant, fontconfig pattern) | New windows only; foot 1.28 cannot change family in an existing window. |
 | Waybar | `font.css` in generated CSS | Full Waybar restart in a transient user unit so Pango loads a fresh font map (CSS-only reload cannot discover a newly installed font bundle). |
 | Walker | `font.mono-css` in generated CSS | `walker.service` restart (Walker 2.17 has no CSS file monitor). |
-| GTK 3 / GTK 4 / Nautilus | `font.css`, `gtk-font-name={{ font.pango }}` and gsettings `font-name` / `document-font-name` / `monospace-font-name` | gsettings is live; user CSS is read at app startup, so relaunch running GTK apps for CSS-only details. |
+| GTK 3 / GTK 4 / Nautilus | `font.css` in the generated named theme, `gtk-font-name={{ font.pango }}` and gsettings `font-name` / `document-font-name` / `monospace-font-name` | `font-set` rewrites the inactive named theme and flips gsettings, so running GTK 3/GTK 4/libadwaita apps reload typography live along with the gsettings font keys. |
 | Mako | `font={{ font.pango }}` | `makoctl reload`. |
 | SwayOSD | `font.mono-css` in generated OSD stylesheet | `swayosd-server.service` restart. |
 | Hyprlock | `font.mono` in generated config | New lock-screen process reads the updated config. |
@@ -302,9 +303,9 @@ No other application configuration needs restoration. Do not use the older `hypr
 ## Known limitations
 
 - GTK 4/libadwaita can still ignore experimental CSS; this project uses documented custom properties and ordinary GTK CSS only.
-- GTK 4 user CSS is read at process startup. Running GTK applications, including Nautilus, need a relaunch after a theme switch to show the new palette.
-- Existing Foot windows keep their original colours and font family until reopened; foot 1.28 has no live family switch.
-- GTK user CSS is read at process startup; running GTK applications need a relaunch for CSS-only font details even though gsettings font keys update live.
+- GTK 3/GTK 4/libadwaita live reload requires the app to have started with empty `GTK_THEME` and the palette-free user CSS. The session config and autostart propagate that environment to Hyprland, systemd/Walker/Elephant and D-Bus activation; an app started before that environment was first deployed must be relaunched once, after which all switches are live.
+- Existing Foot windows recolour live through OSC updates; the font family still needs a new terminal (foot has no live family switch).
+- GTK gsettings font keys and named-theme CSS reload live for apps launched with the live environment.
 - Walker 2.17 has no CSS file monitor; `font-set` restarts `walker.service`, which closes any open Walker window.
 - Elephant loads static TOML menus once at service startup. After deploying content changes to an existing menu such as `font-selector.toml` or the active-theme wallpaper selector, restart `elephant.service` once so the new entries are loaded (the theme engine schedules this automatically only for the wallpaper selector it rewrites on theme switches).
 - The selectors mark the active value with a plain-text status suffix; selected values remain plain ids.

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Brightness control for ZNERTIA via systemd-logind only.
-# No direct sysfs writes and no elevated privileges are used.
+# Brightness control for ZNERTIA. Prefer SwayOSD's native brightness action so
+# the OSD shows the same progress bar as volume; fall back to systemd-logind
+# arithmetic (no elevated privileges, no direct sysfs writes) if unavailable.
 
 set -euo pipefail
 
@@ -37,6 +38,19 @@ case "$1" in
     up|down) direction="$1" ;;
     *) die "invalid argument '$1' (expected 'up' or 'down')" ;;
 esac
+
+# Native SwayOSD action updates the brightness in 5% steps and draws the
+# progress bar, matching the volume OSD. Keep the logind path below as a safe
+# fallback.
+if command -v swayosd-client >/dev/null 2>&1; then
+    case "$direction" in
+        up) swayosd_brightness=raise ;;
+        down) swayosd_brightness=lower ;;
+    esac
+    if swayosd-client --brightness="$swayosd_brightness" >/dev/null 2>&1; then
+        exit 0
+    fi
+fi
 
 command -v busctl >/dev/null 2>&1 || die "busctl is not available"
 

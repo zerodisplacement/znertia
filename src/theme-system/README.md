@@ -150,6 +150,7 @@ The renderer resolves tokens by explicit lookup. It never uses `eval` or execute
 ```text
 SUPER + SPACE       application launcher (Walker desktopapplications)
 SUPER + ALT + SPACE System Control Center (Walker menus:control-center)
+SUPER + K           keybindings reference (Walker dmenu)
 SUPER + CTRL + T    theme selector (Walker menus:theme-selector)
 SUPER + L           lock screen (Hyprlock)
 BATTERY ICON        power profile menu (Walker menus:control-power-profiles)

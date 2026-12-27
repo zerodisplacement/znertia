@@ -652,6 +652,36 @@ exit 0
             self.hypr_calls.read_text(encoding="utf-8").splitlines(),
         )
 
+    def test_super_k_opens_keybindings_walker_dmenu(self) -> None:
+        keybindings = KEYBINDINGS.read_text(encoding="utf-8")
+        self.assertIn(
+            "bind = $mainMod, K, exec, $keybindings", keybindings
+        )
+        programs = (
+            REPO_ROOT / "src" / "znertia" / "config" / "hyprland" / "programs.conf"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "$keybindings = {{CORE_HOME}}/system-control/bin/open-keybindings",
+            programs,
+        )
+        script = SYSTEM_CONTROL_BIN / "open-keybindings"
+        self.assertTrue(script.is_file())
+        self.assertTrue(os.access(script, os.X_OK))
+        text = script.read_text(encoding="utf-8")
+        for fragment in (
+            "walker --dmenu",
+            "Keybindings",
+            "Super + K",
+            "Super + Space",
+            "Super + Alt + Space",
+            "Super + Ctrl + T",
+            "Super + Q",
+            "Super + 1…0",
+            "Print",
+            "Shift + Print",
+        ):
+            self.assertIn(fragment, text)
+
     def test_launcher_escape_uses_existing_clean_opener(self) -> None:
         script = (SYSTEM_CONTROL_BIN / "launcher-escape").read_text(encoding="utf-8")
         self.assertIn(

@@ -1,0 +1,55 @@
+#!/bin/sh
+# Super + K: ZNERTIA keybindings reference in a Walker dmenu overlay.
+set -eu
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$SCRIPT_DIR/system-control-lib"
+
+refresh_graphical_env
+require_walker
+ensure_walker_config_fresh
+
+if walker_is_visible && [ "$(walker_mode)" = keybindings ]; then
+    close_walker
+    exit 0
+fi
+
+walker_transition_lock || exit 0
+set_walker_mode keybindings
+walker_transition_unlock
+
+feed_keybindings() {
+    printf '%-26s  %s\n' \
+        'Super + K' 'Show keybindings' \
+        'Super + Space' 'Application launcher' \
+        'Super + Alt + Space' 'System Control Center' \
+        'Super + Ctrl + T' 'Theme selector' \
+        'Super + Ctrl + Shift + T' 'Wallpaper selector' \
+        'Escape' 'Close menu / return to System Control' \
+        'Super + Q' 'Open terminal (Foot)' \
+        'Super + E' 'Open file manager (Files)' \
+        'Super + C' 'Close active window' \
+        'Super + M' 'Exit Hyprland session' \
+        'Super + V' 'Toggle floating window' \
+        'Super + F' 'Toggle fullscreen' \
+        'Super + L' 'Lock screen' \
+        'Super + J' 'Toggle Dwindle split' \
+        'Super + Arrows' 'Move focus between windows' \
+        'Super + 1…0' 'Switch to workspace 1–10' \
+        'Super + Shift + 1…0' 'Move window to workspace 1–10' \
+        'Super + S' 'Toggle scratchpad workspace' \
+        'Super + Shift + S' 'Move window to scratchpad' \
+        'Super + Scroll wheel' 'Switch workspaces' \
+        'Super + Left drag' 'Move window' \
+        'Super + Right drag' 'Resize window' \
+        'Brightness Up / Down' 'Adjust brightness (5% steps)' \
+        'Volume Up / Down' 'Adjust volume (5% steps)' \
+        'Volume Mute' 'Mute / unmute audio' \
+        'Mic Mute' 'Mute / unmute microphone' \
+        'Print' 'Screenshot region' \
+        'Shift + Print' 'Screenshot full screen' \
+        'Ctrl + Shift + S' 'Screenshot region (alternate)'
+}
+
+feed_keybindings | walker --dmenu --placeholder "Keybindings" \
+    --nohints --hideqa --width 580 --minwidth 520 --maxwidth 580 \
+    --height 820 >/dev/null 2>&1 || true

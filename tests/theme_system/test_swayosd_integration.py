@@ -228,16 +228,21 @@ class SwayOSDIntegrationContractTests(unittest.TestCase):
                 "layerrule = no_anim on, match:namespace swayosd", text
             )
 
-    def test_brightness_script_shows_brightness_osd_after_logind_update(self) -> None:
+    def test_brightness_script_uses_swayosd_progress_bar_with_logind_fallback(self) -> None:
         text = BRIGHTNESS_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('swayosd-client --brightness="$swayosd_brightness"', text)
+        self.assertIn("up) swayosd_brightness=raise ;;", text)
+        self.assertIn("down) swayosd_brightness=lower ;;", text)
         self.assertIn(
             'swayosd-client --custom-message "Brightness ${percent}%"', text
         )
         self.assertIn("--custom-icon display-brightness-symbolic", text)
         self.assertIn("percent=$(( (target * 100 + max / 2) / max ))", text)
-        busctl = text.index("org.freedesktop.login1.Session SetBrightness")
-        osd = text.index('show_osd "$percent"\n', busctl)
-        self.assertGreater(osd, busctl)
+        swayosd = text.index("swayosd-client --brightness=")
+        fallback = text.index("org.freedesktop.login1.Session SetBrightness")
+        osd = text.index('show_osd "$percent"\n', fallback)
+        self.assertLess(swayosd, fallback)
+        self.assertGreater(osd, fallback)
 
 
 if __name__ == "__main__":

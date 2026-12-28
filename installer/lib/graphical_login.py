@@ -150,9 +150,9 @@ FALLBACK_CSS = """\
  *
  * Layout notes: gtkgreet builds a full-width GtkBox named "window" holding a
  * clock label and a centered "body" box. The clock is repurposed as the brand
- * lockup (the wordmark is painted as its background). The body contains a
- * question row (prompt label + entry), the session selector and the button row;
- * the prompt label is folded away because the entry carries the placeholder.
+ * lockup (the wordmark is painted as its background). The body contains the
+ * Username and Password rows and the button row; the prompt label is folded away
+ * because the entries carry the placeholders and icons.
  */
 
 @define-color zn_bg #000000;
@@ -192,7 +192,7 @@ window {
   font-size: 1px;
   min-width: 620px;
   min-height: 69px;
-  margin: 0 0 22px 0;
+  margin: 0 0 22px 5px;
   padding: 0;
   background-image: url("file:///etc/greetd/znertia-greeter-wordmark.png");
   background-repeat: no-repeat;
@@ -234,8 +234,8 @@ window {
   min-height: 56px;
   padding: 0 18px;
   border: 1px solid @zn_line;
-  border-radius: 5px;
-  background-color: @zn_bg;
+  border-radius: 0;
+  background-color: transparent;
   background-image: none;
   box-shadow: none;
   color: @zn_text;
@@ -244,9 +244,21 @@ window {
   caret-color: @zn_fg;
 }
 
+#input-field image {
+  color: @zn_fg;
+}
+
+#entry-placeholder {
+  color: alpha(@zn_fg, 0.55);
+  font-family: "{{ font.mono }}", "Noto Mono", monospace;
+  font-size: 16px;
+  margin-left: 44px;
+}
+
 #input-field:focus {
   border-color: @zn_line_strong;
   box-shadow: none;
+  outline: none;
 }
 
 #input-field selection {
@@ -254,48 +266,14 @@ window {
   color: #FFFFFF;
 }
 
-/* The session is fixed by gtkgreet's --command entry. Collapse the selector
- * completely: opacity alone would leave a gap in the stack. */
-#command-selector {
-  opacity: 0;
-  min-width: 0;
-  min-height: 0;
-  margin-top: -100px;
-  /* The selector is right-aligned and its natural width would push the whole
-   * form off-center; a negative margin removes it from the layout. */
-  margin-left: -400px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: transparent;
-  font-size: 1px;
-}
-
-/* The selector's entry keeps the session command as its text, and its natural
- * width would push the whole form off-center. Shrink it to nothing. */
-#command-selector entry {
-  min-width: 0;
-  font-size: 1px;
-  padding: 0;
-}
-
-#command-selector button {
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  box-shadow: none;
-}
-
 #body button {
-  background-color: @zn_bg;
+  background-color: transparent;
   background-image: url("file:///etc/greetd/znertia-greeter-arrow.svg");
   background-repeat: no-repeat;
   background-position: 98% center;
   background-size: 16px;
   border: 1px solid @zn_line;
-  border-radius: 5px;
+  border-radius: 0;
   box-shadow: none;
   color: @zn_text;
   font-family: "{{ font.mono }}", "Noto Mono", monospace;
@@ -309,7 +287,7 @@ window {
 /* gtkgreet tags the login button "suggested-action"; the reference is
  * monochrome, so the accent styling is stripped. */
 #body button.suggested-action {
-  background-color: @zn_bg;
+  background-color: transparent;
   background-image: url("file:///etc/greetd/znertia-greeter-arrow.svg");
   border: 1px solid @zn_line;
   box-shadow: none;
@@ -321,7 +299,7 @@ window {
 }
 
 #body button:active {
-  background-color: #111111;
+  background-color: rgba(216, 216, 216, 0.12);
 }
 
 #body button:focus {

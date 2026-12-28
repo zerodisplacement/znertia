@@ -12,8 +12,10 @@ Stock `gtkgreet` asks for the username on one screen and rebuilds the window
 into a separate password prompt on the next. `gtkgreet-onestep.patch` changes
 the flow so the form is stable and single-screen:
 
-- The initial form shows the username box, the password box, and the Log in
-  button together.
+- The initial form shows the Username and Password boxes plus the Log in
+  button together. The boxes carry persistent placeholders, a user icon and a
+  padlock icon; the fixed `--command` hides the session selector entirely so no
+  session-command popup can appear over the password field.
 - Enter in the username box moves focus to the password box instead of
   submitting an empty password; Log in / Enter with an empty box focuses that
   box rather than entering a broken auth flow.

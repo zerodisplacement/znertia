@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import shutil
 import tempfile
 import tomllib
@@ -393,7 +394,10 @@ class GraphicalLoginTests(unittest.TestCase):
             self.assertIn("#clock", text)
             self.assertIn(f"file://{workspace.paths.wordmark}", text)
             self.assertIn(f"file://{workspace.paths.arrow}", text)
-            self.assertIn("border-radius: 5px", text)
+            self.assertIn("border-radius: 0", text)
+            self.assertIn("#entry-placeholder", text)
+            self.assertIn("#input-field image", text)
+            self.assertNotIn("#command-selector", text)
             self.assertIn(f"file://{workspace.paths.background}", text)
             self.assertNotIn("{{", text)
             self.assertIn("gtkgreet.css.template", report.css_source)
@@ -475,6 +479,24 @@ class GraphicalLoginTests(unittest.TestCase):
             dropin = workspace.paths.seatd_dropin.read_text(encoding="utf-8")
             self.assertIn("Wants=seatd.service", dropin)
             self.assertIn("After=seatd.service", dropin)
+
+    def test_patched_gtkgreet_has_labeled_fields_icons_and_no_fixed_session_selector(self) -> None:
+        patch = (REPO_ROOT / "src/login/gtkgreet-onestep.patch").read_text(
+            encoding="utf-8"
+        )
+        for fragment in (
+            '_("Username")',
+            '_("Password")',
+            '"avatar-default-symbolic"',
+            '"changes-prevent-symbolic"',
+            'type == QuestionTypeInitial && gtkgreet->command == NULL',
+            'gtkgreet->selected_command = strdup(gtkgreet->command)',
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, patch)
+        binary = REPO_ROOT / "system/gtkgreet/gtkgreet-znertia"
+        self.assertTrue(binary.is_file())
+        self.assertTrue(os.access(binary, os.X_OK))
 
     def test_dry_run_no_writes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

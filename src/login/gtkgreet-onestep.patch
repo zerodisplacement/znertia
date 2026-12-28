@@ -1,5 +1,5 @@
 diff --git a/gtkgreet/actions.c b/gtkgreet/actions.c
-index 6e72a09..9136de6 100644
+index 6e72a09..258a877 100644
 --- a/gtkgreet/actions.c
 +++ b/gtkgreet/actions.c
 @@ -2,6 +2,7 @@
@@ -109,7 +109,7 @@ index 6e72a09..9136de6 100644
              gtkgreet_setup_question(gtkgreet, QuestionTypeInitial, gtkgreet_get_initial_question(), error);
              break;
          }
-@@ -67,6 +125,26 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
+@@ -67,11 +125,39 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
      struct Window *ctx = data;
      switch (gtkgreet->question_type) {
          case QuestionTypeInitial: {
@@ -136,7 +136,21 @@ index 6e72a09..9136de6 100644
              if (gtkgreet->selected_command) {
                  free(gtkgreet->selected_command);
                  gtkgreet->selected_command = NULL;
-@@ -87,7 +165,15 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
+             }
+-            gtkgreet->selected_command = strdup(gtk_combo_box_text_get_active_text((GtkComboBoxText*)ctx->command_selector));
++            if (ctx->command_selector != NULL) {
++                const char *selected = gtk_combo_box_text_get_active_text((GtkComboBoxText*)ctx->command_selector);
++                if (selected != NULL) {
++                    gtkgreet->selected_command = strdup(selected);
++                }
++            }
++            if (gtkgreet->selected_command == NULL && gtkgreet->command != NULL) {
++                gtkgreet->selected_command = strdup(gtkgreet->command);
++            }
+ 
+             struct request req = {
+                 .request_type = request_type_create_session,
+@@ -87,7 +173,15 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
              struct request req = {
                  .request_type = request_type_post_auth_message_response,
              };
@@ -153,7 +167,7 @@ index 6e72a09..9136de6 100644
                  strncpy(req.body.request_post_auth_message_response.response, gtk_entry_get_text((GtkEntry*)ctx->input_field), 127);
              }
              handle_response(roundtrip(req), 0);
-@@ -106,6 +192,7 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
+@@ -106,6 +200,7 @@ void action_answer_question(GtkWidget *widget, gpointer data) {
  }
  
  void action_cancel_question(GtkWidget *widget, gpointer data) {
@@ -162,10 +176,49 @@ index 6e72a09..9136de6 100644
          .request_type = request_type_cancel_session,
      };
 diff --git a/gtkgreet/window.c b/gtkgreet/window.c
-index d6a8886..66c241a 100644
+index d6a8886..54a840b 100644
 --- a/gtkgreet/window.c
 +++ b/gtkgreet/window.c
-@@ -73,6 +73,16 @@ void on_visibility_icon_press(GtkWidget *widget, gpointer data) {
+@@ -61,6 +61,38 @@ void window_update_clock(struct Window *ctx) {
+     gtk_label_set_markup((GtkLabel*)ctx->clock_label, time);
+ }
+ 
++static void entry_placeholder_sync(GtkEditable *editable, gpointer data) {
++    GtkWidget *placeholder = GTK_WIDGET(data);
++    const char *text = gtk_entry_get_text(GTK_ENTRY(editable));
++    gtk_widget_set_visible(placeholder, text == NULL || text[0] == '\0');
++}
++
++static GtkWidget *create_entry_with_placeholder(
++    GtkWidget **entry_out,
++    GtkWidget **placeholder_out,
++    const char *placeholder_text,
++    const char *icon_name
++) {
++    GtkWidget *overlay = gtk_overlay_new();
++    GtkWidget *entry = gtk_entry_new();
++    gtk_widget_set_name(entry, "input-field");
++    gtk_entry_set_icon_from_icon_name((GtkEntry*)entry, GTK_ENTRY_ICON_PRIMARY, icon_name);
++    gtk_entry_set_icon_activatable((GtkEntry*)entry, GTK_ENTRY_ICON_PRIMARY, FALSE);
++    gtk_container_add(GTK_CONTAINER(overlay), entry);
++
++    GtkWidget *placeholder = gtk_label_new(placeholder_text);
++    gtk_widget_set_name(placeholder, "entry-placeholder");
++    gtk_widget_set_halign(placeholder, GTK_ALIGN_START);
++    gtk_widget_set_valign(placeholder, GTK_ALIGN_CENTER);
++    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), placeholder);
++    gtk_overlay_set_overlay_pass_through(GTK_OVERLAY(overlay), placeholder, TRUE);
++    g_signal_connect(entry, "changed", G_CALLBACK(entry_placeholder_sync), placeholder);
++
++    *entry_out = entry;
++    *placeholder_out = placeholder;
++    return overlay;
++}
++
+ void on_visibility_icon_press(GtkWidget *widget, gpointer data) {
+     gboolean visible = gtk_entry_get_visibility(GTK_ENTRY(widget));
+ 
+@@ -73,6 +105,16 @@ void on_visibility_icon_press(GtkWidget *widget, gpointer data) {
      }
  }
  
@@ -182,69 +235,126 @@ index d6a8886..66c241a 100644
  void window_setup_question(struct Window *ctx, enum QuestionType type, char* question, char* error) {
      if (gtkgreet->focused_window != NULL && ctx != gtkgreet->focused_window) {
          return;
-@@ -88,6 +98,7 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+@@ -88,6 +130,9 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
  
          // Children of the box
          ctx->input_field = NULL;
++        ctx->input_placeholder = NULL;
 +        ctx->password_field = NULL;
++        ctx->password_placeholder = NULL;
          ctx->command_selector = NULL;
      }
      ctx->input_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-@@ -112,7 +123,10 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+@@ -97,12 +142,26 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+         case QuestionTypeInitial:
+         case QuestionTypeVisible:
+         case QuestionTypeSecret: {
+-            GtkWidget *label = gtk_label_new(question);
+-            gtk_widget_set_halign(label, GTK_ALIGN_END);
+-            gtk_container_add(GTK_CONTAINER(question_box), label);
++            if (type != QuestionTypeInitial) {
++                GtkWidget *label = gtk_label_new(question);
++                gtk_widget_set_halign(label, GTK_ALIGN_END);
++                gtk_container_add(GTK_CONTAINER(question_box), label);
++            }
+ 
+-            ctx->input_field = gtk_entry_new();
+-            gtk_widget_set_name(ctx->input_field, "input-field");
++            GtkWidget *input_widget = NULL;
++            if (type == QuestionTypeInitial) {
++                input_widget = create_entry_with_placeholder(
++                    &ctx->input_field,
++                    &ctx->input_placeholder,
++                    _("Username"),
++                    "avatar-default-symbolic"
++                );
++                gtk_style_context_add_class(gtk_widget_get_style_context(ctx->input_field), "zn-username");
++            } else {
++                ctx->input_field = gtk_entry_new();
++                gtk_widget_set_name(ctx->input_field, "input-field");
++                input_widget = ctx->input_field;
++            }
+             if (type == QuestionTypeSecret) {
+                 gtk_entry_set_input_purpose((GtkEntry*)ctx->input_field, GTK_INPUT_PURPOSE_PASSWORD);
+                 gtk_entry_set_visibility((GtkEntry*)ctx->input_field, FALSE);
+@@ -112,10 +171,13 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
              }
              if (gtkgreet->default_username != NULL && type == QuestionTypeInitial)
                  gtk_entry_set_text((GtkEntry*)ctx->input_field, gtkgreet->default_username);
 -            g_signal_connect(ctx->input_field, "activate", G_CALLBACK(action_answer_question), ctx);
+-            gtk_widget_set_size_request(ctx->input_field, 384, -1);
+-            gtk_widget_set_halign(ctx->input_field, GTK_ALIGN_END);
+-            gtk_container_add(GTK_CONTAINER(question_box), ctx->input_field);
 +            if (type == QuestionTypeInitial)
 +                g_signal_connect(ctx->input_field, "activate", G_CALLBACK(username_activate), ctx);
 +            else
 +                g_signal_connect(ctx->input_field, "activate", G_CALLBACK(action_answer_question), ctx);
-             gtk_widget_set_size_request(ctx->input_field, 384, -1);
-             gtk_widget_set_halign(ctx->input_field, GTK_ALIGN_END);
-             gtk_container_add(GTK_CONTAINER(question_box), ctx->input_field);
-@@ -129,6 +143,25 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
++            gtk_widget_set_size_request(input_widget, 520, -1);
++            gtk_widget_set_halign(input_widget, GTK_ALIGN_END);
++            gtk_container_add(GTK_CONTAINER(question_box), input_widget);
+             break;
+         }
+         case QuestionTypeInfo:
+@@ -129,7 +191,30 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
  
      gtk_container_add(GTK_CONTAINER(ctx->input_box), question_box);
  
 +    /* Single-form login: ask for the password on the same screen as the
 +     * username. The value is stashed and answered automatically when PAM
 +     * asks its first secret question, without rebuilding this form. */
-+    if (type == QuestionTypeInitial) {
+     if (type == QuestionTypeInitial) {
 +        GtkWidget *password_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
 +        gtk_widget_set_halign(password_box, GTK_ALIGN_END);
 +
-+        ctx->password_field = gtk_entry_new();
-+        gtk_widget_set_name(ctx->password_field, "input-field");
++        GtkWidget *password_widget = create_entry_with_placeholder(
++            &ctx->password_field,
++            &ctx->password_placeholder,
++            _("Password"),
++            "changes-prevent-symbolic"
++        );
++        gtk_style_context_add_class(gtk_widget_get_style_context(ctx->password_field), "zn-password");
 +        gtk_entry_set_input_purpose((GtkEntry*)ctx->password_field, GTK_INPUT_PURPOSE_PASSWORD);
 +        gtk_entry_set_visibility((GtkEntry*)ctx->password_field, FALSE);
-+        gtk_entry_set_placeholder_text((GtkEntry*)ctx->password_field, _("password"));
 +        g_signal_connect(ctx->password_field, "activate", G_CALLBACK(action_answer_question), ctx);
-+        gtk_widget_set_size_request(ctx->password_field, 384, -1);
-+        gtk_widget_set_halign(ctx->password_field, GTK_ALIGN_END);
-+        gtk_container_add(GTK_CONTAINER(password_box), ctx->password_field);
++        gtk_widget_set_size_request(password_widget, 520, -1);
++        gtk_widget_set_halign(password_widget, GTK_ALIGN_END);
++        gtk_container_add(GTK_CONTAINER(password_box), password_widget);
 +        gtk_container_add(GTK_CONTAINER(ctx->input_box), password_box);
 +    }
 +
-     if (type == QuestionTypeInitial) {
++    if (type == QuestionTypeInitial && gtkgreet->command == NULL) {
          ctx->command_selector = gtk_combo_box_text_new_with_entry();
          gtk_widget_set_name(ctx->command_selector, "command-selector");
-@@ -200,6 +233,7 @@ static void window_empty(struct Window *ctx) {
+         gtk_widget_set_size_request(ctx->command_selector, 384, -1);
+@@ -175,6 +260,7 @@ void window_setup_question(struct Window *ctx, enum QuestionType type, char* que
+     }
+ 
+     GtkWidget *continue_button = gtk_button_new_with_label(_("Log in"));
++    gtk_widget_set_size_request(continue_button, 520, -1);
+     g_signal_connect(continue_button, "clicked", G_CALLBACK(action_answer_question), ctx);
+     GtkStyleContext *continue_button_style = gtk_widget_get_style_context(continue_button);
+     gtk_style_context_add_class(continue_button_style, "suggested-action");
+@@ -200,6 +286,9 @@ static void window_empty(struct Window *ctx) {
      ctx->body = NULL;
      ctx->input_box = NULL;
      ctx->input_field = NULL;
++    ctx->input_placeholder = NULL;
 +    ctx->password_field = NULL;
++    ctx->password_placeholder = NULL;
      ctx->command_selector = NULL;
  }
  
-@@ -246,6 +280,7 @@ static void window_setup(struct Window *ctx) {
+@@ -246,6 +335,9 @@ static void window_setup(struct Window *ctx) {
          ctx->body = NULL;
          ctx->input_box = NULL;
          ctx->input_field = NULL;
++        ctx->input_placeholder = NULL;
 +        ctx->password_field = NULL;
++        ctx->password_placeholder = NULL;
          ctx->command_selector = NULL;
          window_update_clock(ctx);
      }
-@@ -282,6 +317,10 @@ static void window_set_focus(struct Window *win, struct Window *old) {
+@@ -282,6 +374,10 @@ static void window_set_focus(struct Window *win, struct Window *old) {
              g_signal_emit_by_name((GtkEntry*)win->input_field, "move-cursor", GTK_MOVEMENT_BUFFER_ENDS, -1, FALSE);
              g_signal_emit_by_name((GtkEntry*)win->input_field, "move-cursor", GTK_MOVEMENT_LOGICAL_POSITIONS, cursor_pos, FALSE);
          }
@@ -255,7 +365,7 @@ index d6a8886..66c241a 100644
          if (old->command_selector != NULL && win->command_selector != NULL) {
              gtk_combo_box_set_active((GtkComboBox*)win->command_selector, gtk_combo_box_get_active((GtkComboBox*)old->command_selector));
          }
-@@ -318,6 +357,40 @@ static gboolean window_background(GtkWidget *widget, cairo_t *cr, gpointer data)
+@@ -318,6 +414,44 @@ static gboolean window_background(GtkWidget *widget, cairo_t *cr, gpointer data)
      return FALSE;
  }
  
@@ -276,7 +386,9 @@ index d6a8886..66c241a 100644
 +            continue;
 +        }
 +        gtk_entry_set_text((GtkEntry*)ctx->password_field, "");
-+        gtk_entry_set_placeholder_text((GtkEntry*)ctx->password_field, message != NULL ? message : _("password"));
++        if (ctx->password_placeholder != NULL) {
++            gtk_label_set_text((GtkLabel*)ctx->password_placeholder, message != NULL ? message : _("Password"));
++        }
 +        if (gtkgreet->focused_window == NULL || ctx == gtkgreet->focused_window) {
 +            gtk_widget_grab_focus(ctx->password_field);
 +        }
@@ -289,7 +401,9 @@ index d6a8886..66c241a 100644
 +        if (ctx->password_field == NULL) {
 +            continue;
 +        }
-+        gtk_entry_set_placeholder_text((GtkEntry*)ctx->password_field, _("password"));
++        if (ctx->password_placeholder != NULL) {
++            gtk_label_set_text((GtkLabel*)ctx->password_placeholder, _("Password"));
++        }
 +    }
 +}
 +
@@ -297,18 +411,20 @@ index d6a8886..66c241a 100644
      struct Window *w = calloc(1, sizeof(struct Window));
      if (w == NULL) {
 diff --git a/gtkgreet/window.h b/gtkgreet/window.h
-index 24516c2..04d745a 100644
+index 24516c2..644db9a 100644
 --- a/gtkgreet/window.h
 +++ b/gtkgreet/window.h
-@@ -15,6 +15,7 @@ struct Window {
+@@ -15,6 +15,9 @@ struct Window {
      GtkWidget *body;
      GtkWidget *input_box;
      GtkWidget *input_field;
++    GtkWidget *input_placeholder;
 +    GtkWidget *password_field;
++    GtkWidget *password_placeholder;
      GtkWidget *command_selector;
      GtkWidget *clock_label;
  
-@@ -30,5 +31,8 @@ void window_configure(struct Window *win);
+@@ -30,5 +33,8 @@ void window_configure(struct Window *win);
  void window_setup_question(struct Window *ctx, enum QuestionType type, char* question, char* error);
  void window_update_clock(struct Window *ctx);
  void window_swap_focus(struct Window *win, struct Window *old);

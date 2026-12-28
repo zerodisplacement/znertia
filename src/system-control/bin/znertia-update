@@ -71,15 +71,20 @@ except Exception as exc:  # noqa: BLE001 - render a concise terminal error
     print("Set ZNERTIA_SOURCE_DIR to the installed ZNERTIA checkout.", file=sys.stderr)
     raise SystemExit(70) from exc
 
+# deploy._system_control_core prepends the repository's src/system-control/bin
+# to sys.path. Prefer this installed script's own directory so the live theme
+# binding/renderer are always used instead of a same-named module from a checkout.
+_SCRIPT_DIR = Path(__file__).resolve().parent
+while str(_SCRIPT_DIR) in sys.path:
+    sys.path.remove(str(_SCRIPT_DIR))
+sys.path.insert(0, str(_SCRIPT_DIR))
+
 # Theme binding shared with the packages TUI: colours come from the active
-# theme-system palette (nord/everforest), never from a local copy. Optional:
-# without it the TUI falls back to plain/bold terminal attributes.
+# theme-system palette (nord/everforest/darknight), never from a local copy.
+# Optional: without it the TUI falls back to plain/bold terminal attributes.
 _THEME: Any = None
 _COLOUR_READY = False
 try:
-    _SCRIPT_DIR = Path(__file__).resolve().parent
-    if str(_SCRIPT_DIR) not in sys.path:
-        sys.path.insert(0, str(_SCRIPT_DIR))
     import znertia_update_theme as _theme_module
 
     _THEME = _theme_module

@@ -223,7 +223,6 @@ RSYNC_EXCLUDES = (
     "/var/cache/apt/archives/*.deb",
     "/var/cache/apt/archives/partial",
     "/usr/local/bin/znertia-live-setup",
-    "/usr/local/bin/znertia-live-session",
     "/usr/local/bin/znertia-installer-session",
     "/usr/local/bin/znertia-install-live",
     "/usr/share/znertia-live",

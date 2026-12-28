@@ -192,7 +192,6 @@ SQUASHFS_REQUIRED = (
     "usr/share/znertia/src/bin/bluetui.template",
     "usr/share/znertia/src/bin/nmrs-tui.template",
     "usr/local/bin/znertia-installer-session",
-    "usr/local/bin/znertia-live-session",
     "opt/znertia/payload/repo/Packages",
     "opt/znertia/payload/repo/Release",
     "etc/greetd/config.toml",

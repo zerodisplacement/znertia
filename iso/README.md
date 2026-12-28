@@ -10,7 +10,7 @@ build does and does not do.
 
 This file documents the ISO build and installer internals for engineers. For
 end-user installation steps, see [Installation guide](../docs/install.md).
-The ZNERTIA 1.0 ISO is distributed from the official website; it is not
+The current ZNERTIA ISO is distributed from the official website; it is not
 attached to GitHub Releases.
 
 ## What works
@@ -21,8 +21,8 @@ attached to GitHub Releases.
   GRUB theme).
 - Live user `znertia` (default live-config password `live`). On boot,
   `greetd` starts a kiosk `cage` + `foot` session running the monochrome
-  ZNERTIA installer UI. "Try live desktop" hands off to the Hyprland live
-  session.
+  ZNERTIA installer UI. The live image is installer-only; there is no live
+  desktop handoff.
 - A boot-time oneshot (`znertia-live-setup.service`) runs before `greetd` as
   the live user and invokes the existing installer stages:
   - Stage C `run_runtime` installs SHA-256 verified Walker, Elephant,
@@ -31,8 +31,7 @@ attached to GitHub Releases.
   - Stage D `run_deploy` renders and deploys the ZNERTIA Hyprland desktop from
     `/usr/share/znertia`.
   It enables the deployed user units for `default.target` without requiring a
-  user systemd bus. If setup fails, the session wrapper falls back to a
-  minimal static Hyprland configuration.
+  user systemd bus.
 - An offline payload at `/opt/znertia/payload`:
   - `repo/`: flat APT repository built from the live image's own APT cache
     (all resolved runtime packages, including backports, plus `Packages` and
@@ -46,9 +45,9 @@ attached to GitHub Releases.
     `/etc/apt/sources.list.d` or refresh host package lists;
   - offline runtime installation verifies every pending local archive against
     its pinned SHA-256 before extracting anything and never downloads.
-- `/usr/local/bin/znertia-install-live` is the direct offline CLI installer
-  path for the Debian base system from the live desktop. The kiosk installer
-  handles target-disk installation.
+- `/usr/local/bin/znertia-install-live` is the offline CLI installer entry
+  point for scripted use. The kiosk installer handles normal target-disk
+  installation.
 
 ## Installer
 
@@ -57,11 +56,11 @@ attached to GitHub Releases.
   compatibility checks, explicit target disk selection (model, capacity,
   device, removable/ineligible reasons), target selection (entire disk or
   cfdisk manual partitioning), system/account settings (full name, username,
-  hostname, timezone picker, keyboard-layout picker, locale picker, theme,
-  root filesystem), user and root password setup, optional features (LUKS2,
-  RAID1, additional users), disk-layout chart and final confirmation requiring
-  the exact phrase `ERASE <device>`, live progress, completion/reboot, and
-  live-desktop fallback.
+  hostname, timezone picker, keyboard-layout picker, locale picker,
+  root filesystem), user and root password setup, optional LUKS2 encryption,
+  disk-layout chart and final confirmation requiring the exact phrase
+  `ERASE <device>`, live progress, and completion/reboot. The live image is
+  installer-only and has no live desktop handoff.
 - **Privileged disk backend** (`installer/disk/`): read-only whole-disk
   discovery refuses mounted, read-only, swap/held, changed, or undersized
   (< 12 GiB) disks before any command. After confirmation it creates a GPT
@@ -83,31 +82,25 @@ attached to GitHub Releases.
   serialization; destructive commands run only in the root backend, never in
   the TUI process.
 - `/usr/local/bin/znertia-install-live` remains available for direct offline
-  installer CLI use from the live desktop.
+  installer CLI use.
 
-## Additional features (optional, all off by default)
+## Installer options
 
-Reached as step 05 after passwords. Nothing here changes the default install:
-
-- **Root filesystem**: Btrfs (default), ext4, ext3, ext2, XFS, or f2fs
-  (picker on the Account screen). vfat is ESP-only and cannot be a root.
-  Snapshot rollback exists only on Btrfs; the updater reads the recorded
-  filesystem in `/var/lib/znertia/install.json` and degrades to file-level
-  recovery elsewhere.
+- **Root filesystem**: Btrfs only in the current kiosk installer, with `@`,
+  `@home`, and `@snapshots` subvolumes for snapshots and rollback. The backend
+  plan parser still has internal support for other filesystems, but the UI
+  always selects Btrfs.
 - **ZRAM swap** is automatic on every install: `systemd-zram-generator`
   creates a zstd-compressed zram swap device sized at twice physical RAM
   (8 GiB RAM → 16 GiB zram, 16 GiB RAM → 32 GiB zram, priority 100). No swap
   partition is created.
-- **LUKS2 encryption** of the root (passphrase prompt; unlocked at boot via
-  initramfs + `crypttab`; GRUB cryptodisk support is enabled). Composes with
-  RAID1 (encrypts the array).
-- **RAID1 mirror** across all eligible disks (whole-disk installs only,
-  near-equal disks; ESP stays on the primary disk).
-- **Additional users**: add/delete extra login accounts, created offline
-  with the same desktop deployment as the primary user.
-- **Network (optional)** on the welcome screen: connect the live
-  environment via NetworkManager (`nmcli`) Wi-Fi/Ethernet. Installation
-  itself never needs the network.
+- **LUKS2 encryption** is offered on the Additional security screen (passphrase
+  prompt; unlocked at boot via initramfs + `crypttab`; GRUB cryptodisk support
+  is enabled).
+- The backend still contains plan support for RAID1 and additional users, but
+  the kiosk TUI currently exposes only LUKS2 on the Additional security screen.
+- The live image is fully offline and does not hand off to a live desktop;
+  the kiosk installer runs directly from the live session.
 
 ## Partitioning modes
 
@@ -134,12 +127,13 @@ Reached as step 05 after passwords. Nothing here changes the default install:
   attempted when i386-pc modules are available but not treated as verified.
 - Secure Boot uses Debian-signed GRUB/shim packages on the target where
   available; no ZNERTIA signing key is implemented.
-- The ZNERTIA 1.0 ISO was validated by maintainers on physical amd64 UEFI
-  hardware and in QEMU/OVMF and QEMU/SeaBIOS virtual machines. See
+- The ZNERTIA 1.1 ISO was boot-tested by maintainers from USB on physical
+  amd64 UEFI hardware; the 1.0 ISO was also validated in QEMU/OVMF and
+  QEMU/SeaBIOS virtual machines. See
   [Testing and validation](../docs/engineering/testing.md) for the release
   validation record and limits.
 - The Btrfs subvolume layout and seeded update/rollback support are included in
-  the 1.0 ISO. Rollback requires a Btrfs root.
+  installed systems. Rollback requires a Btrfs root.
 - Build and tests never open a real block device for writing. Never run the
   installer against disks containing valuable data.
 
@@ -164,9 +158,8 @@ iso/
 │           ├── etc/systemd/system/znertia-live-setup.service
 │           ├── usr/local/bin/znertia-installer-session
 │           ├── usr/local/bin/znertia-live-setup
-│           ├── usr/local/bin/znertia-live-session
 │           ├── usr/local/bin/znertia-install-live
-│           └── usr/share/znertia-live/hyprland-fallback.conf
+│           └── usr/share/znertia-live/foot-installer.ini
 ├── installer/tui.py                      kiosk installer UI
 ├── installer/disk/                       disk discovery/plan/backend/chroot helpers
 └── scripts/
@@ -226,10 +219,10 @@ workflow artifacts. It never publishes a release or pushes to `main`.
 
 ## Live use and recovery
 
-Boot the ISO in UEFI mode. The ZNERTIA installer appears in a black/white
-kiosk terminal. Follow Welcome -> Checks -> Target disk -> Account -> final
-`ERASE <device>` confirmation -> progress -> completion/reboot. Select "Try
-ZNERTIA live desktop" to enter Hyprland without installing.
+Boot the ISO in UEFI mode. The ZNERTIA installer appears in a black/white/grey
+kiosk terminal. Follow Welcome -> Checks -> Choose installation -> Create
+account -> Passwords -> Additional security (optional LUKS) -> Review ->
+progress -> completion/reboot.
 
 Installer logs are written on the live system under
 `~/.local/state/znertia/installer-ui.log`; the installed target also gets

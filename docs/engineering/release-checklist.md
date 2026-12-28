@@ -7,7 +7,7 @@ Checklist for stable ZNERTIA releases. Complete every item before announcing a r
 - [ ] All changes are merged into `develop`; working tree clean.
 - [ ] User documentation reflects the release (install, bootstrap, configuration, updates, recovery, releases).
 - [ ] Engineering documentation is current (architecture, installer, deployment, testing, release process).
-- [ ] Version numbers updated in `installer/__init__.py` and `iso/manifest.toml`.
+- [ ] Version numbers updated in `installer/__init__.py`, `iso/manifest.toml`, and `install.sh`.
 - [ ] ISO manifest version and limitations match actual behaviour.
 - [ ] No personal hostnames, internal paths, secrets, or transient status notes in tracked files.
 
@@ -37,4 +37,4 @@ Checklist for stable ZNERTIA releases. Complete every item before announcing a r
 - [ ] GitHub release published with source snapshots, checksum, signature, public key, and website download link. ISO is not attached to GitHub Releases.
 - [ ] Website download link and checksum updated (replace README/download placeholders).
 - [ ] Old superseded prereleases/tags removed or marked historical as appropriate.
-- [ ] Post-release smoke check: `znertia-update --check` on an installed 1.0 system reports up to date on `main`.
+- [ ] Post-release smoke check: `znertia-update --check` on a fresh 1.1 installation reports up to date on `main`, and an existing 1.0 system can update to 1.1 on `main`.

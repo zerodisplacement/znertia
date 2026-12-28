@@ -2,7 +2,7 @@
 
 The graphical login runs `greetd` on the Plymouth VT, with `cage` as the kiosk
 compositor and `gtkgreet` as the only client. The ZNERTIA look (ANSI Shadow
-wordmark, monochrome outlined boxes, pure black canvas) is plain GTK3 CSS:
+wordmark, transparent sharp-cornered fields, plain monochrome text) is GTK3 CSS:
 `src/theme-system/templates/greetd/gtkgreet.css.template` rendered by the
 theme engine, plus the wordmark and arrow assets in `src/branding/`.
 
@@ -12,8 +12,12 @@ Stock `gtkgreet` asks for the username on one screen and rebuilds the window
 into a separate password prompt on the next. `gtkgreet-onestep.patch` changes
 the flow so the form is stable and single-screen:
 
-- The initial form shows the username box, the password box, and the Log in
-  button together.
+- The initial form shows the Username and Password boxes plus the Log in
+  button together, all the same width. The boxes have persistent placeholders,
+  a user icon, a padlock icon, and sharp corners; transparent backgrounds let
+  the login backdrop show through. The fixed `--command` hides the session
+  selector entirely so no session-command popup can appear over the password
+  field.
 - Enter in the username box moves focus to the password box instead of
   submitting an empty password; Log in / Enter with an empty box focuses that
   box rather than entering a broken auth flow.
@@ -41,6 +45,12 @@ Then point greetd at `/usr/local/bin/gtkgreet-znertia` instead of
 
 ```toml
 [default_session]
-command = "/usr/bin/cage -d -s -- /usr/local/bin/gtkgreet-znertia --command /usr/bin/start-hyprland --style /etc/greetd/znertia-greeter.css"
+command = "/usr/bin/cage -d -s -- /usr/local/bin/gtkgreet-znertia --command /usr/local/bin/znertia-session --style /etc/greetd/znertia-greeter.css"
 user = "_greetd"
 ```
+
+`/usr/local/bin/znertia-session` is a tiny generated wrapper that execs
+`/usr/bin/start-hyprland` with stdout/stderr redirected to `/dev/null`, so
+Hyprland's startup banner and log lines do not flash on tty1 before the
+compositor takes over. The installer writes and backs up this wrapper together
+with the rest of the greetd configuration.

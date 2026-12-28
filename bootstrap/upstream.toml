@@ -39,11 +39,13 @@ runtime = [
     "cage",
     "desktop-file-utils",
     "evince",
+    "eza",
     "fastfetch",
     "file-roller",
     "firefox-esr",
     "firmware-mediatek",
     "flatpak",
+    "gcc",
     "fontconfig",
     "foot",
     "git",
@@ -53,6 +55,7 @@ runtime = [
     "gpgv",
     "grim",
     "gtkgreet",
+    "hypridle",
     "hyprland",
     "hyprland-guiutils",
     "hyprlock",
@@ -62,6 +65,7 @@ runtime = [
     "iotas",
     "iw",
     "libayatana-appindicator3-1",
+    "libc6-dev",
     "libayatana-ido3-0.4-0",
     "libegl1",
     "libgdk-pixbuf2.0-bin",
@@ -72,6 +76,7 @@ runtime = [
     "librsvg2-bin",
     "librsvg2-common",
     "lsb-release",
+    "make",
     "mako-notifier",
     "nautilus",
     "network-manager",
@@ -119,6 +124,7 @@ packages = []
 [apt.backports]
 suite = "trixie-backports"
 packages = [
+    "hypridle",
     "hyprland",
     "hyprland-guiutils",
     "hyprlock",
@@ -352,6 +358,7 @@ required = [
     "xdg-open",
     "xdg-settings",
     "xdg-user-dirs-update",
+    "eza",
 ]
 
 [commands.optional]

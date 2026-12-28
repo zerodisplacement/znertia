@@ -1,0 +1,8 @@
+#!/bin/sh
+# Iotas stays on its stock libadwaita default appearance and ignores ZNERTIA
+# themes. Launch it with an isolated config home that has no themed gtk.css,
+# while sharing dconf so its own settings remain intact.
+stage="{{HOME}}/.local/share/znertia/iotas-stock-config"
+mkdir -p "$stage/gtk-4.0"
+ln -sfn "{{HOME}}/.config/dconf" "$stage/dconf"
+exec env -u GTK_THEME XDG_CONFIG_HOME="$stage" /usr/bin/iotas "$@"

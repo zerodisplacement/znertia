@@ -31,7 +31,7 @@ sh -n install.sh
 sh -n bootstrap.sh
 sh -n iso/scripts/build.sh
 sh -n iso/live/config/hooks/normal/*.chroot
-sh -n iso/live/config/includes.chroot/usr/local/bin/znertia-live-session \
+sh -n iso/live/config/includes.chroot/usr/local/bin/znertia-installer-session \
       iso/live/config/includes.chroot/usr/local/bin/znertia-install-live
 python3 -m compileall -q installer deploy tests iso/scripts
 python3 -m unittest discover -s tests -t .
@@ -58,14 +58,14 @@ Installer stage tests use fake `dpkg-query`, `apt-get`, `systemctl`, `fc-cache`,
 
 Runtime archive digests are pinned in `bootstrap/upstream.toml` and verified during Stage C and during ISO payload build. Unit tests for the downloader use local fixtures and checksum failures rather than fetching the internet.
 
-## Validation status for ZNERTIA 1.0
+## Validation status
 
 | Check | Result |
 | --- | --- |
-| Automated test suite | Passing on the 1.0 source tree |
+| Automated test suite | Passing on `develop`; 1.0 release tree also passed |
 | Static gates (`sh -n`, compileall, `git diff --check`) | Passing |
 | GitHub Actions CI | Passing on `develop` |
-| ISO build in privileged Debian 13 container | Passing; final 1.0 ISO built from release source, checksum verified, hybrid BIOS/UEFI layout and SquashFS verified |
+| ISO build in privileged Debian 13 container | 1.0 release ISO built from release source; checksum, hybrid BIOS/UEFI layout, and SquashFS verified |
 | Live ISO boot into installer UI | Verified in QEMU/OVMF and QEMU/SeaBIOS virtual machines |
 | Complete offline target-disk install (whole disk) | Verified in QEMU/OVMF and on physical amd64 UEFI hardware |
 | Manual partition install (cfdisk flow) | Implemented and covered by automated disk/TUI tests; UEFI partition flow verified on physical amd64 hardware during 1.0 validation |
@@ -73,7 +73,7 @@ Runtime archive digests are pinned in `bootstrap/upstream.toml` and verified dur
 | Desktop services and applications | Verified during 1.0 validation (Waybar, Walker, Elephant, System Control, themes, wallpaper, terminal, browser, image viewer, LocalSend, Neovim) |
 | Update manager check/apply flow | Verified on installed systems during 1.0 development; transaction/recovery paths covered by automated tests |
 | Btrfs rollback scheduling and boot verification | Covered by automated tests; requires Btrfs root |
-| LUKS2, RAID1, extra users, ZRAM, non-Btrfs roots | Implemented and covered by automated tests; optional features exercised during development |
+| LUKS2, ZRAM, Btrfs root | Covered by automated tests; the kiosk installer exposes optional LUKS2 and always uses Btrfs. Backend non-Btrfs roots, RAID1, and additional-user plan support remain covered by disk tests. |
 
 Physical-hardware validation is performed on dedicated test hardware or a disposable machine with backups; it is not performed on a production workstation with valuable data.
 

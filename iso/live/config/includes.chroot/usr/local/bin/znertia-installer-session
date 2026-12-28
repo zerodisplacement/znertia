@@ -1,8 +1,8 @@
 #!/bin/sh
 # ZNERTIA live boot session: full-screen installer UI in a cage kiosk terminal.
 #
-# Exit code 42 from the UI hands off to the Hyprland live desktop; any other
-# failure falls back to the live desktop so the image remains usable.
+# The live image ships the installer only. There is no live desktop handoff:
+# when the installer exits, greetd's recovery login takes over on this VT.
 set -eu
 export PATH="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
 if [ -z "${HOME:-}" ]; then
@@ -25,17 +25,9 @@ export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-ZNERTIA}"
 export DESKTOP_SESSION="${DESKTOP_SESSION:-ZNERTIA}"
 
 if [ -x /usr/bin/cage ] && command -v foot >/dev/null 2>&1 && [ -f /usr/share/znertia/installer/tui.py ]; then
-    set +e
-    /usr/bin/cage -d -s -- /usr/bin/foot --config=/usr/share/znertia-live/foot-installer.ini \
+    exec /usr/bin/cage -d -s -- /usr/bin/foot --config=/usr/share/znertia-live/foot-installer.ini \
         --app-id=znertia-installer -F -e /usr/bin/python3 /usr/share/znertia/installer/tui.py
-    rc=$?
-    set -e
-    if [ "$rc" -eq 42 ]; then
-        exec /usr/local/bin/znertia-live-session
-    fi
-    if [ "$rc" -eq 0 ]; then
-        exit 0
-    fi
-    echo "znertia-installer-session: installer UI exited with code $rc; starting live desktop" >&2
 fi
-exec /usr/local/bin/znertia-live-session
+
+echo "znertia-installer-session: required kiosk components are missing" >&2
+exit 1

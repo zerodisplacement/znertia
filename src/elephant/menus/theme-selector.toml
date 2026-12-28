@@ -26,3 +26,13 @@ value = "theme:everforest"
 
 [entries.actions]
 "menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action theme:everforest"
+
+[[entries]]
+text = "Darknight"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
+keywords = ["darknight", "vantablack", "black", "monochrome"]
+async = "{{CORE_HOME}}/system-control/bin/control-center-status theme darknight"
+value = "theme:darknight"
+
+[entries.actions]
+"menus:default" = "{{CORE_HOME}}/system-control/bin/control-center-action theme:darknight"

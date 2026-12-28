@@ -19,7 +19,7 @@ Options:
 - `--refresh` — rebuild metadata caches on launch.
 - `--version`, `--help` — standard CLI information.
 
-The System Control Center entry **Install → Packages** launches the same
+The System Control Center entry **Packages** launches the same
 command in Foot.
 
 ## Layout
@@ -240,7 +240,7 @@ TTL (APT: 6 h, Flatpak catalogue: 24 h, AppStream: source mtime).
 - System-scope Flatpak operations would require a working polkit agent; this
   installer uses the authorized user Flathub remote.
 - APT operations require sudo authentication in the terminal.
-- Walker/Elephant menus remain static; only the Install → Packages entry
+- Walker/Elephant menus remain static; only the Packages entry
   launches this TUI.
 - No update-all or autoremove shortcut is provided; each operation is explicit.
 

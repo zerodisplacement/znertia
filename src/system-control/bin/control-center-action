@@ -15,6 +15,12 @@ if [ "${1:-}" = '--confirm' ]; then
     shift
 fi
 action=${1:-}
+shift || true
+if [ "$#" -gt 0 ]; then
+    # Walker/Elephant may split an unquoted wallpaper value on spaces; rejoin
+    # every remaining argument so filenames like "The Dark Water.jpeg" work.
+    action="$action $*"
+fi
 
 open_text_file() {
     path=$1
@@ -139,7 +145,7 @@ case "$action" in
     control-center)
         exec "$SCRIPT_DIR/open-control-center"
         ;;
-    theme:nord|theme:everforest)
+    theme:nord|theme:everforest|theme:darknight)
         exec "$THEME_ENGINE" set "${action#theme:}"
         ;;
     wallpaper:*)
@@ -233,10 +239,18 @@ case "$action" in
         open_text_file "$CONFIG_HOME/elephant/menus/control-center.toml"
         ;;
     doc:theme-system)
-        open_text_file "$THEME_SYSTEM_ROOT/README.md"
+        if [ -f "$THEME_SYSTEM_ROOT/README.md" ]; then
+            open_text_file "$THEME_SYSTEM_ROOT/README.md"
+        else
+            open_text_file "$THEME_CONFIG_ROOT/README.md"
+        fi
         ;;
-    doc:migration)
-        open_text_file "$SYSTEM_CONTROL_ROOT/README.md"
+    doc:system-control|doc:migration)
+        if [ -f "$SYSTEM_CONTROL_ROOT/README.md" ]; then
+            open_text_file "$SYSTEM_CONTROL_ROOT/README.md"
+        else
+            open_text_file "$SCRIPT_DIR/../README.md"
+        fi
         ;;
     url:walker)
         open_link 'https://walkerlauncher.com/'

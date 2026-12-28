@@ -1,0 +1,10 @@
+#!/bin/sh
+# ZNERTIA ls: use eza's icon/grid layout in interactive terminals, while
+# keeping the standard ls behaviour for scripts, pipes and redirections.
+set -eu
+
+if [ -t 1 ] && [ -z "${ZNERTIA_LS_PLAIN:-}" ] && command -v eza >/dev/null 2>&1; then
+    exec eza --oneline --group-directories-first --icons=auto --color=auto "$@"
+fi
+
+exec /usr/bin/ls "$@"

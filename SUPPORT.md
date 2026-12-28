@@ -2,7 +2,7 @@
 
 ## Where to get help
 
-ZNERTIA 1.0 is a stable release. Support and bug reports use [GitHub Issues](https://github.com/zerodisplacement/znertia/issues).
+ZNERTIA 1.1 is the current stable release. Support and bug reports use [GitHub Issues](https://github.com/zerodisplacement/znertia/issues).
 
 Before opening an issue, check the documentation:
 

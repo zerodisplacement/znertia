@@ -24,7 +24,7 @@ value = "control-trigger"
 [[entries]]
 text = "Style"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.style.png"
-keywords = ["theme", "wallpaper", "appearance", "nord", "everforest"]
+keywords = ["theme", "wallpaper", "appearance", "nord", "everforest", "darknight"]
 submenu = "control-style"
 value = "control-style"
 

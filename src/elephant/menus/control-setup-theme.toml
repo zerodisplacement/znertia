@@ -23,6 +23,12 @@ keywords = ["everforest", "palette", "colors", "theme"]
 value = "config-file:theme-everforest"
 
 [[entries]]
+text = "Darknight palette"
+icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
+keywords = ["darknight", "vantablack", "monochrome", "black", "palette", "colors", "theme"]
+value = "config-file:theme-darknight"
+
+[[entries]]
 text = "Font registry"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.font.png"
 keywords = ["fonts", "typography", "registry", "toml"]

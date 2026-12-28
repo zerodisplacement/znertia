@@ -1,0 +1,27 @@
+#!/bin/sh
+# Nautilus keeps its configured palette CSS and reloads it live through the
+# scoped GTK4 CSS shim; other applications are untouched. Build the tiny shim
+# from the deployed source when needed (no extra build dependencies).
+shim_dir="{{HOME}}/.local/lib/znertia"
+shim="$shim_dir/libnautilus-live-css.so"
+src="{{CORE_HOME}}/theme-system/bin/nautilus-live-css.c"
+if [ ! -f "$src" ]; then
+    src="{{HOME}}/.config/theme-system/bin/nautilus-live-css.c"
+fi
+if [ -f "$src" ] && { [ ! -f "$shim" ] || [ "$src" -nt "$shim" ]; }; then
+    compiler=$(command -v cc || command -v gcc || true)
+    if [ -n "$compiler" ]; then
+        mkdir -p "$shim_dir"
+        tmp="$shim.tmp.$$"
+        if "$compiler" -shared -fPIC -O2 -o "$tmp" "$src" -ldl 2>/dev/null; then
+            chmod 0755 "$tmp"
+            mv -f "$tmp" "$shim"
+        else
+            rm -f "$tmp"
+        fi
+    fi
+fi
+if [ -f "$shim" ]; then
+    exec env -u GTK_THEME LD_PRELOAD="${LD_PRELOAD:+$LD_PRELOAD:}$shim" /usr/bin/nautilus "$@"
+fi
+exec env -u GTK_THEME /usr/bin/nautilus "$@"

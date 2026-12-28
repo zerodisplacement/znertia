@@ -13,12 +13,14 @@ class FakeScreen:
         self.width = width
         self.height = height
         self.grid = [[" "] * width for _ in range(height)]
+        self.attr_grid = [[0] * width for _ in range(height)]
 
     def getmaxyx(self) -> tuple[int, int]:
         return self.height, self.width
 
     def erase(self) -> None:
         self.grid = [[" "] * self.width for _ in range(self.height)]
+        self.attr_grid = [[0] * self.width for _ in range(self.height)]
 
     def bkgd(self, *_args: object) -> None:
         return None
@@ -26,12 +28,22 @@ class FakeScreen:
     def refresh(self) -> None:
         return None
 
-    def addstr(self, y: int, x: int, text: str, _attr: int = 0) -> None:
+    def addstr(self, y: int, x: int, text: str, attr: int = 0) -> None:
         if y < 0 or y >= self.height:
             return
         for offset, char in enumerate(text):
             if 0 <= x + offset < self.width:
                 self.grid[y][x + offset] = char
+                self.attr_grid[y][x + offset] = attr
+
+    def has_underline(self) -> bool:
+        import curses
+
+        return any(
+            bool(attr & curses.A_UNDERLINE)
+            for row in self.attr_grid
+            for attr in row
+        )
 
     def text(self) -> str:
         return "\n".join("".join(row).rstrip() for row in self.grid)
@@ -78,11 +90,15 @@ def sample_partitions(disk: DiskInfo) -> list[PartitionInfo]:
     ]
 
 
-def render(ui: InstallerUI, width: int = 100, height: int = 32) -> str:
+def render_screen(ui: InstallerUI, width: int = 100, height: int = 32) -> FakeScreen:
     screen = FakeScreen(width, height)
     ui.stdscr = screen
     ui.draw()
-    return screen.text()
+    return screen
+
+
+def render(ui: InstallerUI, width: int = 100, height: int = 32) -> str:
+    return render_screen(ui, width, height).text()
 
 
 class TuiRenderTests(unittest.TestCase):
@@ -91,12 +107,14 @@ class TuiRenderTests(unittest.TestCase):
         for width, height in ((100, 32), (80, 24), (54, 20)):
             with self.subTest(width=width, height=height):
                 text = render(ui, width, height)
-                self.assertIn("ZNERTIA", text)
-                self.assertIn("Install ZNERTIA", text)
+                self.assertIn("Install Znertia", text)
+                self.assertIn("Debian + Hyprland", text)
                 self.assertNotIn("┌", text)
                 self.assertNotIn("┐", text)
                 self.assertNotIn("│", text)
                 self.assertTrue(all(len(line) <= width for line in text.splitlines()))
+        for width, height in ((100, 32), (80, 24), (54, 20)):
+            self.assertFalse(render_screen(ui, width, height).has_underline())
         tiny = render(ui, 50, 18)
         self.assertIn("Resize terminal", tiny)
 
@@ -132,10 +150,10 @@ class TuiRenderTests(unittest.TestCase):
             ["disk", "editor"],
         )
         text = render(ui, 110, 32)
-        self.assertIn("ENTIRE DISK", text)
-        self.assertIn("PARTITIONING", text)
-        self.assertIn("cfdisk", text)
-        self.assertNotIn("RESIZE", text)
+        self.assertIn("Erases entire disk", text)
+        self.assertIn("Shrink a partition", text)
+        self.assertNotIn("ENTIRE DISK", text)
+        self.assertNotIn("PARTITIONING", text)
         self.assertIn("/dev/nvme0n1", text)
 
         ui.uefi_boot = False
@@ -406,13 +424,23 @@ class TuiRenderTests(unittest.TestCase):
         self.assertIn("ESP keep", text)
         self.assertIn("LAYOUT & BOOT", text)
         self.assertIn("/dev/nvme0n1p3", text)
-        self.assertIn("Type  ERASE /dev/nvme0n1p3  to confirm", text)
+        self.assertIn("Install Znertia", text)
+        self.assertNotIn("Type  ERASE", text)
+        self.assertNotIn("ZRAM", text)
+        self.assertNotIn("Swap", text)
         self.assertIn("Other partitions and existing boot entries are preserved.", text)
 
     def test_welcome_and_step_header_have_editorial_progress_rail(self) -> None:
         welcome = render(InstallerUI(), 100, 32)
-        self.assertIn("DEBIAN 13  ·  HYPRLAND  ·  OFFLINE INSTALLER", welcome)
-        self.assertIn("─", welcome)
+        self.assertIn("Debian + Hyprland", welcome)
+        self.assertIn("Install Znertia", welcome)
+        for removed in (
+            "Run compatibility checks",
+            "Try the live desktop",
+            "Network (optional)",
+            "Reboot",
+        ):
+            self.assertNotIn(removed, welcome)
         self.assertNotIn("┌", welcome)
         self.assertNotIn("│", welcome)
 
@@ -460,6 +488,95 @@ class TuiRenderTests(unittest.TestCase):
         progress_text2 = render(progress_ui, 100, 26)
         self.assertIn("2 / 8 steps", progress_text2)
         self.assertNotIn("2 / 3", progress_text2)
+
+
+    def test_features_screen_only_offers_luks(self) -> None:
+        ui = InstallerUI()
+        ui.screen = "features"
+        text = render(ui, 100, 32)
+        self.assertIn("Additional security", text)
+        self.assertIn("Disk encryption (LUKS)", text)
+        for removed in (
+            "RAID",
+            "Additional users",
+            "ZRAM",
+            "LUKS passphrase",
+            "snapshot rollback",
+        ):
+            self.assertNotIn(removed, text)
+        ui.luks_enabled = True
+        text = render(ui, 100, 32)
+        self.assertIn("Additional security", text)
+        self.assertIn("LUKS passphrase", text)
+        self.assertNotIn("RAID", text)
+        self.assertNotIn("ZRAM", text)
+        self.assertFalse(render_screen(ui, 100, 32).has_underline())
+
+    def test_root_filesystem_is_fixed_btrfs_with_no_picker(self) -> None:
+        ui = InstallerUI()
+        ui.screen = "account"
+        ui.field_index = 6  # Root filesystem row
+        text = render(ui, 100, 32)
+        self.assertIn("Root filesystem   btrfs", text)
+        self.assertNotIn("Root filesystem   btrfs  ›", text)
+        ui.handle_key("\n")
+        self.assertEqual(ui.screen, "account")
+        self.assertEqual(ui.field_index, 7)
+        self.assertEqual(ui.form["root_filesystem"], "btrfs")
+        ui.field_index = 6
+        ui.handle_key("x")
+        ui.handle_key("\x7f")
+        ui.handle_key("\x15")
+        self.assertEqual(ui.form["root_filesystem"], "btrfs")
+        self.assertEqual(
+            [value for value, _ in ui._picker_options_for("root_filesystem")],
+            ["btrfs"],
+        )
+
+    def test_account_screen_has_no_explanatory_underlines_or_help_copy(self) -> None:
+        ui = InstallerUI()
+        ui.screen = "account"
+        screen = render_screen(ui, 100, 32)
+        text = screen.text()
+        self.assertIn("> Full name", text)
+        self.assertNotIn("Names and regional defaults", text)
+        self.assertNotIn("Enter chooses timezone", text)
+        self.assertFalse(screen.has_underline())
+
+    def test_confirm_enter_starts_install_without_phrase_typing(self) -> None:
+        ui = InstallerUI()
+        ui.screen = "confirm"
+        with mock.patch.object(ui, "_start_install") as start_install:
+            ui.handle_key("\n")
+            start_install.assert_called_once_with()
+        screen = render_screen(ui, 100, 32)
+        self.assertIn("Install Znertia", screen.text())
+        self.assertFalse(screen.has_underline())
+
+    def test_complete_screen_is_minimal_with_only_reboot(self) -> None:
+        ui = InstallerUI()
+        ui.screen = "complete"
+        text = render(ui, 100, 32)
+        self.assertIn("Installation complete", text)
+        self.assertIn("ZNERTIA is ready to boot", text)
+        self.assertIn("Reboot", text)
+        for removed in (
+            "Try the live desktop",
+            "Installed to",
+            "Remove the installation media",
+            "ZRAM",
+            "Elapsed",
+        ):
+            self.assertNotIn(removed, text)
+        self.assertFalse(render_screen(ui, 100, 32).has_underline())
+
+    def test_progress_step_has_no_underline(self) -> None:
+        ui = InstallerUI()
+        ui.screen = "progress"
+        ui.progress_steps = [("partition", "Preparing target")]
+        screen = render_screen(ui, 100, 26)
+        self.assertNotIn("Try the live desktop", screen.text())
+        self.assertFalse(screen.has_underline())
 
 
 if __name__ == "__main__":

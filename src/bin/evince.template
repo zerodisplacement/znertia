@@ -1,0 +1,9 @@
+#!/bin/sh
+# Evince stays on its stock system GTK/libhandy appearance and ignores ZNERTIA
+# theme palettes. Use an isolated config home without themed gtk-3.0/gtk.css,
+# while sharing dconf and file-chooser bookmarks.
+stage="{{HOME}}/.local/share/znertia/gt-stock-config"
+mkdir -p "$stage/gtk-3.0"
+ln -sfn "{{HOME}}/.config/dconf" "$stage/dconf"
+[ -e "{{HOME}}/.config/gtk-3.0/bookmarks" ] && ln -sfn "{{HOME}}/.config/gtk-3.0/bookmarks" "$stage/gtk-3.0/bookmarks"
+exec env -u GTK_THEME XDG_CONFIG_HOME="$stage" /usr/bin/evince "$@"

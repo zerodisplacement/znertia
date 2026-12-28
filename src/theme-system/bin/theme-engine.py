@@ -52,7 +52,7 @@ SWAYOSD_SERVICE = "swayosd-server.service"
 MENU_REFRESH_UNIT_PREFIX = "theme-menu-refresh"
 WAYBAR_UNIT_PREFIX = "znertia-waybar"
 
-ALLOWED_THEMES = ("nord", "everforest")
+ALLOWED_THEMES = ("nord", "everforest", "darknight")
 
 EXPECTED_SCHEMA: dict[str, set[str]] = {
     "background": {"primary", "secondary", "tertiary"},
@@ -133,6 +133,8 @@ KNOWN_WALLPAPERS = {
     str(HOME / "Downloads/forest.webp"),
     str(HOME / "Downloads/Silent Hill 2.jpg"),
     str(HOME / "Downloads/everforest/Silent Hill 2.jpg"),
+    str(HOME / "Downloads/themes/darknight/The Creation of Adam.jpg"),
+    str(HOME / "Downloads/themes/darknight/The Dark Water.jpeg"),
     str(WALLPAPER_LINK),
 }
 
@@ -394,6 +396,16 @@ def load_font_registry() -> dict[str, Any]:
         size = entry["size"]
         if isinstance(size, bool) or not isinstance(size, int) or size < 6 or size > 72:
             raise ThemeError(f"{path}: font '{font_id}'.size must be an integer 6..72")
+        scale = entry.get("waybar_scale", 1.0)
+        if (
+            isinstance(scale, bool)
+            or not isinstance(scale, (int, float))
+            or scale < 0.5
+            or scale > 1.0
+        ):
+            raise ThemeError(
+                f"{path}: font '{font_id}'.waybar_scale must be a number 0.5..1.0"
+            )
 
     default = meta.get("default")
     if default not in fonts:
@@ -420,6 +432,11 @@ def font_tokens(font_id: str, registry: dict[str, Any]) -> dict[str, str]:
     """Resolve one font definition into every token templates may use."""
     entry = registry["fonts"][font_id]
     size = int(entry["size"])
+    scale = float(entry.get("waybar_scale", 1.0))
+
+    def waybar_px(base: int) -> str:
+        return f"{max(1, int(round(base * scale)))}px"
+
     return {
         "font.family": str(entry["family"]),
         "font.mono": str(entry["mono"]),
@@ -428,19 +445,35 @@ def font_tokens(font_id: str, registry: dict[str, Any]) -> dict[str, str]:
         "font.pango": f"{entry['family']} {size}",
         "font.mono-pango": f"{entry['mono']} {size}",
         "font.foot": f"{entry['mono']}:size={size}",
-        "font.menu-entries": font_menu_entries(registry),
+        "font.waybar-size-launcher": waybar_px(23),
+        "font.waybar-size-network": waybar_px(25),
+        "font.waybar-size-network-ethernet": waybar_px(23),
+        "font.waybar-size-network-disconnected": waybar_px(24),
+        "font.waybar-size-bluetooth": waybar_px(16),
+        "font.waybar-size-bluetooth-connected": waybar_px(20),
+        "font.waybar-size-bluetooth-disabled": waybar_px(18),
+        "font.waybar-size-audio": waybar_px(16),
+        "font.waybar-size-audio-medium": waybar_px(19),
+        "font.waybar-size-audio-high": waybar_px(23),
+        "font.waybar-size-audio-muted": waybar_px(22),
+        "font.waybar-size-battery": waybar_px(16),
+        "font.menu-entries": font_menu_entries(registry, font_id),
     }
 
 
-def font_menu_entries(registry: dict[str, Any]) -> str:
+def font_menu_entries(
+    registry: dict[str, Any], active_font: str | None = None
+) -> str:
     """Render Elephant entries for every registered font."""
     icon = GENERATED_ROOT / "icons/current/menu.font.png"
     blocks: list[str] = []
     for font_id in sorted(registry["fonts"]):
         label = json.dumps(str(registry["fonts"][font_id]["label"]))
+        state_line = 'state = ["active"]\n' if font_id == active_font else ""
         blocks.append(
             "[[entries]]\n"
             f"text = {label}\n"
+            f"{state_line}"
             f"icon = {json.dumps(str(icon))}\n"
             f"keywords = {json.dumps(['font', 'typography', font_id])}\n"
             "async = \"$HOME/.local/share/znertia/system-control/bin/control-center-status "
@@ -543,7 +576,7 @@ def active_wallpaper_path(theme: str) -> pathlib.Path:
 
 
 def theme_label(theme: str) -> str:
-    return {"nord": "Nord", "everforest": "Everforest"}.get(theme, theme)
+    return {"nord": "Nord", "everforest": "Everforest", "darknight": "Darknight"}.get(theme, theme)
 
 
 def wallpaper_display_name(name: str) -> str:
@@ -554,13 +587,17 @@ def wallpaper_display_name(name: str) -> str:
 def wallpaper_menu_entries(theme: str) -> str:
     """Render only the active theme's curated wallpapers into Elephant entries."""
     icon = GENERATED_ROOT / "icons/current/menu.wallpaper.png"
+    selected = read_wallpaper_selections().get(theme, "")
+    selected_name = selected.split("/", 1)[-1] if selected else ""
     blocks: list[str] = []
     for name in list_wallpapers(theme):
         label = wallpaper_display_name(name)
         value = f"wallpaper:{theme}:{name}"
+        state_line = 'state = ["active"]\n' if name == selected_name else ""
         blocks.append(
             "[[entries]]\n"
             f"text = {json.dumps(label)}\n"
+            f"{state_line}"
             f"icon = {json.dumps(str(icon))}\n"
             f"keywords = {json.dumps(['wallpaper', 'background', theme, name])}\n"
             "async = \"$HOME/.local/share/znertia/system-control/bin/control-center-status "
@@ -1123,7 +1160,7 @@ def create_backup(previous_theme: str | None, *, fast_icons: bool = False) -> di
         generated = [
             path
             for path in generated
-            if not (path.parent.name in {"nord", "everforest"} and path.suffix == ".png")
+            if not (path.parent.name in ALLOWED_THEMES and path.suffix == ".png")
         ]
     paths.extend(generated)
     paths.extend(LIVE_SYMLINKS)
@@ -1332,6 +1369,192 @@ def reload_waybar_style() -> None:
             pass
 
 
+TERMINAL_COMMS = frozenset(
+    {
+        "foot",
+        "footclient",
+        "kitty",
+        "alacritty",
+        "wezterm",
+        "wezterm-gui",
+        "xterm",
+        "kgx",
+        "gnome-terminal-server",
+        "konsole",
+        "tilix",
+    }
+)
+
+
+def _process_table(proc_root: pathlib.Path) -> tuple[set[int], dict[int, int]]:
+    """Return terminal PID candidates and child map from /proc."""
+    terminals: set[int] = set()
+    children: dict[int, int] = {}
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            pid = int(entry.name)
+            comm = (entry / "comm").read_text(encoding="utf-8").strip()
+            stat = (entry / "stat").read_text(encoding="utf-8")
+            # /proc/<pid>/stat: pid (comm) state ppid ...; comm may contain spaces.
+            ppid = int(stat.rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        children[pid] = ppid
+        if comm in TERMINAL_COMMS:
+            terminals.add(pid)
+    return terminals, children
+
+
+def terminal_ptys(proc_root: pathlib.Path = pathlib.Path("/proc")) -> list[str]:
+    """Slave PTY paths of running terminal processes and their descendants."""
+    terminals, parents = _process_table(proc_root)
+    descendants: set[int] = set(terminals)
+    changed = True
+    while changed:
+        changed = False
+        for pid, ppid in parents.items():
+            if ppid in descendants and pid not in descendants:
+                descendants.add(pid)
+                changed = True
+    ptys: set[str] = set()
+    for pid in descendants:
+        for fd in ("0", "1", "2"):
+            try:
+                target = os.readlink(proc_root / str(pid) / "fd" / fd)
+            except OSError:
+                continue
+            match = re.fullmatch(r"/dev/pts/[0-9]+", target)
+            if match:
+                ptys.add(target)
+    return sorted(ptys)
+
+
+def opencode_tui_pids(proc_root: pathlib.Path = pathlib.Path("/proc")) -> list[int]:
+    """OpenCode TUI PIDs attached to a detected terminal's slave PTY."""
+    terminals, parents = _process_table(proc_root)
+    descendants: set[int] = set(terminals)
+    changed = True
+    while changed:
+        changed = False
+        for pid, ppid in parents.items():
+            if ppid in descendants and pid not in descendants:
+                descendants.add(pid)
+                changed = True
+
+    result: set[int] = set()
+    for pid in descendants:
+        try:
+            comm = (proc_root / str(pid) / "comm").read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if comm != "opencode":
+            continue
+        for fd in ("0", "1", "2"):
+            try:
+                target = os.readlink(proc_root / str(pid) / "fd" / fd)
+            except OSError:
+                continue
+            if re.fullmatch(r"/dev/pts/[0-9]+", target):
+                result.add(pid)
+                break
+    return sorted(result)
+
+
+def opencode_uses_system_theme() -> bool:
+    """Whether OpenCode is configured to derive its TUI theme from the terminal."""
+    opencode_config_dir = os.environ.get("OPENCODE_CONFIG_DIR")
+    xdg_config_home = os.environ.get("XDG_CONFIG_HOME")
+    if opencode_config_dir:
+        config_root = pathlib.Path(opencode_config_dir)
+    elif xdg_config_home:
+        config_root = pathlib.Path(xdg_config_home) / "opencode"
+    else:
+        config_root = HOME / ".config" / "opencode"
+    config = config_root / "cli.json"
+    try:
+        document = json.loads(config.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(document, dict):
+        return False
+    theme = document.get("theme", {})
+    return isinstance(theme, dict) and theme.get("name") == "system"
+
+
+def _xparse_color(value: str) -> str:
+    text = value.lstrip("#")
+    if len(text) != 6:
+        return "rgb:ffff/ffff/ffff"
+    r, g, b = text[0:2], text[2:4], text[4:6]
+    return f"rgb:{r}{r}/{g}{g}/{b}{b}"
+
+
+def foot_osc_payload(palette: dict[str, dict[str, str]]) -> bytes:
+    """OSC 4/10/11/12/17/19 palette update for running Foot terminals."""
+    bg = palette["background"]["primary"]
+    fg = palette["foreground"]["primary"]
+    ansi = (
+        bg,
+        palette["status"]["error"],
+        palette["status"]["success"],
+        palette["status"]["warning"],
+        palette["status"]["info"],
+        palette["accent"]["secondary"],
+        palette["accent"]["primary"],
+        palette["foreground"]["primary"],
+        palette["background"]["tertiary"],
+        palette["status"]["error"],
+        palette["status"]["success"],
+        palette["status"]["warning"],
+        palette["border"]["active"],
+        palette["accent"]["secondary"],
+        palette["accent"]["primary"],
+        palette["foreground"]["secondary"],
+    )
+    st = "\x1b\\"
+    parts = [f"\x1b]4;{index};{_xparse_color(value)}{st}" for index, value in enumerate(ansi)]
+    parts.extend(
+        [
+            f"\x1b]10;{_xparse_color(fg)}{st}",
+            f"\x1b]11;{_xparse_color(bg)}{st}",
+            f"\x1b]12;{_xparse_color(fg)}{st}",
+            f"\x1b]17;{_xparse_color(palette['selection']['background'])}{st}",
+            f"\x1b]19;{_xparse_color(palette['selection']['foreground'])}{st}",
+        ]
+    )
+    return "".join(parts).encode("ascii")
+
+
+def sync_running_terminals(palette: dict[str, dict[str, str]] | None = None) -> None:
+    """Push the active palette into already-running terminal windows via OSC."""
+    if palette is None:
+        theme = read_theme_id() or "nord"
+        palette = load_palette(theme)["palette"]
+    payload = foot_osc_payload(palette)
+    for pty in terminal_ptys():
+        try:
+            fd = os.open(pty, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        try:
+            os.write(fd, payload)
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
+    # OpenCode's `system` theme caches the palette queried from its terminal.
+    # SIGUSR2 asks its TUI to re-query and repaint; scope it to an OpenCode
+    # process attached to a terminal PTY so background servers are untouched.
+    if opencode_uses_system_theme():
+        for pid in opencode_tui_pids():
+            try:
+                os.kill(pid, signal.SIGUSR2)
+            except ProcessLookupError:
+                pass
+
+
 def restart_walker() -> None:
     """Walker 2.17 has no CSS file monitor; its service owns the loaded style."""
     if systemctl_user("cat", WALKER_SERVICE, check=False).returncode != 0:
@@ -1348,6 +1571,29 @@ def restart_swayosd() -> None:
     result = systemctl_user("restart", SWAYOSD_SERVICE, check=False, timeout=15)
     if result.returncode != 0:
         raise ThemeError(f"failed to restart {SWAYOSD_SERVICE}")
+
+
+def sync_static_menu_state(menu_file: str, active_value: str) -> bool:
+    """Mark the active entry in a static Elephant menu TOML with state=["active"]."""
+    candidates = (
+        CORE_ROOT / "system-control/bin/control-center-menu-state",
+        CONFIG_HOME / "system-control/bin/control-center-menu-state",
+        HOME / ".config/system-control/bin/control-center-menu-state",
+    )
+    helper = next((path for path in candidates if path.is_file()), None)
+    if helper is None:
+        return False
+    result = run(
+        [str(helper), menu_file, active_value],
+        check=False,
+        timeout=10,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        if detail:
+            print(f"theme-engine: warning: menu state sync failed: {detail}", file=sys.stderr)
+        return False
+    return True
 
 
 def schedule_menu_refresh() -> None:
@@ -1464,6 +1710,7 @@ def refresh_applications() -> list[str]:
         ("mako", reload_mako),
         ("waybar", reload_waybar_style),
         ("swayosd", restart_swayosd),
+        ("terminals", lambda: sync_running_terminals()),
     ):
         try:
             action()
@@ -1586,6 +1833,7 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
     active_wallpaper = current_wallpaper
     changed: list[str] = []
     menu_warnings: list[str] = []
+    theme_menu_synced = False
 
     try:
         changed = write_changed(rendered)
@@ -1598,8 +1846,10 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
         reload_mako()
         reload_waybar_style()
         restart_swayosd()
+        sync_running_terminals(doc["palette"])
 
         atomic_write(STATE_CURRENT, theme + "\n")
+        theme_menu_synced = sync_static_menu_state("theme-selector.toml", f"theme:{theme}")
         registry = load_font_registry()
         font_id = active_font_id(registry)
         last_apply = {
@@ -1648,7 +1898,7 @@ def cmd_set(theme: str, *, force: bool = False) -> int:
     # Elephant loads static TOML menus once at startup. When a theme switch
     # rewrites the active-theme wallpaper selector, restart the provider after
     # this action exits so the live menu is not stuck on the old theme.
-    if "elephant/wallpaper-selector.toml" in changed:
+    if "elephant/wallpaper-selector.toml" in changed or theme_menu_synced:
         try:
             schedule_menu_refresh()
         except Exception as exc:
@@ -1690,8 +1940,7 @@ def cmd_font_status(font_id: str) -> int:
     if font_id not in registry["fonts"]:
         raise ThemeError(f"unknown font '{font_id}'")
     label = registry["fonts"][font_id]["label"]
-    suffix = " - active" if active_font_id(registry) == font_id else ""
-    print(f"{label}{suffix}")
+    print(label)
     return 0
 
 
@@ -1812,8 +2061,10 @@ def cmd_wallpaper_set(theme: str, name: str) -> int:
 
     backup = create_backup(previous_theme=theme, fast_icons=True)
     current_wallpaper = backup.get("wallpaper") or read_wallpaper_state() or None
+    wallpaper_menu_changed: list[str] = []
     try:
         write_wallpaper_selections(selections)
+        wallpaper_menu_changed = write_changed(render_all(theme))
         wallpaper = apply_wallpaper(theme, current_wallpaper)
         last_apply = read_json(STATE_LAST_APPLY)
         last_apply["backup_id"] = backup["backup_id"]
@@ -1841,6 +2092,11 @@ def cmd_wallpaper_set(theme: str, name: str) -> int:
         )
         raise ThemeError(message) from exc
 
+    if "elephant/wallpaper-selector.toml" in wallpaper_menu_changed:
+        try:
+            schedule_menu_refresh()
+        except Exception as exc:
+            print(f"Menu refresh warnings: {exc}", file=sys.stderr)
     print(f"Wallpaper set to {theme_label(theme)} / {name}.")
     print(f"Backup: {BACKUPS_ROOT / backup['backup_id']}")
     return 0

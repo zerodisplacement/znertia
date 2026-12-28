@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -30,7 +31,10 @@ from pathlib import Path
 from typing import Sequence
 
 MODES = ("full", "region", "window", "annotate")
+INTERACTIVE_MODES = ("region", "annotate")
 _SAFE_STAMP = re.compile(r"[^A-Za-z0-9._-]+")
+_ACTIVE_CHILD: subprocess.Popen[str] | None = None
+_TOGGLE_CANCELLED = False
 
 
 class ScreenshotError(RuntimeError):
@@ -39,6 +43,112 @@ class ScreenshotError(RuntimeError):
 
 class ScreenshotCancelled(RuntimeError):
     """The user cancelled region selection or annotation."""
+
+
+def selector_lock_path() -> Path:
+    runtime = _env_value("XDG_RUNTIME_DIR")
+    base = Path(runtime) if runtime else Path(tempfile.gettempdir())
+    return base / f"znertia-screenshot-{os.getuid()}.lock"
+
+
+def _read_lock_pid(path: Path) -> int | None:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        pid = payload.get("pid")
+        if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0:
+            return pid
+    except (OSError, ValueError, json.JSONDecodeError):
+        pass
+    return None
+
+
+def _is_screenshot_process(pid: int) -> bool:
+    try:
+        raw = (Path("/proc") / str(pid) / "cmdline").read_bytes()
+    except OSError:
+        return False
+    args = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+    return any(Path(arg).name == "znertia-screenshot" for arg in args)
+
+
+def acquire_selector_lock(mode: str) -> Path | None:
+    """Return our lock path, or None when this click cancelled an active selector."""
+    path = selector_lock_path()
+    for _ in range(2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            pid = _read_lock_pid(path)
+            if pid and pid != os.getpid() and _is_screenshot_process(pid):
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                return None
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            continue
+        except OSError as exc:
+            raise ScreenshotError(f"could not create selector lock: {exc}") from exc
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump({"pid": os.getpid(), "mode": mode}, handle)
+        return path
+    return None
+
+
+def release_selector_lock(path: Path | None) -> None:
+    if path is None:
+        return
+    if _read_lock_pid(path) == os.getpid():
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _cancel_active_child() -> None:
+    proc = _ACTIVE_CHILD
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+
+def _handle_toggle_signal(signum: int, frame: object) -> None:
+    del signum, frame
+    global _TOGGLE_CANCELLED
+    _TOGGLE_CANCELLED = True
+    _cancel_active_child()
+
+
+def _run_captured_child(
+    command: Sequence[str], *, stdin: object = None
+) -> tuple[int, str, str]:
+    """Run an interactive child while allowing the toggle handler to stop it."""
+    global _ACTIVE_CHILD
+    if _TOGGLE_CANCELLED:
+        raise ScreenshotCancelled()
+    try:
+        proc = subprocess.Popen(
+            list(command),
+            stdin=stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except OSError as exc:
+        raise ScreenshotError(f"could not run {Path(command[0]).name}: {exc}") from exc
+    _ACTIVE_CHILD = proc
+    try:
+        stdout, stderr = proc.communicate()
+    finally:
+        _ACTIVE_CHILD = None
+    if _TOGGLE_CANCELLED:
+        raise ScreenshotCancelled()
+    return proc.returncode, stdout, stderr
 
 
 def _env_value(name: str) -> str | None:
@@ -241,28 +351,21 @@ def _run_grim(grim: str, destination: Path, geometry: str | None = None) -> None
 def select_region(slurp: str) -> str:
     # slurp parses non-TTY stdin as predefined selection boxes. Menu launchers
     # (Elephant) pipe entry values to actions, so never let slurp inherit stdin.
-    try:
-        result = subprocess.run(
-            [slurp],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError as exc:
-        raise ScreenshotError(f"could not run slurp: {exc}") from exc
-    geometry = result.stdout.strip()
-    if result.returncode == 0 and geometry:
+    returncode, stdout, stderr = _run_captured_child(
+        [slurp], stdin=subprocess.DEVNULL
+    )
+    geometry = stdout.strip()
+    if returncode == 0 and geometry:
         return geometry.splitlines()[0].strip()
-    detail = result.stderr.strip()
+    detail = stderr.strip()
     if (
         "selection cancelled" in detail
-        or (result.returncode == 0 and not geometry)
-        or (result.returncode == 1 and not detail)
+        or (returncode == 0 and not geometry)
+        or (returncode == 1 and not detail)
     ):
         raise ScreenshotCancelled()
     if not detail:
-        detail = f"exit code {result.returncode}"
+        detail = f"exit code {returncode}"
     raise ScreenshotError(f"slurp failed: {detail}")
 
 
@@ -344,15 +447,10 @@ def _annotate(
             "save-to-file",
             "--disable-notifications",
         ]
-        try:
-            result = subprocess.run(
-                command, capture_output=True, text=True, check=False
-            )
-        except OSError as exc:
-            raise ScreenshotError(f"could not run satty: {exc}") from exc
-        if result.returncode != 0:
-            detail = (result.stderr or result.stdout).strip()
-            raise ScreenshotError(f"satty failed: {detail or result.returncode}")
+        returncode, stdout, stderr = _run_captured_child(command)
+        if returncode != 0:
+            detail = (stderr or stdout).strip()
+            raise ScreenshotError(f"satty failed: {detail or returncode}")
         if not annotated.is_file() or annotated.stat().st_size == 0:
             raise ScreenshotCancelled()
         return publish_capture(annotated, directory, mode, stamp)
@@ -407,35 +505,60 @@ def capture(mode: str, directory: Path, stamp: str) -> Path:
 
 
 def run(mode: str) -> int:
-    stamp = _timestamp()
-    directory = screenshot_dir()
-    try:
-        path = capture(mode, directory, stamp)
-    except ScreenshotCancelled:
-        log_action(f"screenshot {mode}: cancelled")
-        notify("Screenshot cancelled", "No image was saved", urgency="low")
-        return 0
-    except ScreenshotError as exc:
-        log_action(f"screenshot {mode}: failed ({exc})")
-        notify("Screenshot failed", str(exc))
-        return 1
-    except OSError as exc:
-        message = f"could not save screenshot: {exc}"
-        log_action(f"screenshot {mode}: failed ({message})")
-        notify("Screenshot failed", message)
-        return 1
+    global _ACTIVE_CHILD, _TOGGLE_CANCELLED
+    _ACTIVE_CHILD = None
+    _TOGGLE_CANCELLED = False
+    lock_path: Path | None = None
+    previous_term = None
+    if mode in INTERACTIVE_MODES:
+        previous_term = signal.signal(signal.SIGTERM, _handle_toggle_signal)
+        try:
+            lock_path = acquire_selector_lock(mode)
+        except ScreenshotError as exc:
+            signal.signal(signal.SIGTERM, previous_term)
+            log_action(f"screenshot {mode}: failed ({exc})")
+            notify("Screenshot failed", str(exc))
+            return 1
+        if lock_path is None:
+            if previous_term is not None:
+                signal.signal(signal.SIGTERM, previous_term)
+            log_action(f"screenshot {mode}: cancelled by toggle")
+            return 0
 
-    # Notify as soon as the file is saved; clipboard copy is best-effort and
-    # must never delay the confirmation.
-    notify("Screenshot saved", display_location(directory))
-    copied, clipboard_detail = copy_to_clipboard(path)
-    if copied:
-        log_action(f"screenshot {mode}: saved {path} (clipboard yes)")
-    else:
-        log_action(
-            f"screenshot {mode}: saved {path} (clipboard no: {clipboard_detail})"
-        )
-    return 0
+    try:
+        stamp = _timestamp()
+        directory = screenshot_dir()
+        try:
+            path = capture(mode, directory, stamp)
+        except ScreenshotCancelled:
+            log_action(f"screenshot {mode}: cancelled")
+            notify("Screenshot cancelled", "No image was saved", urgency="low")
+            return 0
+        except ScreenshotError as exc:
+            log_action(f"screenshot {mode}: failed ({exc})")
+            notify("Screenshot failed", str(exc))
+            return 1
+        except OSError as exc:
+            message = f"could not save screenshot: {exc}"
+            log_action(f"screenshot {mode}: failed ({message})")
+            notify("Screenshot failed", message)
+            return 1
+
+        # Notify as soon as the file is saved; clipboard copy is best-effort and
+        # must never delay the confirmation.
+        notify("Screenshot saved", display_location(directory))
+        copied, clipboard_detail = copy_to_clipboard(path)
+        if copied:
+            log_action(f"screenshot {mode}: saved {path} (clipboard yes)")
+        else:
+            log_action(
+                f"screenshot {mode}: saved {path} (clipboard no: {clipboard_detail})"
+            )
+        return 0
+    finally:
+        release_selector_lock(lock_path)
+        if previous_term is not None:
+            signal.signal(signal.SIGTERM, previous_term)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

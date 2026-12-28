@@ -5,6 +5,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
+KillMode=process
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.local/share/znertia/system-control/bin/graphical-env %h/.local/bin/elephant
 Restart=on-failure

@@ -12,9 +12,12 @@ The implementation is lightweight: one Python standard-library engine, one compa
 │   ├── nord/
 │   │   ├── colors.toml
 │   │   └── wallpapers/{Mountains.jpeg,Lake.png,Earth.png}
-│   └── everforest/
+│   ├── everforest/
+│   │   ├── colors.toml
+│   │   └── wallpapers/{Silent-Hill-2.jpg,Tree-Tops.jpg}
+│   └── darknight/
 │       ├── colors.toml
-│       └── wallpapers/{Silent-Hill-2.jpg,Tree-Tops.jpg}
+│       └── wallpapers/{The Creation of Adam.jpg,The Dark Water.jpeg}
 ├── templates/
 │   ├── elephant/wallpaper-selector.toml.template
 │   ├── hyprland/colors.conf.template
@@ -48,8 +51,9 @@ The implementation is lightweight: one Python standard-library engine, one compa
 │   ├── icons/
 │   │   ├── nord/<semantic-id>.png
 │   │   ├── everforest/<semantic-id>.png
+│   │   ├── darknight/<semantic-id>.png
 │   │   ├── manifest.json
-│   │   └── current -> nord|everforest
+│   │   └── current -> nord|everforest|darknight
 │   └── gtk/
 │       ├── gtk-3.css
 │       ├── gtk-4.css
@@ -88,6 +92,8 @@ The implementation is lightweight: one Python standard-library engine, one compa
 | `themes/nord/wallpapers/` | source assets | Nord-owned curated images (`Mountains.jpeg`, `Lake.png`, `Earth.png`). |
 | `themes/everforest/colors.toml` | source palette | Everforest dark/medium palette by sainnhe (MIT License) mapped to the shared semantic schema, with theme-relative wallpaper metadata. |
 | `themes/everforest/wallpapers/` | source assets | Bundled theme wallpaper images (`Silent-Hill-2.jpg`, `Tree-Tops.jpg`); provenance and redistribution licences are not established by this repository. |
+| `themes/darknight/colors.toml` | source palette | Darknight Vantablack monochrome palette by Bjarne Oeverli (MIT License) mapped to the shared semantic schema, with theme-relative wallpaper metadata. |
+| `themes/darknight/wallpapers/` | source assets | Bundled Darknight wallpaper images (`The Creation of Adam.jpg`, `The Dark Water.jpeg`). |
 | `templates/hyprland/colors.conf.template` | template | Focused colour-only include for Hyprland; avoids replacing the main config. |
 | `templates/hyprlock/hyprlock.conf.template` | template | Hyprlock 0.9.6 lock screen, palette/wallpaper/font driven. |
 | `templates/waybar/style.css.template` | template | Waybar GTK CSS for background, text, workspaces, modules, borders and tooltips. |
@@ -111,8 +117,9 @@ The implementation is lightweight: one Python standard-library engine, one compa
 | `icons/bin/iconctl` | runtime | Public CLI for validation, rendering, resolution and menu application. |
 | `icons/bin/icon_renderer.py` | runtime | Palette-driven SVG tinting, PNG rasterization, atomic writes and manifest handling. |
 | `icons/LICENSES/` | documentation | Upstream ISC, Feather MIT, and Hyprland logo notices. |
-| `icons/README.md` | documentation | Architecture, provenance, registry contract, consumers, theming and validation. |
+| `docs/engineering/icons.md` | documentation | Architecture, provenance, registry contract, consumers, theming and validation. |
 | `bin/theme-engine.py` | runtime | Renderer, validator, atomic writer, state manager, backup/rollback manager, app reload coordinator, static menu refresh, wallpaper controller, icon orchestration hook. |
+| `bin/nautilus-live-css.c` | runtime source | Scoped LD_PRELOAD GTK4 CSS reload shim for Nautilus only; compiled to `~/.local/lib/znertia/libnautilus-live-css.so`. |
 | `bin/theme-selector` | runtime | Compatibility wrapper delegating to Walker's native theme-selector menu. |
 | `README.md` | documentation | Architecture, usage, palette sources, integration status, wallpaper, rollback and limitations. |
 | `MANIFEST.md` | documentation | This inventory. |
@@ -124,6 +131,7 @@ The implementation is lightweight: one Python standard-library engine, one compa
 |---|---|---|
 | Nord | Official Nord colours | `themes/nord/wallpapers/Mountains.jpeg` |
 | Everforest | Everforest dark/medium palette by sainnhe (MIT License), https://github.com/sainnhe/everforest | `themes/everforest/wallpapers/Silent-Hill-2.jpg` |
+| Darknight | Vantablack monochrome palette by Bjarne Oeverli (MIT License), https://github.com/bjarneo/vantablack.nvim | `themes/darknight/wallpapers/The Dark Water.jpeg` |
 
 Everforest uses the upstream dark/medium palette values: `#2D353B` background, `#D3C6AA` foreground, `#7FBBB3` blue accent, `#3D484D` selection, `#475258` inactive border, and the Everforest red/yellow/green/aqua status colours. No colours were invented by ZNERTIA; see `third_party/licenses/everforest-MIT.txt`.
 
@@ -159,7 +167,7 @@ These are derived and must never be edited by hand. Each is rendered from its ma
 | `state/current-theme` | Currently selected theme id. |
 | `state/last-apply.json` | Last successful apply, backup id, generated files, live links, gsettings and wallpaper. |
 | `state/wallpaper.json` | Managed swaybg PID, stable wallpaper path, resolved image name and theme. |
-| `state/wallpapers.json` | Per-theme wallpaper choices; one remembered image for Nord and one for Everforest. |
+| `state/wallpapers.json` | Per-theme wallpaper choices; one remembered image for each of Nord, Everforest, and Darknight. |
 
 ## Backups
 

@@ -80,43 +80,43 @@ tooltip label {
  * the modules read as the same visual weight in the bar. */
 #custom-launcher,
 #cpu {
-  font-size: 23px;
+  font-size: {{ font.waybar-size-launcher }};
 }
 #custom-network {
-  font-size: 27px;
+  font-size: {{ font.waybar-size-network }};
 }
 #custom-network.ethernet {
-  font-size: 24px;
+  font-size: {{ font.waybar-size-network-ethernet }};
 }
 #custom-network.disconnected {
-  font-size: 26px;
+  font-size: {{ font.waybar-size-network-disconnected }};
 }
 #bluetooth {
-  font-size: 16px;
+  font-size: {{ font.waybar-size-bluetooth }};
 }
 #bluetooth.connected {
-  font-size: 20px;
+  font-size: {{ font.waybar-size-bluetooth-connected }};
 }
 #bluetooth.disabled,
 #bluetooth.off {
-  font-size: 18px;
+  font-size: {{ font.waybar-size-bluetooth-disabled }};
 }
 #custom-audio {
-  font-size: 16px;
+  font-size: {{ font.waybar-size-audio }};
 }
 #custom-audio.medium {
-  font-size: 19px;
+  font-size: {{ font.waybar-size-audio-medium }};
 }
 #custom-audio.high {
-  font-size: 23px;
+  font-size: {{ font.waybar-size-audio-high }};
 }
 #custom-audio.muted {
-  font-size: 22px;
+  font-size: {{ font.waybar-size-audio-muted }};
   color: @error;
   opacity: 1;
 }
 #battery {
-  font-size: 16px;
+  font-size: {{ font.waybar-size-battery }};
 }
 
 #custom-launcher:hover,
@@ -141,7 +141,7 @@ tooltip label {
 
 #battery.charging,
 #battery.plugged {
-  color: @success;
+  /* Keep the normal foreground colour: only the charging icon should change. */
   opacity: 1;
 }
 
@@ -212,7 +212,8 @@ tooltip label {
 }
 
 /* Clock: tabular numerals keep the centre stable as digits change. */
-#clock {
+#clock,
+#custom-clock {
   color: alpha(@foreground, 0.94);
   font-family: {{ font.mono-css }};
   font-size: 11px;

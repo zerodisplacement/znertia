@@ -451,8 +451,8 @@ def validate_system_fields(
             zoneinfo.ZoneInfo(timezone)
         except (ValueError, zoneinfo.ZoneInfoNotFoundError):
             errors.append(f"unknown timezone: {timezone}")
-    if theme not in {"nord", "everforest"}:
-        errors.append("theme must be 'nord' or 'everforest'")
+    if theme not in {"nord", "everforest", "darknight"}:
+        errors.append("theme must be 'nord', 'everforest', or 'darknight'")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,31}", session_id):
         errors.append("session id contains invalid characters")
     return errors

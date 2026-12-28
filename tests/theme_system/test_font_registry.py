@@ -23,9 +23,15 @@ def load_engine(home: Path):
         ignore=shutil.ignore_patterns("__pycache__", "generated", "state", "backups"),
     )
     engine = root / "bin" / "theme-engine.py"
-    with mock.patch.dict(os.environ, {"HOME": str(home)}), mock.patch(
-        "pathlib.Path.home", return_value=home
-    ):
+    with mock.patch.dict(
+        os.environ,
+        {
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(home / ".config"),
+            "XDG_DATA_HOME": str(home / ".local" / "share"),
+            "XDG_STATE_HOME": str(home / ".local" / "state"),
+        },
+    ), mock.patch("pathlib.Path.home", return_value=home):
         spec = importlib.util.spec_from_file_location("theme_engine_font_test", engine)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
@@ -78,6 +84,13 @@ class FontRegistryTests(unittest.TestCase):
         menu = rendered["elephant/font-selector.toml"]
         self.assertEqual(menu.count("[[entries]]"), 2)
         self.assertNotIn('text = "Back"', menu)
+        import tomllib
+        doc = tomllib.loads(menu)
+        states = {
+            entry["value"]: entry.get("state") for entry in doc["entries"]
+        }
+        self.assertEqual(states["font:caskaydia-cove"], ["active"])
+        self.assertIsNone(states.get("font:jetbrains-mono"))
         for font_id, label in (
             ("caskaydia-cove", "CaskaydiaCove Nerd Font"),
             ("jetbrains-mono", "JetBrainsMono Nerd Font"),
@@ -92,10 +105,64 @@ class FontRegistryTests(unittest.TestCase):
                     f'control-center-action font:{font_id}', menu
                 )
 
+    def test_waybar_icon_sizes_are_scaled_per_font_to_keep_bar_height(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            cask = render(module, "nord", "caskaydia-cove")["waybar/style.css"]
+            jetbrains = render(module, "nord", "jetbrains-mono")["waybar/style.css"]
+        self.assertIn("#custom-network {\n  font-size: 25px;\n}", cask)
+        self.assertIn("#custom-launcher,\n#cpu {\n  font-size: 23px;\n}", cask)
+        self.assertIn("#custom-network {\n  font-size: 22px;\n}", jetbrains)
+        self.assertIn("#custom-launcher,\n#cpu {\n  font-size: 20px;\n}", jetbrains)
+        self.assertIn("#custom-audio.muted {\n  font-size: 19px;\n", jetbrains)
+        self.assertIn("#battery {\n  font-size: 14px;\n}", jetbrains)
+        for text in (cask, jetbrains):
+            self.assertNotIn("{{", text)
+
+    def test_waybar_scale_validation_rejects_out_of_range_values(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            registry_path = module.USER_FONT_REGISTRY
+            registry_path.parent.mkdir(parents=True, exist_ok=True)
+            registry_path.write_text(
+                registry_path.read_text(encoding="utf-8") if registry_path.is_file() else
+                module.FONT_REGISTRY.read_text(encoding="utf-8").replace(
+                    "waybar_scale = 0.88", "waybar_scale = 1.4"
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(module.ThemeError):
+                module.load_font_registry()
+
+    def test_font_status_has_no_active_text_suffix(self) -> None:
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                module.cmd_font_status("caskaydia-cove")
+        self.assertEqual(output.getvalue(), "CaskaydiaCove Nerd Font\n")
+
+    def test_rendering_with_selected_font_marks_that_entry_active(self) -> None:
+        import tomllib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            module = load_engine(Path(tmp))
+            menu = render(module, "nord", "jetbrains-mono")["elephant/font-selector.toml"]
+        doc = tomllib.loads(menu)
+        states = {
+            entry["value"]: entry.get("state") for entry in doc["entries"]
+        }
+        self.assertEqual(states["font:jetbrains-mono"], ["active"])
+        self.assertIsNone(states.get("font:caskaydia-cove"))
+        self.assertEqual(menu.count('state = ["active"]'), 1)
+
     def test_switching_to_jetbrains_updates_every_generated_consumer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             module = load_engine(Path(tmp))
-            for theme in ("nord", "everforest"):
+            for theme in ("nord", "everforest", "darknight"):
                 with self.subTest(theme=theme):
                     rendered = render(module, theme, "jetbrains-mono")
                     mono_css = (

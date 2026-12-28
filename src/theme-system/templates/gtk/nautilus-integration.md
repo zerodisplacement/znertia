@@ -22,14 +22,14 @@ Libadwaita renders Nautilus surfaces using CSS custom properties such as `--wind
 
 The `color-mix()` tints are derived only from existing semantic palette tokens. No new colour values are invented. They give each theme a distinct surface family:
 
-| Surface | Nord | Everforest |
-|---|---|---|
-| Window | `#3E4A54` slate blue | `#3B4B49` earthy green |
-| Header bar | `#4C5A67` steel blue | `#445954` forest green |
-| Sidebar | `#4A5B6B` deep blue | `#43585A` muted teal |
-| Accent | `#88C0D0` frost blue | `#7FBBB3` Everforest teal |
+| Surface | Nord | Everforest | Darknight |
+|---|---|---|---|
+| Window | `#3E4A54` slate blue | `#3B4B49` earthy green | `#0E0E0E` near-black |
+| Header bar | `#4C5A67` steel blue | `#445954` forest green | `#0E0E0E` near-black |
+| Sidebar | `#4A5B6B` deep blue | `#43585A` muted teal | `#111111` ink |
+| Accent | `#88C0D0` frost blue | `#7FBBB3` Everforest teal | `#FFFFFF` pure white |
 
-No palette schema change was needed. Both themes keep the same 19 semantic keys.
+No palette schema change was needed. All themes keep the same 19 semantic keys; Nautilus is regenerated from the active palette on every theme switch like every other themed application.
 
 ## Visual language (borderless, single-surface)
 
@@ -54,6 +54,10 @@ No palette schema change was needed. Both themes keep the same 19 semantic keys.
 - Header controls keep native compact sizing; no oversized padding, margins or
   button boxes. Popovers, tooltips, dialogs and the floating status bar are
   borderless elevated surfaces with a soft shadow.
+- Header row alignment: Nautilus 48 renders the sidebar `AdwHeaderBar` at 46px
+  while the content toolbar is 48px. The sidebar headerbar is pinned to 48px
+  with zero vertical padding/margin so the `Files` title, search button and
+  breadcrumb/navigation controls share one horizontal line.
 
 ## Preserved settings
 
@@ -63,13 +67,15 @@ The following interface values are intentionally left unchanged:
 - `cursor-theme`
 - font antialiasing / hinting / rgba-order
 
-They are recorded in each apply backup for audit and rollback. The `font-name`, `document-font-name` and `monospace-font-name` keys are now managed from the central `fonts/fonts.toml` registry (via `theme-engine.py font-set`), not preserved as-is; their previous values are still captured in every backup. `gtk-theme` and `color-scheme` are intentionally identical for both themes because both palettes are dark; libadwaita ignores `gtk-theme` for palette purposes and `color-scheme` only controls light/dark mode.
+They are recorded in each apply backup for audit and rollback. The `font-name`, `document-font-name` and `monospace-font-name` keys are now managed from the central `fonts/fonts.toml` registry (via `theme-engine.py font-set`), not preserved as-is; their previous values are still captured in every backup. `gtk-theme` and `color-scheme` are intentionally identical for both themes because all palettes are dark; libadwaita ignores `gtk-theme` for palette purposes and `color-scheme` only controls light/dark mode.
 
 ## Live vs next-launch behaviour
 
 - gsettings dark-mode and font keys are normally picked up by libadwaita applications without a restart.
-- GTK 4 user CSS is read when a GTK 4 process starts. An already-running Nautilus keeps the stylesheet it loaded at startup.
-- After a theme or font switch, relaunch Nautilus to see the new palette and CSS-level typography details. This system never force-closes Nautilus or Foot.
+- GTK 4 user CSS is read when a GTK 4 process starts. Nautilus is the only non-terminal app with live palette sync: the user-local Nautilus launcher builds (when missing or stale) and preloads `~/.local/lib/znertia/libnautilus-live-css.so` from the deployed `bin/nautilus-live-css.c`, which keeps a GTK CSS provider at priority 801 and reloads `~/.config/gtk-4.0/gtk.css` when the theme engine updates it. The shim exits immediately in every process whose comm is not `nautilus`.
+- `~/.local/share/dbus-1/services/org.gnome.Nautilus.service` points DBus activation at the same user-local launcher, so Nautilus started from the desktop or D-Bus also gets live reload.
+- Every other GTK app keeps normal startup-only user CSS: a theme switch rewrites the files, and those apps must be restarted before they show the new palette. They are never force-closed. Evince, Disks and Iotas are intentionally excluded and launch with an isolated config home that has no themed `gtk.css`, so they stay on their stock system GTK/libadwaita default appearance. Disks' user D-Bus service points at the same wrapper.
+- Foot/terminal windows still recolour live via OSC palette updates.
 
 ## libadwaita limitations
 

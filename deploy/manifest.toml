@@ -98,6 +98,13 @@ strategy = "copy-tree"
 
 [[paths]]
 component = "theme-system"
+live = "~/.local/share/znertia/theme-system/README.md"
+repo = "src/theme-system/README.md"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "theme-system"
 live = "~/.local/share/znertia/theme-system/fonts/fonts.toml"
 repo = "src/theme-system/fonts/fonts.toml"
 class = "source"
@@ -208,6 +215,34 @@ strategy = "render-copy"
 
 [[paths]]
 component = "wrappers"
+live = "~/.local/share/znertia/bin/iotas"
+repo = "src/bin/iotas.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/nautilus"
+repo = "src/bin/nautilus.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/evince"
+repo = "src/bin/evince.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/share/znertia/bin/gnome-disks"
+repo = "src/bin/gnome-disks.template"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "wrappers"
 live = "~/.local/bin/nvim"
 class = "link"
 strategy = "symlink"
@@ -256,6 +291,62 @@ strategy = "symlink"
 target = "~/.local/share/znertia/bin/localsend"
 
 [[paths]]
+component = "wrappers"
+live = "~/.local/bin/iotas"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/iotas"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/nautilus"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/nautilus"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/evince"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/evince"
+
+[[paths]]
+component = "wrappers"
+live = "~/.local/bin/gnome-disks"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/bin/gnome-disks"
+
+[[paths]]
+component = "nautilus"
+live = "~/.local/share/znertia/dbus-1/services/org.gnome.Nautilus.service"
+repo = "src/dbus-1/services/org.gnome.Nautilus.service"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "nautilus"
+live = "~/.local/share/dbus-1/services/org.gnome.Nautilus.service"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/dbus-1/services/org.gnome.Nautilus.service"
+
+[[paths]]
+component = "gnome-disks"
+live = "~/.local/share/znertia/dbus-1/services/org.gnome.DiskUtility.service"
+repo = "src/dbus-1/services/org.gnome.DiskUtility.service"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "gnome-disks"
+live = "~/.local/share/dbus-1/services/org.gnome.DiskUtility.service"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/dbus-1/services/org.gnome.DiskUtility.service"
+
+[[paths]]
 component = "localsend"
 live = "~/.local/share/znertia/applications/org.localsend.localsend_app.desktop"
 repo = "src/applications/org.localsend.localsend_app.desktop"
@@ -282,6 +373,55 @@ live = "~/.local/share/applications/imv.desktop"
 class = "link"
 strategy = "symlink"
 target = "~/.local/share/znertia/applications/imv.desktop"
+
+[[paths]]
+component = "nvim"
+live = "~/.local/share/znertia/applications/nvim.desktop"
+repo = "src/applications/nvim.desktop"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
+component = "nvim"
+live = "~/.local/share/applications/nvim.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/nvim.desktop"
+
+[[paths]]
+component = "nvim"
+live = "~/.local/share/icons/hicolor/128x128/apps/nvim.png"
+repo = "src/applications/nvim.png"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "foot"
+live = "~/.local/share/znertia/applications/footclient.desktop"
+repo = "src/applications/footclient.desktop"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "foot"
+live = "~/.local/share/applications/footclient.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/footclient.desktop"
+
+[[paths]]
+component = "foot"
+live = "~/.local/share/znertia/applications/foot-server.desktop"
+repo = "src/applications/foot-server.desktop"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "foot"
+live = "~/.local/share/applications/foot-server.desktop"
+class = "link"
+strategy = "symlink"
+target = "~/.local/share/znertia/applications/foot-server.desktop"
 
 # --- Core defaults (rendered, under ~/.local/share/znertia/defaults) --------
 
@@ -317,6 +457,13 @@ strategy = "copy"
 component = "defaults-waybar"
 live = "~/.local/share/znertia/defaults/waybar/scripts/audio-status.sh"
 repo = "src/waybar/scripts/audio-status.sh"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "defaults-waybar"
+live = "~/.local/share/znertia/defaults/waybar/scripts/clock.sh"
+repo = "src/waybar/scripts/clock.sh"
 class = "source"
 strategy = "copy"
 
@@ -370,6 +517,13 @@ class = "source"
 strategy = "copy"
 
 [[paths]]
+component = "defaults-nmrs-tui"
+live = "~/.local/share/znertia/defaults/nmrs-tui/config.ron"
+repo = "src/nmrs-tui/config.ron"
+class = "source"
+strategy = "render-copy"
+
+[[paths]]
 component = "defaults-nvim"
 live = "~/.local/share/znertia/defaults/nvim/"
 repo = "src/nvim/"
@@ -417,6 +571,13 @@ strategy = "copy"
 component = "config-waybar"
 live = "~/.config/waybar/scripts/audio-status.sh"
 repo = "src/waybar/scripts/audio-status.sh"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-waybar"
+live = "~/.config/waybar/scripts/clock.sh"
+repo = "src/waybar/scripts/clock.sh"
 class = "default"
 strategy = "copy"
 
@@ -484,6 +645,13 @@ class = "default"
 strategy = "copy-tree"
 
 [[paths]]
+component = "config-nmrs-tui"
+live = "~/.config/nmrs-tui/config.ron"
+repo = "src/nmrs-tui/config.ron"
+class = "default"
+strategy = "render-copy"
+
+[[paths]]
 component = "config-theme"
 live = "~/.config/theme-system/fonts/fonts.toml"
 repo = "src/theme-system/fonts/fonts.toml"
@@ -501,6 +669,13 @@ strategy = "copy"
 component = "config-theme"
 live = "~/.config/theme-system/themes/everforest/colors.toml"
 repo = "src/theme-system/themes/everforest/colors.toml"
+class = "default"
+strategy = "copy"
+
+[[paths]]
+component = "config-theme"
+live = "~/.config/theme-system/themes/darknight/colors.toml"
+repo = "src/theme-system/themes/darknight/colors.toml"
 class = "default"
 strategy = "copy"
 

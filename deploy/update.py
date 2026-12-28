@@ -634,7 +634,7 @@ class UpdateEngine:
                 value = path.read_text(encoding="utf-8").strip()
             except OSError:
                 continue
-            if value in {"nord", "everforest"}:
+            if value in {"nord", "everforest", "darknight"}:
                 return value
         return "nord"
 

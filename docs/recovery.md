@@ -1,6 +1,6 @@
 # Recovery and troubleshooting
 
-Most ZNERTIA problems are recoverable without reinstalling. Start by checking the logs below, then use the matching recovery path.
+Most ZNERTIA problems can be fixed without reinstalling. Start with the logs below, then follow the matching section.
 
 ## Logs and state
 
@@ -18,65 +18,70 @@ Logs never contain your passwords. Do not paste secrets, tokens, or private keys
 
 ## The installer failed or was interrupted
 
-The installer is safe to rerun. Fix the reported problem and boot the ZNERTIA installer again. A rerun re-checks installed packages, reuses already-verified runtimes, re-plans deployment with conflict protection, and re-validates the result. It never deletes a live directory to force a clean state.
+The installer is safe to rerun. Fix the problem it reported, boot the ZNERTIA USB installer again, and run the install again. A rerun re-checks packages, reuses already verified runtimes, re-plans the deployment, and validates the result. It does not wipe a live directory to force a clean state.
 
-If an install lock looks stale, confirm no installer or package operation is running before removing anything; the kernel releases its lock automatically when the process exits.
+If a lock looks stale, make sure no installer or package operation is still running. The kernel releases its lock when the process exits.
 
-## Deployment conflicts
+## Deployment or update conflicts
 
-If a ZNERTIA deployment or update stops because a managed file was edited or conflicts with your configuration, your file is preserved. The update reports the affected path and does not overwrite it silently.
+If ZNERTIA stops because one of its managed files conflicts with your edit, your file is preserved. The message names the path.
 
-- Move or merge your edit into `~/.config` or an override under `~/.config/znertia/overrides/`, depending on the file.
-- Re-run the installer or update.
+- Move or merge your edit into `~/.config` or an override under `~/.config/znertia/overrides/`.
+- Run the installer or update again.
 - Preserved originals for structural conflicts are kept under `/var/lib/znertia/conflicts/`.
 - Preserved system-layer overrides are kept under `/var/lib/znertia/overrides/`.
 
-Do not delete the entire configuration directory as a first step.
+Do not delete your whole configuration directory as a first step.
 
 ## If an update has a problem
 
-Open the main menu with `Super + Alt + Space`, choose **Updates**, and try **Update ZNERTIA** again.
+Open **System Control** with `Super + Alt + Space`, choose **Updates**, and run **Update ZNERTIA** again.
 
-- If the update stops because a managed file conflicts with your edits, your file is preserved. The update reports the affected path; merge or move your edit into `~/.config`, then try the update again.
-- If an update was interrupted, run **Updates** again and let it finish.
+- If a file conflict stopped the update, your file was kept. Merge or move your change into `~/.config`, then try again.
+- If the update was interrupted, run it again to finish or recover.
 
 ## The system will not boot or reach the desktop
 
 1. Remove the installer USB drive. Check the boot order in your firmware and boot the installed disk in **UEFI** mode.
-2. If the screen is black after boot, wait briefly for Plymouth and the greeter, then switch to a TTY with `Ctrl+Alt+F2` and sign in.
-3. Check failed services:
+2. If the screen is black after boot, wait a few seconds for Plymouth and the greeter, then switch to a TTY with `Ctrl + Alt + F2` and sign in.
+3. Check for failed services:
 
    ```sh
    systemctl --failed --user
    systemctl --failed
    ```
 
-4. Check the session display manager service (`greetd`) and the user session units:
+4. Check the login manager and session services:
 
    ```sh
    systemctl status greetd
-   systemctl --user status walker elephant
+   systemctl --user status walker elephant hypridle
    ```
 
-5. If the boot entry itself is broken, boot the ZNERTIA live ISO and use its recovery tools to inspect or repair the installed root.
+5. If the boot entry is broken, boot the ZNERTIA USB installer and inspect or repair the installed root from there.
 
 ## Wi-Fi, Bluetooth, audio, or display issues
 
-- **Wi-Fi:** open the main menu (`Super + Alt + Space`) → **Trigger → Wi-Fi** (or click the network icon in Waybar).
-- **Bluetooth:** open the main menu → **Trigger → Bluetooth**.
-- **Audio:** open the main menu → **Trigger → Audio** (or click the volume indicator in Waybar).
-- **Displays:** open the main menu → **Setup → Monitors**.
-- **Input:** open the main menu → **Setup → Input**.
+- **Wi-Fi:** open **System Control → Trigger → Wi-Fi**, or click the network icon in Waybar.
+- **Bluetooth:** open **System Control → Trigger → Bluetooth**.
+- **Audio:** open **System Control → Trigger → Audio**, or click the volume indicator in Waybar.
+- **Displays:** open **System Control → Setup → Hyprland → Monitors**.
+- **Input devices:** open **System Control → Setup → Hyprland → Input**.
 
-## Reset a single configuration file
+## Reset one configuration file
 
-Your configuration lives under `~/.config`. If a custom edit breaks behaviour:
+Your configuration lives under `~/.config`. If an edit breaks something:
 
-1. Move the file aside (for example `mv ~/.config/waybar/config.jsonc ~/.config/waybar/config.jsonc.bak`).
-2. Open the main menu → **Setup** and choose that setting again to re-seed the default.
-3. Re-apply only the parts of your edit you still want.
+1. Move the file aside, for example:
 
-Generated theme files are regenerated by the theme engine; edit the source palette or font registry instead of the generated output.
+   ```sh
+   mv ~/.config/waybar/config.jsonc ~/.config/waybar/config.jsonc.bak
+   ```
+
+2. Open **System Control → Setup** and choose that setting again to seed the default.
+3. Add back only the parts of your edit you still want.
+
+Generated theme files are rebuilt by the theme engine. Edit the source palette or font registry instead of the generated output.
 
 ## Getting help
 
@@ -85,7 +90,7 @@ When reporting an issue, include:
 - ZNERTIA version or release tag and update branch (`main` or `develop`)
 - Debian version and architecture
 - how you installed ZNERTIA
-- relevant log lines and commands run
+- relevant log lines and commands you ran
 - storage/filesystem details if the issue involves installation or updates
 
-Open bug reports and support questions through [GitHub Issues](https://github.com/zerodisplacement/znertia/issues). Report security issues privately as described in [SECURITY.md](../SECURITY.md). See [SUPPORT.md](../SUPPORT.md) for the full support guide.
+Open bug reports and support questions on [GitHub Issues](https://github.com/zerodisplacement/znertia/issues). Report security issues privately as described in [SECURITY.md](../SECURITY.md). See [SUPPORT.md](../SUPPORT.md) for the full support guide.

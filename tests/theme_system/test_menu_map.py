@@ -112,6 +112,9 @@ class AllMenuMappingsTests(unittest.TestCase):
         menus = sorted((REPO_ROOT / "src" / "elephant" / "menus").glob("*.toml"))
         self.assertTrue(menus)
         for path in menus:
+            if path.name == "control-power-profiles.toml":
+                # Power profiles intentionally show names only (no icons).
+                continue
             with path.open("rb") as handle:
                 document = tomllib.load(handle)
             entries = [

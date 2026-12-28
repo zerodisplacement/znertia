@@ -2,14 +2,12 @@
 
 This directory contains implementation, testing, release, and architecture documentation for ZNERTIA engineers and maintainers. User-facing guides live in [`docs/`](../).
 
-## Current release
+## Current state
 
-- **Release:** ZNERTIA 1.0 (`v1.0.0`)
-- **Stable branch:** `main`
-- **Development branch:** `develop`
-- **Final 1.0 ISO source revision:** `2663203` (the 1.0 release commit on `main` includes the same source plus release documentation and metadata updates)
-- **ISO:** built from the 1.0 release source via GitHub Actions ISO workflow; distributed from the official website, not attached to GitHub Releases
-- **Validation:** automated test suite passing; final ISO installed and exercised on physical amd64 hardware by maintainers; installer smoke flows verified under QEMU/OVMF and QEMU/SeaBIOS (see [Testing](testing.md))
+- **Latest stable release:** ZNERTIA 1.1 (`v1.1.0`) on `main`
+- **Active development:** post-1.1 work on `develop`
+- **ISO:** built from release source and distributed from the official website and the Internet Archive, not attached to GitHub Releases
+- **Validation:** automated tests cover the current `develop` tree; the 1.0 ISO was installed and exercised on physical amd64 hardware and in QEMU/OVMF and QEMU/SeaBIOS, and the 1.1 ISO was built, verified, and boot-tested from USB on physical amd64 UEFI hardware (see [Testing](testing.md))
 
 ## Documents
 
@@ -26,6 +24,11 @@ This directory contains implementation, testing, release, and architecture docum
 | [RELEASE CHECKLIST](release-checklist.md) | Pre-release verification checklist for future releases |
 | [MIGRATION](migration.md) | Historical record of the source import and cutover plan |
 | [OWNERSHIP](OWNERSHIP.md) | Path ownership classes and component classification |
+| [SOURCE TREE](source-tree.md) | Repository source layout and contribution rules |
+| [BRANDING](branding.md) | Wordmark, Plymouth theme and branding assets |
+| [LOGIN](login.md) | greetd, cage and the patched one-form gtkgreet |
+| [ICONS](icons.md) | Icon registry, renderer and license provenance |
+| [ZNERTIA SOFTWARE](znertia-installer.md) | Package manager TUI architecture |
 
 ## Contributing
 

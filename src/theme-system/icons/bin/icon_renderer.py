@@ -72,6 +72,9 @@ class IconError(Exception):
     """Clear, user-facing icon-system error."""
 
 
+THEMES = ("nord", "everforest", "darknight")
+
+
 def _toml(path: pathlib.Path) -> dict[str, Any]:
     try:
         with path.open("rb") as fh:
@@ -87,8 +90,8 @@ def load_registry() -> dict[str, Any]:
 
 
 def load_palette(theme: str) -> dict[str, dict[str, str]]:
-    if theme not in {"nord", "everforest"}:
-        raise IconError(f"unknown theme '{theme}' (expected nord or everforest)")
+    if theme not in THEMES:
+        raise IconError(f"unknown theme '{theme}' (expected {', '.join(THEMES)})")
     user_path = USER_THEME_ROOT / "themes" / theme / "colors.toml"
     path = user_path if user_path.is_file() else THEME_ROOT / "themes" / theme / "colors.toml"
     doc = _toml(path)
@@ -327,7 +330,7 @@ def atomic_symlink(path: pathlib.Path, target: str) -> None:
 def current_theme() -> str | None:
     if CURRENT_LINK.is_symlink():
         target = CURRENT_LINK.resolve().name
-        if target in {"nord", "everforest"}:
+        if target in THEMES:
             return target
     for state_file in (
         STATE_HOME / "znertia" / "theme" / "state" / "current-theme",
@@ -335,7 +338,7 @@ def current_theme() -> str | None:
     ):
         if state_file.is_file():
             value = state_file.read_text(encoding="utf-8").strip()
-            if value in {"nord", "everforest"}:
+            if value in THEMES:
                 return value
     return None
 
@@ -344,7 +347,7 @@ def generated_paths() -> list[pathlib.Path]:
     registry = load_registry()
     paths = [GENERATED_ROOT / "manifest.json", CURRENT_LINK]
     for icon_id in registry.get("icons", {}):
-        for theme in ("nord", "everforest"):
+        for theme in THEMES:
             paths.append(GENERATED_ROOT / theme / f"{icon_id}.png")
     return paths
 
@@ -391,7 +394,7 @@ def theme_ready(theme: str) -> bool:
     Checking the tinted SVG digests is cheap; it lets a theme switch flip a
     symlink instead of rasterizing every icon again.
     """
-    if theme not in {"nord", "everforest"} or not generated_match(theme):
+    if theme not in THEMES or not generated_match(theme):
         return False
     manifest = _load_manifest()
     entry = manifest["themes"].get(theme)
@@ -777,7 +780,7 @@ def waybar_output(module: str) -> str:
 
 def validate_all() -> dict[str, Any]:
     registry = validate_registry()
-    for theme in ("nord", "everforest"):
+    for theme in THEMES:
         role_color(load_palette(theme), "foreground")
         role_color(load_palette(theme), "accent")
     apply_menus(check=True)
@@ -792,7 +795,7 @@ def build_parser() -> argparse.ArgumentParser:
     validate.add_argument("--generated", action="store_true", help="require generated assets")
 
     render = sub.add_parser("render", help="render theme-tinted icons")
-    render.add_argument("theme", choices=("nord", "everforest"))
+    render.add_argument("theme", choices=THEMES)
 
     resolve_parser = sub.add_parser("resolve", help="print the current generated icon path")
     resolve_parser.add_argument("icon_id")
@@ -818,7 +821,7 @@ def main(argv: list[str] | None = None) -> int:
             registry = validate_all()
             count = len(registry["icons"])
             if args.generated:
-                for theme in ("nord", "everforest"):
+                for theme in THEMES:
                     if not generated_match(theme):
                         raise IconError(f"generated icons for '{theme}' are missing or stale")
             print(f"icon registry OK: {count} icons, {len(registry.get('aliases', {}))} aliases")

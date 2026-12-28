@@ -40,14 +40,14 @@
   <text class="h blue" x="169" y="296" text-anchor="middle">EFI</text>
   <text class="small" x="169" y="320" text-anchor="middle">512 MiB</text>
   <rect class="root" x="236" y="254" width="510" height="94" rx="8"/>
-  <text class="h green" x="491" y="296" text-anchor="middle">ROOT · BTRFS (default)</text>
-  <text class="small" x="491" y="320" text-anchor="middle">remaining disk · Btrfs (default)</text>
+  <text class="h green" x="491" y="296" text-anchor="middle">ROOT · BTRFS</text>
+  <text class="small" x="491" y="320" text-anchor="middle">remaining disk · Btrfs</text>
   <text class="small" x="135" y="378">automatic GPT layout</text>
 
   <text class="step" x="102" y="428">1</text>
-  <text class="p" x="140" y="428">Select the <tspan fill="#eef2ea">ENTIRE DISK</tspan> row for your target drive.</text>
+  <text class="p" x="140" y="428">Select the <tspan fill="#eef2ea">Erases entire disk</tspan> row for your target drive.</text>
   <text class="step" x="102" y="470">2</text>
-  <text class="p" x="140" y="470">Choose your root filesystem: Btrfs, ext4, XFS, f2fs, ext3, or ext2.</text>
+  <text class="p" x="140" y="470">The root filesystem is Btrfs, with snapshots and rollback.</text>
   <text class="step" x="102" y="512">3</text>
   <text class="p" x="140" y="512">Type the exact <tspan fill="#eef2ea">ERASE /dev/…</tspan> confirmation phrase.</text>
   <text class="step" x="102" y="554">4</text>
@@ -72,17 +72,17 @@
   <text class="small" x="1065" y="320" text-anchor="middle">stays untouched</text>
   <rect class="root" x="1158" y="254" width="206" height="94" rx="8"/>
   <text class="h green" x="1261" y="292" text-anchor="middle">NEW LINUX ROOT</text>
-  <text class="small" x="1261" y="314" text-anchor="middle">10 GB+ · formatted</text>
+  <text class="small" x="1261" y="314" text-anchor="middle">12 GiB+ · formatted</text>
   <rect class="free" x="1368" y="254" width="128" height="94" rx="8"/>
   <text class="small" x="1432" y="306" text-anchor="middle">free space</text>
   <text class="small" x="880" y="378">only the selected root partition is formatted</text>
 
   <text class="step" x="852" y="428">1</text>
-  <text class="p" x="890" y="428">Select the <tspan fill="#eef2ea">PARTITIONING</tspan> → cfdisk row and choose Write → yes → Quit.</text>
+  <text class="p" x="890" y="428">Select the <tspan fill="#eef2ea">Shrink a partition</tspan> row to open cfdisk.</text>
   <text class="step" x="852" y="470">2</text>
-  <text class="p" x="890" y="470">Use cfdisk to create, resize, or delete partitions on the chosen disk.</text>
+  <text class="p" x="890" y="470">Create or resize partitions, then choose Write → yes → Quit.</text>
   <text class="step" x="852" y="512">3</text>
-  <text class="p" x="890" y="512">Keep/create an EFI System Partition (512 MiB+) and a Linux root (10 GB+).</text>
+  <text class="p" x="890" y="512">Keep/create an EFI System Partition (512 MiB+) and a Linux root (12 GiB+).</text>
   <text class="step" x="852" y="554">4</text>
   <text class="p" x="890" y="554">Select your Linux root partition back in the installer and confirm.</text>
 
@@ -92,6 +92,6 @@
 
   <!-- Footer -->
   <text class="sub" x="70" y="786">EVERY INSTALL GETS</text>
-  <text class="p" x="70" y="818">Automatic ZRAM swap (2× RAM, zstd) · optional LUKS2 encryption · optional RAID1 mirror · extra user accounts</text>
-  <text class="sub" x="70" y="856">Btrfs, ext4, XFS, f2fs, ext3, and ext2 are available as the root filesystem.</text>
+  <text class="p" x="70" y="818">Automatic ZRAM swap (2× RAM, zstd) · optional LUKS2 encryption</text>
+  <text class="sub" x="70" y="856">Every install uses Btrfs with snapshots and rollback.</text>
 </svg>

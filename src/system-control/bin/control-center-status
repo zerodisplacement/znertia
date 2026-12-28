@@ -8,6 +8,7 @@ theme_label() {
     case "$1" in
         nord) printf 'Nord' ;;
         everforest) printf 'Everforest' ;;
+        darknight) printf 'Darknight' ;;
         *) printf '%s' "$1" ;;
     esac
 }
@@ -51,11 +52,7 @@ case "${1:-}" in
     theme)
         id=${2:-}
         label=$(theme_label "$id")
-        if [ "$(current_theme)" = "$id" ]; then
-            printf '%s - active\n' "$label"
-        else
-            printf '%s\n' "$label"
-        fi
+        printf '%s\n' "$label"
         ;;
     font)
         id=${2:-}
@@ -66,11 +63,7 @@ case "${1:-}" in
         path=$(wallpaper_for "$id")
         label=$(theme_label "$id")
         if [ -n "$path" ]; then
-            if [ "$(current_theme)" = "$id" ]; then
-                printf '%s / %s - active\n' "$label" "$(basename "$path")"
-            else
-                printf '%s / %s\n' "$label" "$(basename "$path")"
-            fi
+            printf '%s / %s\n' "$label" "$(basename "$path")"
         else
             printf '%s wallpaper - unavailable\n' "$label"
         fi
@@ -78,17 +71,17 @@ case "${1:-}" in
     wallpaper-entry)
         id=${2:-}
         name=${3:-}
+        if [ "$#" -gt 3 ]; then
+            shift 3
+            name="$name $*"
+        fi
         label=$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).stem.replace("-"," ").replace("_"," ").strip())' "$name" 2>/dev/null || printf '%s' "$name")
         selected=$(sed -n "s/.*\"$id\"[[:space:]]*:[[:space:]]*\"wallpapers\/\(.*\)\".*/\1/p" \
             "$THEME_STATE_ROOT/wallpapers.json" 2>/dev/null || true)
         if [ -z "$selected" ]; then
             selected=$(basename "$(wallpaper_for "$id")" 2>/dev/null || true)
         fi
-        if [ -n "$name" ] && [ "$selected" = "$name" ]; then
-            printf '%s - active\n' "$label"
-        else
-            printf '%s\n' "$label"
-        fi
+        printf '%s\n' "$label"
         ;;
     power-profile)
         "$SCRIPT_DIR/power-profile" status "${2:-}"

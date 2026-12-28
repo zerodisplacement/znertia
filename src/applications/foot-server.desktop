@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Foot Server
+Comment=Hidden duplicate Foot server launcher
+Exec=foot --server
+Icon=foot
+Terminal=false
+Hidden=true
+NoDisplay=true

@@ -34,9 +34,15 @@ def load_engine(home: Path):
         ignore=shutil.ignore_patterns("__pycache__", "generated", "state", "backups"),
     )
     engine = root / "bin" / "theme-engine.py"
-    with mock.patch.dict(os.environ, {"HOME": str(home)}), mock.patch(
-        "pathlib.Path.home", return_value=home
-    ):
+    with mock.patch.dict(
+        os.environ,
+        {
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(home / ".config"),
+            "XDG_DATA_HOME": str(home / ".local" / "share"),
+            "XDG_STATE_HOME": str(home / ".local" / "state"),
+        },
+    ), mock.patch("pathlib.Path.home", return_value=home):
         spec = importlib.util.spec_from_file_location("theme_engine_swayosd_test", engine)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
@@ -58,7 +64,7 @@ class SwayOSDThemeTests(unittest.TestCase):
     def test_stylesheet_renders_for_both_themes_with_sharp_vertices(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             module = load_engine(Path(tmp))
-            for theme in ("nord", "everforest"):
+            for theme in ("nord", "everforest", "darknight"):
                 with self.subTest(theme=theme):
                     rendered = module.render_all(theme)["swayosd/style.css"]
                     self.assertNotIn("{{", rendered)
@@ -228,16 +234,21 @@ class SwayOSDIntegrationContractTests(unittest.TestCase):
                 "layerrule = no_anim on, match:namespace swayosd", text
             )
 
-    def test_brightness_script_shows_brightness_osd_after_logind_update(self) -> None:
+    def test_brightness_script_uses_swayosd_progress_bar_with_logind_fallback(self) -> None:
         text = BRIGHTNESS_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('swayosd-client --brightness="$swayosd_brightness"', text)
+        self.assertIn("up) swayosd_brightness=raise ;;", text)
+        self.assertIn("down) swayosd_brightness=lower ;;", text)
         self.assertIn(
             'swayosd-client --custom-message "Brightness ${percent}%"', text
         )
         self.assertIn("--custom-icon display-brightness-symbolic", text)
         self.assertIn("percent=$(( (target * 100 + max / 2) / max ))", text)
-        busctl = text.index("org.freedesktop.login1.Session SetBrightness")
-        osd = text.index('show_osd "$percent"\n', busctl)
-        self.assertGreater(osd, busctl)
+        swayosd = text.index("swayosd-client --brightness=")
+        fallback = text.index("org.freedesktop.login1.Session SetBrightness")
+        osd = text.index('show_osd "$percent"\n', fallback)
+        self.assertLess(swayosd, fallback)
+        self.assertGreater(osd, fallback)
 
 
 if __name__ == "__main__":

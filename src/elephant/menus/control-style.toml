@@ -9,7 +9,7 @@ action = "{{CORE_HOME}}/system-control/bin/control-center-action %VALUE%"
 [[entries]]
 text = "Themes"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/menu.theme.png"
-keywords = ["theme", "palette", "nord", "everforest"]
+keywords = ["theme", "palette", "nord", "everforest", "darknight"]
 submenu = "theme-selector"
 value = "theme-selector"
 

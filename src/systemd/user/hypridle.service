@@ -1,0 +1,13 @@
+[Unit]
+Description=Hyprland idle daemon (ZNERTIA sleep lock)
+After=graphical-session.target
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/znertia/system-control/bin/graphical-env /usr/bin/hypridle -c %h/.config/hypr/hypridle.conf
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=default.target

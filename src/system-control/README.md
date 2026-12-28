@@ -52,7 +52,7 @@ Escape closes the top-level menu without activating anything; submenus rely on t
 - **Updates** — verified incremental ZNERTIA updates; see below.
 - **Learn** — local guides and upstream documentation.
 - **About** — desktop identity, theme/wallpaper state, fastfetch.
-- **System** — lock-screen availability, and capability-checked suspend/restart/shutdown that run immediately on selection.
+- **System** — lock-screen availability, and capability-checked suspend/restart/shutdown that run immediately on selection. Hypridle locks through Hyprlock before suspend/lid-close and re-asserts the lock screen on resume, so waking always lands on the lock screen first.
 
 ## ZNERTIA Updates
 

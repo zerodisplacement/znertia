@@ -55,6 +55,7 @@ runtime = [
     "gpgv",
     "grim",
     "gtkgreet",
+    "hypridle",
     "hyprland",
     "hyprland-guiutils",
     "hyprlock",
@@ -123,6 +124,7 @@ packages = []
 [apt.backports]
 suite = "trixie-backports"
 packages = [
+    "hypridle",
     "hyprland",
     "hyprland-guiutils",
     "hyprlock",

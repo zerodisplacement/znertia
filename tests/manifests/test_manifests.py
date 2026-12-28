@@ -143,6 +143,8 @@ class UserSessionUnitTests(unittest.TestCase):
         data = load(UPSTREAM_MANIFEST)
         runtime = data["apt"]["runtime"]
         self.assertIn("hyprpolkitagent", runtime)
+        self.assertIn("hypridle", runtime)
+        self.assertIn("hypridle", data["apt"]["backports"]["packages"])
         self.assertIn("qt6-wayland", runtime)
         for package in ("iotas", "gnome-calculator", "gnome-disk-utility"):
             self.assertIn(package, runtime)

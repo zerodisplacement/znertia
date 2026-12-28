@@ -117,7 +117,7 @@ The implementation is lightweight: one Python standard-library engine, one compa
 | `icons/bin/iconctl` | runtime | Public CLI for validation, rendering, resolution and menu application. |
 | `icons/bin/icon_renderer.py` | runtime | Palette-driven SVG tinting, PNG rasterization, atomic writes and manifest handling. |
 | `icons/LICENSES/` | documentation | Upstream ISC, Feather MIT, and Hyprland logo notices. |
-| `icons/README.md` | documentation | Architecture, provenance, registry contract, consumers, theming and validation. |
+| `docs/engineering/icons.md` | documentation | Architecture, provenance, registry contract, consumers, theming and validation. |
 | `bin/theme-engine.py` | runtime | Renderer, validator, atomic writer, state manager, backup/rollback manager, app reload coordinator, static menu refresh, wallpaper controller, icon orchestration hook. |
 | `bin/nautilus-live-css.c` | runtime source | Scoped LD_PRELOAD GTK4 CSS reload shim for Nautilus only; compiled to `~/.local/lib/znertia/libnautilus-live-css.so`. |
 | `bin/theme-selector` | runtime | Compatibility wrapper delegating to Walker's native theme-selector menu. |

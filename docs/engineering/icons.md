@@ -9,7 +9,6 @@ colour. It is **not** an application-icon provider: Walker's native
 
 ```text
 ~/.local/share/znertia/theme-system/icons/
-├── README.md                     this document
 ├── LICENSES/
 │   ├── lucide-ISC.txt            upstream Lucide notice (verbatim)
 │   ├── feather-MIT.txt           Feather-derived icon notice

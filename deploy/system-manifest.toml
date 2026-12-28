@@ -90,6 +90,8 @@ exclude = [
   "docs",
   "iso",
   ".github",
+  "third_party",
+  "/README.md",
   "*.pyc",
   "*.pyo",
 ]

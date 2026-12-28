@@ -192,7 +192,10 @@ def _parse_mode(value: object, *, where: str) -> int:
 def _excluded(relative: str, patterns: Iterable[str]) -> bool:
     path = PurePosixPath(relative)
     for pattern in patterns:
-        if any(fnmatch.fnmatch(part, pattern) for part in path.parts):
+        if pattern.startswith("/"):
+            if fnmatch.fnmatch(relative, pattern.lstrip("/")):
+                return True
+        elif any(fnmatch.fnmatch(part, pattern) for part in path.parts):
             return True
     return False
 

@@ -20,6 +20,6 @@ Forks and modified distributions should use their own names and branding and mus
 
 ## Third-party names and marks
 
-Third-party names, logos, and marks — including Debian and Hyprland — belong to their respective owners. ZERO DISPLACEMENT does not claim ownership of them, and their use is subject to their own policies and licences. See [third_party/NOTICE.md](third_party/NOTICE.md) and [src/branding/README.md](src/branding/README.md).
+Third-party names, logos, and marks — including Debian and Hyprland — belong to their respective owners. ZERO DISPLACEMENT does not claim ownership of them, and their use is subject to their own policies and licences. See [third_party/NOTICE.md](third_party/NOTICE.md) and [docs/engineering/branding.md](docs/engineering/branding.md).
 
 For questions about use of the ZNERTIA or ZERO DISPLACEMENT names or wordmark, contact the project maintainers through the official project channels.

@@ -98,6 +98,13 @@ strategy = "copy-tree"
 
 [[paths]]
 component = "theme-system"
+live = "~/.local/share/znertia/theme-system/README.md"
+repo = "src/theme-system/README.md"
+class = "source"
+strategy = "copy"
+
+[[paths]]
+component = "theme-system"
 live = "~/.local/share/znertia/theme-system/fonts/fonts.toml"
 repo = "src/theme-system/fonts/fonts.toml"
 class = "source"

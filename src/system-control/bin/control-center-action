@@ -239,10 +239,18 @@ case "$action" in
         open_text_file "$CONFIG_HOME/elephant/menus/control-center.toml"
         ;;
     doc:theme-system)
-        open_text_file "$THEME_SYSTEM_ROOT/README.md"
+        if [ -f "$THEME_SYSTEM_ROOT/README.md" ]; then
+            open_text_file "$THEME_SYSTEM_ROOT/README.md"
+        else
+            open_text_file "$THEME_CONFIG_ROOT/README.md"
+        fi
         ;;
-    doc:migration)
-        open_text_file "$SYSTEM_CONTROL_ROOT/README.md"
+    doc:system-control|doc:migration)
+        if [ -f "$SYSTEM_CONTROL_ROOT/README.md" ]; then
+            open_text_file "$SYSTEM_CONTROL_ROOT/README.md"
+        else
+            open_text_file "$SCRIPT_DIR/../README.md"
+        fi
         ;;
     url:walker)
         open_link 'https://walkerlauncher.com/'

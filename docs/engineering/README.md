@@ -26,6 +26,11 @@ This directory contains implementation, testing, release, and architecture docum
 | [RELEASE CHECKLIST](release-checklist.md) | Pre-release verification checklist for future releases |
 | [MIGRATION](migration.md) | Historical record of the source import and cutover plan |
 | [OWNERSHIP](OWNERSHIP.md) | Path ownership classes and component classification |
+| [SOURCE TREE](source-tree.md) | Repository source layout and contribution rules |
+| [BRANDING](branding.md) | Wordmark, Plymouth theme and branding assets |
+| [LOGIN](login.md) | greetd, cage and the patched one-form gtkgreet |
+| [ICONS](icons.md) | Icon registry, renderer and license provenance |
+| [ZNERTIA SOFTWARE](znertia-installer.md) | Package manager TUI architecture |
 
 ## Contributing
 

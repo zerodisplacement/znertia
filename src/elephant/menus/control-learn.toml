@@ -32,7 +32,7 @@ keywords = ["nord", "colors", "darknight", "docs"]
 value = "url:theme"
 
 [[entries]]
-text = "Migration notes"
+text = "System Control guide"
 icon = "{{CORE_HOME}}/theme-system/generated/icons/current/action.config.png"
-keywords = ["walker", "migration", "readme"]
-value = "doc:migration"
+keywords = ["system", "control", "walker", "keybindings", "menus", "readme", "guide"]
+value = "doc:system-control"

@@ -27,9 +27,15 @@ def load_engine(home: Path):
         ignore=shutil.ignore_patterns("__pycache__", "generated", "state", "backups"),
     )
     engine = root / "bin" / "theme-engine.py"
-    with mock.patch.dict(os.environ, {"HOME": str(home)}), mock.patch(
-        "pathlib.Path.home", return_value=home
-    ):
+    with mock.patch.dict(
+        os.environ,
+        {
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(home / ".config"),
+            "XDG_DATA_HOME": str(home / ".local" / "share"),
+            "XDG_STATE_HOME": str(home / ".local" / "state"),
+        },
+    ), mock.patch("pathlib.Path.home", return_value=home):
         spec = importlib.util.spec_from_file_location("theme_engine_foot_test", engine)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)

@@ -97,6 +97,7 @@ class LiveThemeSyncTests(unittest.TestCase):
             config.parent.mkdir(parents=True)
             config.write_text('{"theme":{"name":"system"}}\n', encoding="utf-8")
             with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(module.HOME / ".config")}),
                 mock.patch.object(module, "terminal_ptys", return_value=[]),
                 mock.patch.object(module, "opencode_tui_pids", return_value=[1234]),
                 mock.patch.object(module, "foot_osc_payload", return_value=b""),
@@ -112,6 +113,7 @@ class LiveThemeSyncTests(unittest.TestCase):
             config.parent.mkdir(parents=True)
             config.write_text('{"theme":{"name":"nord"}}\n', encoding="utf-8")
             with (
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(module.HOME / ".config")}),
                 mock.patch.object(module, "terminal_ptys", return_value=[]),
                 mock.patch.object(module, "opencode_tui_pids", return_value=[1234]),
                 mock.patch.object(module, "foot_osc_payload", return_value=b""),

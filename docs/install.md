@@ -12,7 +12,7 @@ This guide walks you through installing ZNERTIA from the live USB installer. The
 - **Disk:** 12 GB or more free for ZNERTIA
 - **Memory:** 2 GB minimum, 4 GB recommended
 - **USB drive:** 8 GB or larger
-- **Time:** about 10 minutes
+- **Time:** about 6–7 minutes
 
 ## 1. Download the ISO
 
@@ -62,7 +62,7 @@ Best for a spare disk, a new computer, or a clean wipe.
 
 1. Choose an **Erases entire disk** entry for the disk you want to use.
 2. The installer creates an automatic GPT layout: a 1 MiB BIOS boot partition, a 512 MiB EFI System Partition, and the rest for ZNERTIA.
-3. On the account screen, choose the root filesystem: **Btrfs** (default, supports snapshots and rollback), ext4, ext3, ext2, XFS, or f2fs.
+3. ZNERTIA uses **Btrfs** for the root filesystem, with `@`, `@home`, and `@snapshots` subvolumes for snapshots and rollback.
 4. Review the summary and type the exact **`ERASE /dev/…`** phrase.
 
 > **Warning:** this replaces the entire selected disk. Every partition and file on it will be erased.
@@ -89,7 +89,7 @@ Fill in:
 
 - Full name, username, and hostname
 - Timezone, keyboard layout, and locale
-- Root filesystem: Btrfs is the default; ext4, ext3, ext2, XFS, and f2fs are also available
+- Root filesystem: Btrfs (installed automatically)
 
 ### Passwords
 

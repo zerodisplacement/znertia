@@ -352,10 +352,11 @@ and an already-applied migration whose definition/checksum changed is rejected
 
 ## Boot-integrated Btrfs rollback
 
-New ISO installs default to a Btrfs root with `@`, `@home`, and `@snapshots`
+ZNERTIA installs use a Btrfs root with `@`, `@home`, and `@snapshots`
 subvolumes; `/etc/fstab` mounts each explicitly. Other selectable root
-filesystems (ext4/ext3/ext2/XFS/f2fs) use a plain root without snapshot
-subvolumes. The installer records the root filesystem, encryption mode, and
+Backend plan support for other filesystems (ext4/ext3/ext2/XFS/f2fs) uses a
+plain root without snapshot subvolumes; the current kiosk installer always
+selects Btrfs. The installer records the root filesystem, encryption mode, and
 RAID level in `/var/lib/znertia/install.json`; the updater requires a Btrfs
 root for snapshot/boot rollback and reports a clear unsupported-filesystem
 error on other roots while retaining config-level snapshots, user-file

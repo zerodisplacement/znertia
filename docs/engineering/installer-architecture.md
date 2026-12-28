@@ -274,8 +274,8 @@ Shadow wordmark and drives a separate privileged backend over stdin/stdout:
   ineligibility reasons.
 - `installer/disk/plan.py` — explicit disk/partition identity, fixed GPT
   whole-disk layout or UEFI partition target with existing/new ESP
-  (`format_esp`), selectable root filesystems
-  (Btrfs/ext4/ext3/ext2/XFS/f2fs), optional LUKS2 root encryption, RAID1
+  (`format_esp`), root filesystem validation (the current kiosk UI selects
+  Btrfs only), optional LUKS2 root encryption, RAID1
   membership validation, extra-user validation, account validation, exact
   `ERASE <device>` confirmation, and plan serialization (secrets omitted from
   public dict/repr).
@@ -342,8 +342,8 @@ chrooted user deployment. This installs:
 - `/var/lib/znertia/system-state.json` baseline hashes and the initial
   declarative migration state directories.
 
-The default installed root uses Btrfs subvolumes `@`, `@home`, and
-`@snapshots`; other selectable root filesystems use a plain root and are
+Installed systems use Btrfs subvolumes `@`, `@home`, and `@snapshots`; the
+backend still accepts other root filesystem names from explicit plans, which use a plain root and are
 recorded in `/var/lib/znertia/install.json`, where the updater disables
 snapshot/rollback and degrades to file-level recovery. Scheduled rollbacks on
 Btrfs clone a read-only snapshot into `@snapshots/znertia-rollback-<id>`,

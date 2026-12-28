@@ -42,7 +42,7 @@ It is not a folder of dotfiles or a pile of unrelated tweaks. The desktop, menus
 - **System Control** — Wi-Fi, Bluetooth, audio, Night Light, screenshots, themes, fonts, wallpapers, packages, updates, setup files, power profiles, lock, suspend, restart, and shutdown.
 - **Security where it should be** — Hyprlock, plus Hypridle locking the screen before sleep and on wake. The installer supports optional LUKS2 encryption and automatic ZRAM swap.
 - **Your config stays yours** — ZNERTIA's core lives in `~/.local/share/znertia`; your files live in `~/.config`. Defaults are seeded once and your edits survive updates. **Setup** opens the real config files for you.
-- **Offline installer** — install with no internet connection on an entire disk or a chosen partition. Btrfs (default), ext4, ext3, ext2, XFS, and f2fs are supported.
+- **Offline installer** — install with no internet connection on an entire disk or a chosen partition. ZNERTIA uses Btrfs for the root filesystem, with snapshots and rollback built in.
 - **System updates** — **System Control → Updates** updates Debian packages and ZNERTIA together while keeping your files and overrides.
 
 ## What's new in 1.1
@@ -82,7 +82,7 @@ Download the current ISO from the official [ZNERTIA website](https://znertia.zer
 - 12 GB or more free disk space for ZNERTIA
 - 2 GB RAM minimum, 4 GB recommended
 - An 8 GB or larger USB drive
-- About 10 minutes to install
+- About 6–7 minutes to install
 
 ### Install in five steps
 

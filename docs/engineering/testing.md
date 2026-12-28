@@ -73,7 +73,7 @@ Runtime archive digests are pinned in `bootstrap/upstream.toml` and verified dur
 | Desktop services and applications | Verified during 1.0 validation (Waybar, Walker, Elephant, System Control, themes, wallpaper, terminal, browser, image viewer, LocalSend, Neovim) |
 | Update manager check/apply flow | Verified on installed systems during 1.0 development; transaction/recovery paths covered by automated tests |
 | Btrfs rollback scheduling and boot verification | Covered by automated tests; requires Btrfs root |
-| LUKS2, ZRAM, non-Btrfs roots | Covered by automated tests; the kiosk installer exposes optional LUKS2. Backend RAID1 and additional-user plan support remain covered by disk tests. |
+| LUKS2, ZRAM, Btrfs root | Covered by automated tests; the kiosk installer exposes optional LUKS2 and always uses Btrfs. Backend non-Btrfs roots, RAID1, and additional-user plan support remain covered by disk tests. |
 
 Physical-hardware validation is performed on dedicated test hardware or a disposable machine with backups; it is not performed on a production workstation with valuable data.
 

@@ -86,11 +86,10 @@ attached to GitHub Releases.
 
 ## Installer options
 
-- **Root filesystem**: Btrfs (default), ext4, ext3, ext2, XFS, or f2fs
-  (picker on the Account screen). vfat is ESP-only and cannot be a root.
-  Snapshot rollback exists only on Btrfs; the updater reads the recorded
-  filesystem in `/var/lib/znertia/install.json` and degrades to file-level
-  recovery elsewhere.
+- **Root filesystem**: Btrfs only in the current kiosk installer, with `@`,
+  `@home`, and `@snapshots` subvolumes for snapshots and rollback. The backend
+  plan parser still has internal support for other filesystems, but the UI
+  always selects Btrfs.
 - **ZRAM swap** is automatic on every install: `systemd-zram-generator`
   creates a zstd-compressed zram swap device sized at twice physical RAM
   (8 GiB RAM → 16 GiB zram, 16 GiB RAM → 32 GiB zram, priority 100). No swap

@@ -1,14 +1,20 @@
 # Releases and update channels
 
+## ZNERTIA 1.1
+
+ZNERTIA 1.1 is the current development release on `develop`. It brings the desktop up to date with the work since 1.0:
+
+- Darknight theme, three-theme selector with active glow, per-theme wallpapers, and a font picker (CaskaydiaCove and JetBrainsMono Nerd Font)
+- Live theme updates in Foot, OpenCode, and Nautilus, while Evince, Disks, and Iotas stay on the stock system theme
+- A cleaner Walker/System Control: `Super + K` keybindings reference, aligned keybind rows, Night Light active glow, brightness SwayOSD bar, and improved screenshots
+- Hypridle sleep lock: suspend or lid close locks with Hyprlock, and waking returns to the lock screen first
+- Refreshed login and boot: black-and-grey GRUB theme, transparent sharp-cornered greeter with Username/Password icons, and a silent Hyprland start
+- Neovim updates: absolute line numbers, LazyVim bootstrap repair, and a Neovim desktop launcher icon
+- eza as interactive `ls`, simplified installer flow, and a smaller, cleaner set of shipped user guides
+
 ## ZNERTIA 1.0
 
-ZNERTIA 1.0 is the first stable release of the desktop. It is available as:
-
-- **Source code** — every release on GitHub includes the complete source snapshot at the signed release tag for inspection and development. The installable ISO is distributed from the official ZNERTIA website.
-- **Live installer ISO** — the ZNERTIA 1.0 ISO is distributed through the official ZNERTIA website.
-
-> **Download placeholder:** the ZNERTIA 1.0 ISO download link and checksum will be published on the official ZNERTIA website.
-> <!-- PLACEHOLDER: replace with the official website ISO download URL and checksum. -->
+ZNERTIA 1.0 is the first stable release. The source is available at the signed `v1.0.0` tag on `main`; the ISO is distributed from the official ZNERTIA website and the Internet Archive.
 
 ## Versioning
 
@@ -30,7 +36,7 @@ The update manager has two channels:
 | `main` | Exact commit plus a signed annotated `v*` release tag verified with ZNERTIA's pinned release key |
 | `develop` | Allowlisted HTTPS origin and exact commit |
 
-Stable updates fail closed if the target `main` commit lacks a valid signed release tag. This is intentional: a stable update must correspond to a published release.
+Stable updates fail closed if the target `main` commit lacks a valid signed release tag. A stable update must correspond to a published release.
 
 ## Release signing key
 
@@ -45,10 +51,10 @@ ZNERTIA publishes its public release key in the repository at [`deploy/keys/rele
 2. Verify the checksum:
 
    ```sh
-   sha256sum -c Znertia-1.0.iso.sha256
+   sha256sum -c znertia-1.0.iso.sha256
    ```
 
-3. Verify the checksum signature with the pinned release key when a signature file is published.
+3. When a signature file is published, verify the checksum signature with the pinned release key.
 
 ## Release engineering
 

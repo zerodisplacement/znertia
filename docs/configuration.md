@@ -1,70 +1,78 @@
 # Configuration and Setup
 
-ZNERTIA separates its managed core from your personal configuration so that updates can improve the desktop without overwriting your choices.
+ZNERTIA keeps its own files separate from yours. That way updates can improve the desktop without touching the settings you changed.
 
 | Location | Owner | What happens on update |
 | --- | --- | --- |
-| `~/.local/share/znertia/` | ZNERTIA | Updated by deployments and the update manager. Contains core scripts, templates, bundled themes, icons, defaults, and generated theme output. |
-| `~/.config/` | You | Seeded once from defaults when files are missing. Existing files are never overwritten by deployments or updates. |
-| `~/.local/state/znertia/` | ZNERTIA / state | Active theme state, backups, deployment state, and logs. Preserved across updates. |
+| `~/.local/share/znertia/` | ZNERTIA | Core scripts, templates, bundled themes, icons, defaults, and generated theme output. |
+| `~/.config/` | You | Seeded from defaults when files are missing. Your edits are preserved. |
+| `~/.local/state/znertia/` | ZNERTIA / state | Active theme, font, wallpaper, backups, deployment state, and logs. Preserved across updates. |
 
-ZNERTIA honours `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME` when they are set to absolute paths. The defaults are the standard `~/.local/share`, `~/.config`, and `~/.local/state`.
+ZNERTIA honours `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME` when they are set to absolute paths. The defaults are `~/.local/share`, `~/.config`, and `~/.local/state`.
 
 ## What lives where
 
 ```text
 ~/.local/share/znertia/
-├── system-control/           # System Control scripts and libraries
+├── system-control/           # System Control scripts and helpers
 ├── theme-system/
+│   ├── README.md             # Themes, fonts and wallpaper guide
 │   ├── bin/                  # theme engine and helpers
 │   ├── templates/            # rendered theme templates
-│   ├── themes/               # bundled Nord, Everforest, and Darknight themes and wallpapers
+│   ├── themes/               # Nord, Everforest, Darknight and wallpapers
 │   ├── icons/                # icon registry, assets, and renderer
-│   ├── fonts/                # bundled font registry
-│   └── generated/            # generated CSS, app configs, icons, wallpaper link
+│   ├── fonts/                # font registry
+│   └── generated/            # generated CSS, configs, icons, wallpaper link
 ├── znertia-installer/        # ZNERTIA Software package manager
-├── config/index.json         # validated Setup file index
+├── config/index.json         # Setup file index
 ├── defaults/                 # seed defaults for ~/.config
 └── bin/                      # wrapper commands linked into ~/.local/bin
 ```
 
-Your configuration is seeded into `~/.config` only when a destination does not already exist:
+Your settings are seeded into `~/.config` when the destination does not already exist:
 
-- `~/.config/hypr/` — Hyprland entrypoint and modules
-- `~/.config/waybar/` — status bar configuration and scripts
-- `~/.config/walker/` — launcher configuration
+- `~/.config/hypr/` — Hyprland modules, keybindings, and Hypridle
+- `~/.config/waybar/` — status bar config and scripts
+- `~/.config/walker/` — launcher config and theme files
 - `~/.config/elephant/` — application rules and menus
-- `~/.config/fastfetch/` and `~/.config/btop/` — dashboard and system monitor
-- `~/.config/swayosd/` and `~/.config/environment.d/` — on-screen display and session environment
-- `~/.config/nvim/` — LazyVim starter with the ZNERTIA theme-sync plugin
-- `~/.config/theme-system/` — user-editable palettes and font registry
+- `~/.config/foot/`, `~/.config/mako/`, `~/.config/swayosd/` — terminal, notifications, and on-screen display
+- `~/.config/fastfetch/`, `~/.config/btop/`, `~/.config/nvim/` — dashboard, system monitor, and editor
+- `~/.config/theme-system/` — personal theme palettes and font registry overrides
 - `~/.config/systemd/user/` — user services
 
-Theme-generated outputs are symlinked into `~/.config` from the core generated tree, for example Waybar's `style.css`, `foot/foot.ini`, `mako/config`, GTK CSS, and generated selector menus. If you replace a generated symlink with your own regular file, deployment treats it as your file and leaves it alone.
+Generated theme files are linked into `~/.config` from the generated tree, for example Waybar's `style.css`, `foot/foot.ini`, `mako/config`, GTK CSS, and selector menus. If you replace one of those links with your own file, ZNERTIA treats it as yours and leaves it alone.
 
 ## Setup menu
 
-Open the launcher and go to **System Control → Setup**. Setup is generated from `~/.local/share/znertia/config/index.json` and opens the actual file under `~/.config` in your configured editor.
+Open **System Control → Setup**. Setup reads `~/.local/share/znertia/config/index.json` and opens the real file under `~/.config` in your editor.
 
-- Missing files are seeded from ZNERTIA's defaults when you choose to edit them.
+- Missing files are seeded from ZNERTIA's defaults when you open them.
 - Existing edits are preserved.
-- You can inspect a file without changing it.
-- Setup never writes into or deletes the override tree without an explicit action.
+- You can look at a file without creating anything.
+- Overrides live under `~/.config/znertia/overrides/` and survive updates.
 
-On a dynamic setup (Hyprland, Waybar, Walker, Elephant, themes, fonts, wallpapers, scripts, input, and monitors), edit the user files directly under `~/.config`. No legacy config root is used.
-
-## Overrides and upgrades
-
-Per-file overrides live under `~/.config/znertia/overrides/`. They are composed with rendered ZNERTIA defaults when configuration is deployed, so they survive upgrades. Create an override explicitly through Setup; inspection alone never creates one.
-
-User state — active theme, font, wallpaper, backups, and logs — lives under `~/.local/state/znertia/` and is preserved across updates. Direct edits to generated files are not preserved; change the source configuration or override instead.
+Use **Setup** for Hyprland, Waybar, Walker, Elephant, themes, fonts, wallpapers, input, and monitor settings. You can also edit `~/.config` directly.
 
 ## Themes, fonts, wallpapers, and icons
 
-Use **System Control** or the theme engine to switch themes, fonts, wallpapers, and icon accents. ZNERTIA ships Nord, Everforest, and Darknight palettes. A theme change regenerates outputs across Hyprland, Waybar, Walker, foot, mako, Neovim, btop, SwayOSD, GTK, Hyprlock, and Waybar scripts so the whole desktop stays consistent.
+Open **System Control → Style**, use the shortcuts `Super + Ctrl + T` (themes) and `Super + Ctrl + Shift + T` (wallpapers), or read the local guide under **System Control → Learn → Theme system guide**.
+
+ZNERTIA ships three themes:
+
+- **Nord** — cool blue-grey, the default
+- **Everforest** — soft greens
+- **Darknight** — black and grey monochrome
+
+Each theme has its own wallpapers and remembers your choice. Fonts are CaskaydiaCove Nerd Font (default) and JetBrainsMono Nerd Font; Waybar's icon sizes are tuned for each so the bar stays the same height.
+
+Theme changes update Hyprland, Waybar, Walker, Foot, Mako, SwayOSD, btop, Neovim, GTK/Nautilus, Hyprlock, and the generated icons together. Foot, OpenCode, and Nautilus refresh live; other GTK apps update when reopened. Evince, GNOME Disks, and Iotas stay on the stock system theme.
+
+## Sleep and locking
+
+Hypridle runs as a user service. Before suspend or lid close it calls Hyprlock, and on wake it makes sure the lock screen is visible before turning the display back on. `Super + L` locks manually.
 
 ## Updating and maintenance
 
-Open the **main menu** with `Super + Alt + Space`, choose **Updates**, and press **Update ZNERTIA**. Updates keep your files in `~/.config` and your customisations.
+Open **System Control** with `Super + Alt + Space`, choose **Updates**, and press **Update ZNERTIA**. Updates keep your files in `~/.config` and your overrides.
 
-See [Updates](updates.md) for what is updated and what is preserved. For deeper implementation details, see the [engineering documentation](engineering/README.md).
+See [Updates](updates.md) for what updates do and what is preserved, or [Recovery and troubleshooting](recovery.md) if something goes wrong.

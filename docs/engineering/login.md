@@ -2,7 +2,7 @@
 
 The graphical login runs `greetd` on the Plymouth VT, with `cage` as the kiosk
 compositor and `gtkgreet` as the only client. The ZNERTIA look (ANSI Shadow
-wordmark, monochrome outlined boxes, pure black canvas) is plain GTK3 CSS:
+wordmark, transparent sharp-cornered fields, plain monochrome text) is GTK3 CSS:
 `src/theme-system/templates/greetd/gtkgreet.css.template` rendered by the
 theme engine, plus the wordmark and arrow assets in `src/branding/`.
 
@@ -13,9 +13,11 @@ into a separate password prompt on the next. `gtkgreet-onestep.patch` changes
 the flow so the form is stable and single-screen:
 
 - The initial form shows the Username and Password boxes plus the Log in
-  button together. The boxes carry persistent placeholders, a user icon and a
-  padlock icon; the fixed `--command` hides the session selector entirely so no
-  session-command popup can appear over the password field.
+  button together, all the same width. The boxes have persistent placeholders,
+  a user icon, a padlock icon, and sharp corners; transparent backgrounds let
+  the login backdrop show through. The fixed `--command` hides the session
+  selector entirely so no session-command popup can appear over the password
+  field.
 - Enter in the username box moves focus to the password box instead of
   submitting an empty password; Log in / Enter with an empty box focuses that
   box rather than entering a broken auth flow.

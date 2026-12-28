@@ -109,7 +109,7 @@
 
   <rect class="box box-strong" x="100" y="780" width="1400" height="92" rx="10"/>
   <text class="h green" x="130" y="818">Debian GNU/Linux 13</text>
-  <text class="p" x="130" y="846">APT packages · Linux kernel · drivers and firmware · systemd services · ZRAM swap · optional LUKS2 · optional RAID1</text>
+  <text class="p" x="130" y="846">APT packages · Linux kernel · drivers and firmware · systemd services · ZRAM swap · optional LUKS2</text>
 
   <text class="sub" x="800" y="946" text-anchor="middle">Third-party components remain under their own licences · MIT for original ZNERTIA work</text>
 </svg>

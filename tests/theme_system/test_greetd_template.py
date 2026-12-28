@@ -50,7 +50,8 @@ class GreetdTemplateTests(unittest.TestCase):
                     self.assertNotIn("}}", css)
                     self.assertIn("#input-field", css)
                     self.assertIn("#clock", css)
-                    self.assertIn("#command-selector", css)
+                    self.assertIn("#entry-placeholder", css)
+                    self.assertNotIn("#command-selector", css)
                     self.assertIn("file:///etc/greetd/znertia-greeter-wallpaper", css)
                     self.assertIn('"CaskaydiaCove Nerd Font Mono", "Noto Mono", monospace', css)
                     # The login design is monochrome by intent; it does not
@@ -66,8 +67,10 @@ class GreetdTemplateTests(unittest.TestCase):
             self.assertIn("min-width: 470px", css)
             self.assertIn("min-height: 56px", css)
             self.assertIn("min-width: 454px", css)
-            self.assertIn("border-radius: 5px", css)
+            self.assertIn("border-radius: 0", css)
+            self.assertNotIn("border-radius: 5px", css)
             self.assertIn("background-size: cover", css)
+            self.assertIn("#entry-placeholder", css)
             # The panel lives on the centered body box; the full-width
             # gtkgreet "window" box must stay transparent.
             body = css.split("#body {", 1)[1].split("}", 1)[0]
@@ -78,8 +81,6 @@ class GreetdTemplateTests(unittest.TestCase):
             self.assertIn("border: none", window_box)
             # The clock is repurposed as the brand lockup: hidden text with the
             # wordmark painted as its background.
-            selector = css.split("#command-selector {", 1)[1].split("}", 1)[0]
-            self.assertIn("margin-left: -400px", selector)
             clock = css.split("#clock {", 1)[1].split("}", 1)[0]
             self.assertIn("color: transparent", clock)
             self.assertIn("znertia-greeter-wordmark.png", clock)
@@ -89,7 +90,7 @@ class GreetdTemplateTests(unittest.TestCase):
             button = css.split("#body button {", 1)[1].split("}", 1)[0]
             self.assertIn("znertia-greeter-arrow.svg", button)
             suggested = css.split("#body button.suggested-action {", 1)[1].split("}", 1)[0]
-            self.assertIn("background-color: @zn_bg", suggested)
+            self.assertIn("background-color: transparent", suggested)
 
 
 if __name__ == "__main__":

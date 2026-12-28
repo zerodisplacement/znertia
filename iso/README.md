@@ -10,7 +10,7 @@ build does and does not do.
 
 This file documents the ISO build and installer internals for engineers. For
 end-user installation steps, see [Installation guide](../docs/install.md).
-The ZNERTIA 1.0 ISO is distributed from the official website; it is not
+The current ZNERTIA ISO is distributed from the official website; it is not
 attached to GitHub Releases.
 
 ## What works
@@ -45,9 +45,9 @@ attached to GitHub Releases.
     `/etc/apt/sources.list.d` or refresh host package lists;
   - offline runtime installation verifies every pending local archive against
     its pinned SHA-256 before extracting anything and never downloads.
-- `/usr/local/bin/znertia-install-live` is the direct offline CLI installer
-  path for the Debian base system from the live desktop. The kiosk installer
-  handles target-disk installation.
+- `/usr/local/bin/znertia-install-live` is the offline CLI installer entry
+  point for scripted use. The kiosk installer handles normal target-disk
+  installation.
 
 ## Installer
 
@@ -56,11 +56,11 @@ attached to GitHub Releases.
   compatibility checks, explicit target disk selection (model, capacity,
   device, removable/ineligible reasons), target selection (entire disk or
   cfdisk manual partitioning), system/account settings (full name, username,
-  hostname, timezone picker, keyboard-layout picker, locale picker, theme,
-  root filesystem), user and root password setup, optional features (LUKS2,
-  RAID1, additional users), disk-layout chart and final confirmation requiring
-  the exact phrase `ERASE <device>`, live progress, completion/reboot, and
-  live-desktop fallback.
+  hostname, timezone picker, keyboard-layout picker, locale picker,
+  root filesystem), user and root password setup, optional LUKS2 encryption,
+  disk-layout chart and final confirmation requiring the exact phrase
+  `ERASE <device>`, live progress, and completion/reboot. The live image is
+  installer-only and has no live desktop handoff.
 - **Privileged disk backend** (`installer/disk/`): read-only whole-disk
   discovery refuses mounted, read-only, swap/held, changed, or undersized
   (< 12 GiB) disks before any command. After confirmation it creates a GPT
@@ -82,11 +82,9 @@ attached to GitHub Releases.
   serialization; destructive commands run only in the root backend, never in
   the TUI process.
 - `/usr/local/bin/znertia-install-live` remains available for direct offline
-  installer CLI use from the live desktop.
+  installer CLI use.
 
-## Additional features (optional, all off by default)
-
-Reached as step 05 after passwords. Nothing here changes the default install:
+## Installer options
 
 - **Root filesystem**: Btrfs (default), ext4, ext3, ext2, XFS, or f2fs
   (picker on the Account screen). vfat is ESP-only and cannot be a root.
@@ -97,16 +95,13 @@ Reached as step 05 after passwords. Nothing here changes the default install:
   creates a zstd-compressed zram swap device sized at twice physical RAM
   (8 GiB RAM → 16 GiB zram, 16 GiB RAM → 32 GiB zram, priority 100). No swap
   partition is created.
-- **LUKS2 encryption** of the root (passphrase prompt; unlocked at boot via
-  initramfs + `crypttab`; GRUB cryptodisk support is enabled). Composes with
-  RAID1 (encrypts the array).
-- **RAID1 mirror** across all eligible disks (whole-disk installs only,
-  near-equal disks; ESP stays on the primary disk).
-- **Additional users**: add/delete extra login accounts, created offline
-  with the same desktop deployment as the primary user.
-- **Network (optional)** on the welcome screen: connect the live
-  environment via NetworkManager (`nmcli`) Wi-Fi/Ethernet. Installation
-  itself never needs the network.
+- **LUKS2 encryption** is offered on the Additional security screen (passphrase
+  prompt; unlocked at boot via initramfs + `crypttab`; GRUB cryptodisk support
+  is enabled).
+- The backend still contains plan support for RAID1 and additional users, but
+  the kiosk TUI currently exposes only LUKS2 on the Additional security screen.
+- The live image is fully offline and does not hand off to a live desktop;
+  the kiosk installer runs directly from the live session.
 
 ## Partitioning modes
 
@@ -138,7 +133,7 @@ Reached as step 05 after passwords. Nothing here changes the default install:
   [Testing and validation](../docs/engineering/testing.md) for the release
   validation record and limits.
 - The Btrfs subvolume layout and seeded update/rollback support are included in
-  the 1.0 ISO. Rollback requires a Btrfs root.
+  installed systems. Rollback requires a Btrfs root.
 - Build and tests never open a real block device for writing. Never run the
   installer against disks containing valuable data.
 

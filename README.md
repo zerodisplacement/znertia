@@ -27,19 +27,38 @@
 
 ## What is ZNERTIA?
 
-**ZNERTIA** is a complete Linux desktop system by **ZERO DISPLACEMENT**, created by **Daniel Feynman**. It brings a Debian 13 base, the Hyprland Wayland compositor, and a carefully chosen set of desktop components, themes, services, and tools into one cohesive environment.
+**ZNERTIA** is a complete Linux desktop by **ZERO DISPLACEMENT**, created by **Daniel Feynman**. It combines Debian 13, the Hyprland Wayland compositor, and a chosen set of desktop tools, themes, and services into one system that is designed to work together.
 
-It is not a pile of dotfiles or unrelated tweaks. The desktop, themes, menus, installer, and updater are designed together so the system feels complete from the first login.
+It is not a folder of dotfiles or a pile of unrelated tweaks. The desktop, menus, themes, installer, and updater are built as one product, so the first login already feels finished.
 
 ## What's inside
 
-- **Hyprland desktop** — Fast Wayland tiling, keyboard-driven workspaces, window rules, animations, automatic display handling, and Hyprlock.
-- **Walker + Elephant** — One fast launcher for apps, files, settings, and **System Control**: Wi-Fi, Bluetooth, audio, power profiles, packages, updates, screenshots, themes, and wallpapers.
-- **One theme for everything** — Nord, Everforest, and Darknight palettes colour Hyprland, Waybar, Walker, foot, Neovim, btop, SwayOSD, GTK/Nautilus, Hyprlock, and notifications together. Change the theme once and the desktop follows.
-- **Your config stays yours** — ZNERTIA's core lives in `~/.local/share/znertia`; your files live in `~/.config`. Missing defaults are seeded once, and your edits survive updates. **Setup** opens the real config files for you.
-- **Ready to use** — LazyVim-powered Neovim with theme sync, ZNERTIA Software, LocalSend, imv image viewer, fastfetch, btop, terminals, browsers, and everyday utilities.
-- **A complete offline installer** — Install without a network connection. Use an entire disk or create your own partition with cfdisk. Btrfs/ext4/XFS/f2fs and other root filesystems, optional LUKS2 encryption, RAID1, extra users, and automatic ZRAM swap are built in.
-- **System updates** — Open the main menu, choose **Updates**, and press **Update ZNERTIA**. It updates Debian packages, ZNERTIA files, and desktop improvements together while keeping your own files in `~/.config`.
+- **Hyprland desktop** — fast Wayland tiling, keyboard-driven workspaces, sensible window rules and animations, a clean Waybar, and Hyprlock.
+- **Walker + Elephant** — one quick launcher and a native **System Control** menu for everyday actions.
+- **One theme for everything** — Nord, Everforest, and Darknight palettes keep Hyprland, Waybar, Walker, Foot, Neovim, btop, SwayOSD, GTK apps, Nautilus, Hyprlock, and notifications in step. Each theme has its own wallpapers.
+- **Fonts built in** — CaskaydiaCove Nerd Font and JetBrainsMono Nerd Font, selectable from the desktop, with Waybar sizes tuned so both keep the same bar height.
+- **Neovim ready to go** — LazyVim with ZNERTIA theme sync, normal sequential line numbers, a proper desktop launcher icon, and a first-run setup that recovers cleanly if interrupted.
+- **Everyday tools** — Foot, Nautilus, Firefox ESR, ZNERTIA Software, LocalSend, imv, btop, fastfetch, eza, and a clean app launcher.
+- **System Control** — Wi-Fi, Bluetooth, audio, Night Light, screenshots, themes, fonts, wallpapers, packages, updates, setup files, power profiles, lock, suspend, restart, and shutdown.
+- **Security where it should be** — Hyprlock, plus Hypridle locking the screen before sleep and on wake. The installer supports optional LUKS2 encryption and automatic ZRAM swap.
+- **Your config stays yours** — ZNERTIA's core lives in `~/.local/share/znertia`; your files live in `~/.config`. Defaults are seeded once and your edits survive updates. **Setup** opens the real config files for you.
+- **Offline installer** — install with no internet connection on an entire disk or a chosen partition. Btrfs (default), ext4, ext3, ext2, XFS, and f2fs are supported.
+- **System updates** — **System Control → Updates** updates Debian packages and ZNERTIA together while keeping your files and overrides.
+
+## What's new in 1.1
+
+- Darknight theme, plus a theme selector where the active item glows instead of printing `- active`.
+- Font picker with CaskaydiaCove and JetBrainsMono, and matching Waybar heights for both.
+- Live palette updates in Foot, OpenCode, and Nautilus; Evince, Disks, and Iotas stay on the stock system theme.
+- `Super + K` keybindings reference, aligned workspace rows, and a cleaner keybindings menu.
+- Night Light is now a clean on/off toggle with an active glow.
+- Brightness keys show the same SwayOSD progress bar as volume.
+- Hypridle locks the screen before suspend and when waking the laptop.
+- Refreshed greeter: Username and Password fields with icons, sharp corners, a transparent layout, and no stray session-command popup. Hyprland's startup banner is silenced.
+- Black-and-grey GRUB boot theme instead of the default blue menu.
+- Neovim uses absolute line numbers and a Neovim launcher icon; duplicate Foot Client/Server launchers are hidden.
+- eza is the default interactive `ls`, and the installer TUI has been reworked into a simpler offline flow.
+- Shipped documentation is reduced to two clean user guides: **Themes, fonts and wallpaper** and **System Control and shortcuts**.
 
 ## How it fits together
 
@@ -49,11 +68,9 @@ It is not a pile of dotfiles or unrelated tweaks. The desktop, themes, menus, in
 
 <p align="center"><sub>Hyprland and your apps sit on top of ZNERTIA's theme, setup, control, and update layers — all on a Debian 13 foundation.</sub></p>
 
-## Install ZNERTIA 1.0
+## Install ZNERTIA
 
->  The ZNERTIA ISO will be available from the official [ZNERTIA](https://znertia.zerodisplacement.workers.dev/) website. The same is also available on the [Internet Archive](https://archive.org/details/znertia-1.0).
-
-A plain-language, illustrated version of this guide will also live on the website.
+Download the current ISO from the official [ZNERTIA website](https://znertia.zerodisplacement.workers.dev/). Older releases are also available on the [Internet Archive](https://archive.org/details/znertia-1.0).
 
 <p align="center">
   <img src="docs/assets/installer-modes.svg" alt="Two ways to install ZNERTIA: entire disk or partition with cfdisk" width="100%">
@@ -61,27 +78,27 @@ A plain-language, illustrated version of this guide will also live on the websit
 
 ### What you need
 
-- 64-bit x86 (`amd64`) computer with UEFI firmware
-- 10 GB or more free disk space for ZNERTIA
+- 64-bit x86 (`amd64`) computer that can boot from USB in UEFI mode
+- 12 GB or more free disk space for ZNERTIA
 - 2 GB RAM minimum, 4 GB recommended
 - An 8 GB or larger USB drive
 - About 10 minutes to install
 
 ### Install in five steps
 
-1. **Download the ISO** — get `Znertia-1.0.iso` from the official website.
-2. **Write it to a USB drive** — use Rufus, balenaEtcher, or `dd`. This erases the USB drive.
+1. **Download the ISO** — get the current ISO from the official website. The file name matches the release you download.
+2. **Write it to a USB drive** — use Rufus, balenaEtcher, or `dd`. This erases everything on the USB drive.
 3. **Boot the USB in UEFI mode** — choose the USB drive from your computer's boot menu.
-4. **Run the ZNERTIA installer** — choose how to install:
-   - **Entire disk** — erases the selected disk and creates an automatic GPT layout (EFI + root). Best for a spare disk or a clean wipe.
-   - **Partition with cfdisk** — create, resize, or choose your own Linux partition (10 GB+) while keeping other partitions. Requires UEFI boot.
-5. **Reboot and sign in** — remove the USB drive, choose **Reboot now**, then log in with the account you created.
+4. **Run the ZNERTIA installer** — the installer works fully offline:
+   - **Erases entire disk** — erases the selected disk and creates an automatic GPT layout (EFI + root). Best for a spare disk or a clean wipe.
+   - **Shrink a partition** — opens cfdisk to prepare a partition (12 GiB or more) while keeping other partitions. Requires UEFI boot.
+5. **Reboot and sign in** — remove the USB drive, choose **Reboot**, then sign in with the account you created.
 
-📖 **[Full installation guide](docs/install.md)** — every screen, partitioning step, optional encryption, and first boot.
+📖 **[Full installation guide](docs/install.md)** — every screen, partitioning step, encryption, and first boot.
 
 ### After installing: update your system
 
-Open the **main menu** with `Super + Alt + Space`, choose **Updates**, and press **Update ZNERTIA**. The update screen checks for and applies the latest Debian packages, ZNERTIA updates, and desktop improvements. Your files in `~/.config` stay yours.
+Open **System Control** with `Super + Alt + Space`, choose **Updates**, and press **Update ZNERTIA**. It checks for and applies Debian package updates, ZNERTIA source updates, and desktop improvements together. Your files in `~/.config` stay yours.
 
 <p align="center">
   <img src="docs/assets/update-manager.png" alt="ZNERTIA System Update" width="760">
@@ -91,7 +108,7 @@ Open the **main menu** with `Super + Alt + Space`, choose **Updates**, and press
 
 ## Keybinds
 
-`Super` is the Windows / Command key. Here are the essentials — see the full desktop guide for every menu and shortcut.
+`Super` is the Windows / Command key. Here are the essentials — `Super + K` opens the full shortcut list on the desktop.
 
 <p align="center">
   <img src="docs/assets/keybindings.svg" alt="ZNERTIA keybinds cheat sheet" width="100%">

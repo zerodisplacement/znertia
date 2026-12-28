@@ -2,14 +2,12 @@
 
 This directory contains implementation, testing, release, and architecture documentation for ZNERTIA engineers and maintainers. User-facing guides live in [`docs/`](../).
 
-## Current release
+## Current state
 
-- **Release:** ZNERTIA 1.0 (`v1.0.0`)
-- **Stable branch:** `main`
-- **Development branch:** `develop`
-- **Final 1.0 ISO source revision:** `2663203` (the 1.0 release commit on `main` includes the same source plus release documentation and metadata updates)
-- **ISO:** built from the 1.0 release source via GitHub Actions ISO workflow; distributed from the official website, not attached to GitHub Releases
-- **Validation:** automated test suite passing; final ISO installed and exercised on physical amd64 hardware by maintainers; installer smoke flows verified under QEMU/OVMF and QEMU/SeaBIOS (see [Testing](testing.md))
+- **Latest stable release:** ZNERTIA 1.0 (`v1.0.0`) on `main`
+- **Active development:** ZNERTIA 1.1 on `develop`
+- **ISO:** built from release source via the GitHub Actions ISO workflow and distributed from the official website, not attached to GitHub Releases
+- **Validation:** automated tests cover the current `develop` tree; the 1.0 ISO was installed and exercised on physical amd64 hardware and in QEMU/OVMF and QEMU/SeaBIOS (see [Testing](testing.md))
 
 ## Documents
 

@@ -127,8 +127,9 @@ attached to GitHub Releases.
   attempted when i386-pc modules are available but not treated as verified.
 - Secure Boot uses Debian-signed GRUB/shim packages on the target where
   available; no ZNERTIA signing key is implemented.
-- The ZNERTIA 1.0 ISO was validated by maintainers on physical amd64 UEFI
-  hardware and in QEMU/OVMF and QEMU/SeaBIOS virtual machines. See
+- The ZNERTIA 1.1 ISO was boot-tested by maintainers from USB on physical
+  amd64 UEFI hardware; the 1.0 ISO was also validated in QEMU/OVMF and
+  QEMU/SeaBIOS virtual machines. See
   [Testing and validation](../docs/engineering/testing.md) for the release
   validation record and limits.
 - The Btrfs subvolume layout and seeded update/rollback support are included in

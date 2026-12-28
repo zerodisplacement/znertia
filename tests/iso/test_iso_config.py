@@ -71,7 +71,7 @@ class IsoManifestAndConfigTests(unittest.TestCase):
         self.assertTrue(caps["user_account_creation"])
         self.assertTrue(caps["offline_base_install"])
         self.assertFalse(caps["secure_boot_signing"])
-        self.assertEqual(manifest["version"], "1.0.0")
+        self.assertEqual(manifest["version"], "1.1.0")
         self.assertNotIn("resize_install", caps)
         for capability in (
             "multiple_root_filesystems",

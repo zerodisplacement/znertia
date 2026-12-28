@@ -5,7 +5,7 @@
 # capability that is not implemented in the repository.
 schema_version = 1
 name = "znertia"
-version = "1.0.0"
+version = "1.1.0"
 architecture = "amd64"
 distribution = "trixie"
 distribution_name = "Debian GNU/Linux 13 (trixie)"
@@ -80,5 +80,5 @@ items = [
     "UEFI boot is the supported installed boot path; a BIOS grub-install attempt is made when i386-pc GRUB modules are present but UEFI is the verified target.",
     "Secure Boot uses live-build best-effort shim/GRUB packages and Debian-signed GRUB/shim packages on the installed target; no ZNERTIA key signing is implemented.",
     "The build requires Debian 13 (trixie) amd64 with trixie-backports enabled and root (or sudo) for live-build.",
-    "The ZNERTIA 1.0 ISO was validated on physical amd64 UEFI hardware and in QEMU/OVMF and QEMU/SeaBIOS virtual machines; automated tests cover installer, disk, payload, update, and recovery logic.",
+    "The ZNERTIA 1.0 ISO was validated on physical amd64 UEFI hardware and in QEMU/OVMF and QEMU/SeaBIOS virtual machines; the 1.1 ISO was boot-tested from USB on physical amd64 UEFI hardware; automated tests cover installer, disk, payload, update, and recovery logic.",
 ]

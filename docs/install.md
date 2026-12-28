@@ -16,7 +16,7 @@ This guide walks you through installing ZNERTIA from the live USB installer. The
 
 ## 1. Download the ISO
 
-Download the current ZNERTIA ISO from the official website and keep it in your Downloads folder. The file name matches the release you downloaded, for example `znertia-1.0.iso`.
+Download the current ZNERTIA ISO from the official website and keep it in your Downloads folder. The file name matches the release you downloaded, for example `Znertia-1.1.iso`.
 
 ## 2. Write the ISO to a USB drive
 
@@ -27,7 +27,7 @@ Use any image writer you trust:
 
 ```sh
 lsblk
-sudo dd if=znertia-1.0.iso of=/dev/sdX bs=4M status=progress conv=fsync
+sudo dd if=Znertia-1.1.iso of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 Replace `/dev/sdX` with the **whole USB device** (for example `/dev/sdb`, not `/dev/sdb1`). Writing the ISO erases everything on that USB drive.

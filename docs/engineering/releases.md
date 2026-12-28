@@ -58,8 +58,8 @@ If the workflow cannot be used, a maintainer performs the same steps locally fro
 3. Create an annotated signed tag with the release key:
 
    ```sh
-   git tag -s v1.0.0 -m "ZNERTIA v1.0.0" <main-commit>
-   git push origin refs/tags/v1.0.0
+   git tag -s v1.1.0 -m "ZNERTIA v1.1.0" <main-commit>
+   git push origin refs/tags/v1.1.0
    ```
 
 4. Verify the tag with `deploy/signing.py` against the pinned key.
@@ -76,4 +76,5 @@ Keep these in sync when releasing:
 
 - `installer/__init__.py` (`__version__`)
 - `iso/manifest.toml` (`version`)
+- `install.sh` (`ZNERTIA_VERSION` default)
 - Git tag `vMAJOR.MINOR.PATCH`

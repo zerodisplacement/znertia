@@ -2,7 +2,7 @@
 
 ## ZNERTIA 1.1
 
-ZNERTIA 1.1 is the current development release on `develop`. It brings the desktop up to date with the work since 1.0:
+ZNERTIA 1.1 is the current stable release. Its source is available at the signed `v1.1.0` tag on `main`; the ISO (`Znertia-1.1.iso`) is distributed from the official website and the [Internet Archive](https://archive.org/details/znertia-1.1). It brings the desktop up to date with the work since 1.0:
 
 - Darknight theme, three-theme selector with active glow, per-theme wallpapers, and a font picker (CaskaydiaCove and JetBrainsMono Nerd Font)
 - Live theme updates in Foot, OpenCode, and Nautilus, while Evince, Disks, and Iotas stay on the stock system theme
@@ -14,7 +14,7 @@ ZNERTIA 1.1 is the current development release on `develop`. It brings the deskt
 
 ## ZNERTIA 1.0
 
-ZNERTIA 1.0 is the first stable release. The source is available at the signed `v1.0.0` tag on `main`; the ISO is distributed from the official ZNERTIA website and the Internet Archive.
+ZNERTIA 1.0 is the first stable release. The source remains available at the signed `v1.0.0` tag, and the original ISO remains archived on the [Internet Archive](https://archive.org/details/znertia-1.0).
 
 ## Versioning
 
@@ -51,7 +51,7 @@ ZNERTIA publishes its public release key in the repository at [`deploy/keys/rele
 2. Verify the checksum:
 
    ```sh
-   sha256sum -c znertia-1.0.iso.sha256
+   sha256sum -c Znertia-1.1.iso.sha256
    ```
 
 3. When a signature file is published, verify the checksum signature with the pinned release key.

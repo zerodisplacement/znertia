@@ -70,7 +70,7 @@ It is not a folder of dotfiles or a pile of unrelated tweaks. The desktop, menus
 
 ## Install ZNERTIA
 
-Download the current ISO from the official [ZNERTIA website](https://znertia.zerodisplacement.workers.dev/). Older releases are also available on the [Internet Archive](https://archive.org/details/znertia-1.0).
+Download ZNERTIA 1.1 from the official [ZNERTIA website](https://znertia.zerodisplacement.workers.dev/) or the [Internet Archive](https://archive.org/details/znertia-1.1). ZNERTIA 1.0 remains archived at [archive.org/details/znertia-1.0](https://archive.org/details/znertia-1.0).
 
 <p align="center">
   <img src="docs/assets/installer-modes.svg" alt="Two ways to install ZNERTIA: entire disk or partition with cfdisk" width="100%">

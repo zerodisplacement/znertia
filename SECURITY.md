@@ -1,6 +1,6 @@
 # Security Policy
 
-ZNERTIA 1.0 is a stable release. Security reports are welcome and appreciated.
+ZNERTIA 1.1 is the current stable release. Security reports are welcome and appreciated.
 
 ## Reporting a vulnerability
 

@@ -64,6 +64,16 @@ class DefaultNvimConfigurationTests(unittest.TestCase):
         self.assertIn('vim.g.mapleader = " "', options)
         self.assertIn('vim.g.maplocalleader = "\\\\"', options)
 
+    def test_line_numbers_are_absolute_and_sequential(self) -> None:
+        options = (NVIM_ROOT / "lua" / "config" / "options.lua").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("vim.opt.number = true", options)
+        self.assertIn("vim.opt.relativenumber = false", options)
+        self.assertIn("vim.wo.number = true", options)
+        self.assertIn("vim.wo.relativenumber = false", options)
+        self.assertIn('"WinEnter", "BufWinEnter", "FileType"', options)
+
     def test_neovim_runtime_is_pinned_for_lazyvim_compatibility(self) -> None:
         with (REPO_ROOT / "bootstrap" / "upstream.toml").open("rb") as handle:
             upstream = tomllib.load(handle)

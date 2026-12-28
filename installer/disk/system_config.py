@@ -265,6 +265,51 @@ def seed_update_state(
     return True
 
 
+GRUB_THEME_PATH = "boot/grub/themes/znertia/theme.txt"
+GRUB_THEME = """\
+# ZNERTIA installed-system GRUB theme: monochrome black and grey.
+desktop-color: "#000000"
+title-color: "#d0d0d0"
+title-font: "GNU Unifont Regular 16"
+title-text: "ZNERTIA"
+message-color: "#a0a0a0"
+message-bg-color: "#000000"
+message-font: "GNU Unifont Regular 16"
+terminal-font: "GNU Unifont Regular 16"
+
++ boot_menu {
+    left = 25%
+    top = 30%
+    width = 50%
+    height = 55%
+    item_font = "GNU Unifont Regular 16"
+    item_color = "#8c8c8c"
+    selected_item_color = "#f0f0f0"
+    selected_item_font = "GNU Unifont Regular 16"
+    item_height = 20
+    item_padding = 4
+    item_spacing = 4
+    icon_width = 0
+    icon_height = 0
+    item_icon_space = 0
+}
+
++ progress_bar {
+    id = "__timeout__"
+    left = 15%
+    top = 100%-72
+    height = 16
+    width = 70%
+    font = "GNU Unifont Regular 16"
+    text_color = "#000000"
+    fg_color = "#d0d0d0"
+    bg_color = "#303030"
+    border_color = "#808080"
+    text = "@TIMEOUT_NOTIFICATION_LONG@"
+}
+"""
+
+
 def render_grub_defaults(*, enable_cryptodisk: bool = False) -> str:
     cryptodisk = "GRUB_ENABLE_CRYPTODISK=y\n" if enable_cryptodisk else ""
     return (
@@ -273,6 +318,9 @@ def render_grub_defaults(*, enable_cryptodisk: bool = False) -> str:
         "GRUB_TIMEOUT=5\n"
         'GRUB_DISTRIBUTOR="ZNERTIA"\n'
         'GRUB_DEFAULT_DISPLAY="quiet splash"\n'
+        f'GRUB_THEME="/{GRUB_THEME_PATH}"\n'
+        'GRUB_COLOR_NORMAL="light-gray/black"\n'
+        'GRUB_COLOR_HIGHLIGHT="black/light-gray"\n'
         'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3"\n'
         'GRUB_CMDLINE_LINUX=""\n'
         f"{cryptodisk}"
@@ -481,6 +529,7 @@ def configure_target_system(
         "etc/default/grub",
         render_grub_defaults(enable_cryptodisk=plan.encryption == "luks"),
     )
+    write_target_file(root, GRUB_THEME_PATH, GRUB_THEME)
     write_target_file(root, "etc/default/keyboard", render_keyboard(plan.keyboard_layout))
     write_target_file(root, "etc/timezone", plan.timezone + "\n")
     localtime = root / "etc/localtime"
@@ -613,6 +662,8 @@ __all__ = [
     "BTRFS_SNAPSHOTS_SUBVOLUME",
     "BTRFS_SUBVOLUMES",
     "DEFAULT_USER_GROUPS",
+    "GRUB_THEME",
+    "GRUB_THEME_PATH",
     "LUKS_MAPPER_NAME",
     "LIVE_ONLY_PATHS",
     "LOOPBACK_INTERFACES",

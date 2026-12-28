@@ -8,6 +8,8 @@ from pathlib import Path
 from installer.disk.plan import InstallPlan, confirmation_phrase
 from installer.disk.devices import DiskInfo
 from installer.disk.system_config import (
+    GRUB_THEME,
+    GRUB_THEME_PATH,
     configure_target_system,
     read_build_channel,
     read_build_revision,
@@ -92,9 +94,16 @@ class SystemConfigTests(unittest.TestCase):
             self.assertEqual(payload["installed_revision"], revision)
             self.assertEqual(payload["installed_revisions"], {"develop": revision})
             self.assertFalse(seed_update_state(state, repo_root=repo, channel="develop"))
-        self.assertIn('GRUB_DISTRIBUTOR="ZNERTIA"', render_grub_defaults())
-        self.assertIn("quiet splash", render_grub_defaults())
-        self.assertNotIn("GRUB_ENABLE_CRYPTODISK", render_grub_defaults())
+        defaults = render_grub_defaults()
+        self.assertIn('GRUB_DISTRIBUTOR="ZNERTIA"', defaults)
+        self.assertIn("quiet splash", defaults)
+        self.assertIn('GRUB_THEME="/boot/grub/themes/znertia/theme.txt"', defaults)
+        self.assertIn('GRUB_COLOR_NORMAL="light-gray/black"', defaults)
+        self.assertIn('GRUB_COLOR_HIGHLIGHT="black/light-gray"', defaults)
+        self.assertNotIn("GRUB_ENABLE_CRYPTODISK", defaults)
+        self.assertIn('desktop-color: "#000000"', GRUB_THEME)
+        self.assertIn("item_color", GRUB_THEME)
+        self.assertNotIn("blue", GRUB_THEME.lower())
         self.assertIn(
             "GRUB_ENABLE_CRYPTODISK=y",
             render_grub_defaults(enable_cryptodisk=True),
@@ -158,6 +167,13 @@ class SystemConfigTests(unittest.TestCase):
             self.assertFalse((root / "etc/crypttab").exists())
             self.assertEqual((root / "etc/default/keyboard").read_text().splitlines()[1], 'XKBLAYOUT="us"')
             self.assertIn("LANG=en_US.UTF-8", (root / "etc/default/locale").read_text())
+            self.assertEqual(
+                (root / GRUB_THEME_PATH).read_text(encoding="utf-8"), GRUB_THEME
+            )
+            self.assertIn(
+                'GRUB_THEME="/boot/grub/themes/znertia/theme.txt"',
+                (root / "etc/default/grub").read_text(encoding="utf-8"),
+            )
             self.assertEqual(os.readlink(root / "etc/localtime"), "/usr/share/zoneinfo/Etc/UTC")
             self.assertEqual(
                 os.readlink(root / "etc/systemd/system/default.target"),

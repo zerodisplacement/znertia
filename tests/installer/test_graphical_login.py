@@ -103,6 +103,7 @@ class Workspace:
             arrow=root / "etc/greetd/znertia-greeter-arrow.svg",
             session=root / "usr/share/wayland-sessions/znertia.desktop",
             seatd_dropin=root / "etc/systemd/system/greetd.service.d/10-znertia-seatd.conf",
+            session_wrapper=root / "usr/local/bin/znertia-session",
         )
 
 
@@ -170,7 +171,7 @@ class GraphicalLoginTests(unittest.TestCase):
             self.assertIn('user = "_greetd"', text)
             self.assertIn("vt = 1", text)
             self.assertIn("/usr/bin/cage -d -s -- /usr/bin/gtkgreet", text)
-            self.assertIn("--command /usr/bin/start-hyprland", text)
+            self.assertIn(f"--command {workspace.paths.session_wrapper}", text)
             self.assertIn(f"--style {workspace.paths.css}", text)
             self.assertNotIn("tuigreet", text)
             self.assertNotIn("agreety", text)
@@ -184,7 +185,7 @@ class GraphicalLoginTests(unittest.TestCase):
                 "gtkgreet", document["default_session"]["command"]
             )
             self.assertIn(
-                "--command /usr/bin/start-hyprland",
+                f"--command {workspace.paths.session_wrapper}",
                 document["default_session"]["command"],
             )
 
@@ -207,7 +208,7 @@ class GraphicalLoginTests(unittest.TestCase):
             self.assertTrue(report.applied, report.warnings)
             text = workspace.paths.config.read_text(encoding="utf-8")
             self.assertIn(f"/usr/bin/cage -d -s -- {patched} ", text)
-            self.assertIn("--command /usr/bin/start-hyprland", text)
+            self.assertIn(f"--command {workspace.paths.session_wrapper}", text)
 
     def test_uses_debian_greetd_account_and_free_vt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -329,7 +330,10 @@ class GraphicalLoginTests(unittest.TestCase):
                 workspace.paths.environments.name + ".znertia-backup"
             )
             self.assertEqual(environment_backup.read_text(encoding="utf-8"), "sway\nstart-hyprland\n")
-            self.assertEqual(workspace.paths.environments.read_text(encoding="utf-8"), "/usr/bin/start-hyprland\nsway\n")
+            self.assertEqual(
+                workspace.paths.environments.read_text(encoding="utf-8"),
+                f"{workspace.paths.session_wrapper}\nsway\n",
+            )
             self.assertFalse(any(c[0] == "sudo" and c[1] == "cp" for c in runner.commands))
 
     def test_copies_theme_css_from_generated_asset(self) -> None:
@@ -463,8 +467,11 @@ class GraphicalLoginTests(unittest.TestCase):
             desktop = workspace.paths.session.read_text(encoding="utf-8")
             self.assertIn("[Desktop Entry]", desktop)
             self.assertIn("Name=ZNERTIA", desktop)
-            self.assertIn("Exec=/usr/bin/start-hyprland", desktop)
+            self.assertIn(f"Exec={workspace.paths.session_wrapper}", desktop)
             self.assertIn("DesktopNames=Hyprland;ZNERTIA;", desktop)
+            wrapper = workspace.paths.session_wrapper.read_text(encoding="utf-8")
+            self.assertIn("exec /usr/bin/start-hyprland", wrapper)
+            self.assertIn('>/dev/null 2>&1', wrapper)
             dropin = workspace.paths.seatd_dropin.read_text(encoding="utf-8")
             self.assertIn("Wants=seatd.service", dropin)
             self.assertIn("After=seatd.service", dropin)

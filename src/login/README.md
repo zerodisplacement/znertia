@@ -41,6 +41,12 @@ Then point greetd at `/usr/local/bin/gtkgreet-znertia` instead of
 
 ```toml
 [default_session]
-command = "/usr/bin/cage -d -s -- /usr/local/bin/gtkgreet-znertia --command /usr/bin/start-hyprland --style /etc/greetd/znertia-greeter.css"
+command = "/usr/bin/cage -d -s -- /usr/local/bin/gtkgreet-znertia --command /usr/local/bin/znertia-session --style /etc/greetd/znertia-greeter.css"
 user = "_greetd"
 ```
+
+`/usr/local/bin/znertia-session` is a tiny generated wrapper that execs
+`/usr/bin/start-hyprland` with stdout/stderr redirected to `/dev/null`, so
+Hyprland's startup banner and log lines do not flash on tty1 before the
+compositor takes over. The installer writes and backs up this wrapper together
+with the rest of the greetd configuration.

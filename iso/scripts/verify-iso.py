@@ -183,6 +183,8 @@ SQUASHFS_REQUIRED = (
     "usr/share/znertia/deploy/manifest.toml",
     "usr/share/znertia/bootstrap/upstream.toml",
     "usr/share/znertia/system/gtkgreet/gtkgreet-znertia",
+    "usr/share/znertia/system/flatpak/flathub.flatpakrepo",
+    "etc/flatpak/remotes.d/flathub.flatpakrepo",
     "usr/share/znertia/src/znertia-installer/bin/znertia-installer-window",
     "usr/share/znertia/src/znertia-installer/lib/znertia_installer/app.py",
     "usr/share/znertia/src/fastfetch/config.jsonc",

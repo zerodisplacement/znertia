@@ -132,10 +132,6 @@ packages = [
     "hyprsunset",
 ]
 
-[flatpak]
-required = []
-optional = []
-
 # User-local runtimes. These are upstream software, not ZNERTIA source.
 # Every entry below is pinned to a release asset whose SHA-256 was verified.
 # Debian packages cover Waybar, foot, mako, and swaybg. Neovim is pinned as a
@@ -348,6 +344,7 @@ required = [
     "evince",
     "file-roller",
     "firefox-esr",
+    "flatpak",
     "gnome-calculator",
     "imv-wayland",
     "iotas",

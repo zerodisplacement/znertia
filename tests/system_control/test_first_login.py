@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -10,12 +12,22 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "src" / "system-control" / "bin" / "znertia-first-login"
 SERVICE = REPO_ROOT / "src" / "systemd" / "user" / "znertia-first-login.service"
 MANIFEST = REPO_ROOT / "deploy" / "manifest.toml"
 UPSTREAM = REPO_ROOT / "bootstrap" / "upstream.toml"
+SYSTEM_FLATHUB_FILE = Path("/usr/share/znertia/system/flatpak/flathub.flatpakrepo")
+FLATHUB_LOCATION = (
+    str(SYSTEM_FLATHUB_FILE)
+    if SYSTEM_FLATHUB_FILE.is_file()
+    else "https://dl.flathub.org/repo/flathub.flatpakrepo"
+)
+FLATPAK_REMOTE_CALL = (
+    "flatpak remote-add --user --if-not-exists flathub " + FLATHUB_LOCATION
+)
 
 
 def load_module():
@@ -97,6 +109,12 @@ class FirstLoginRunTests(unittest.TestCase):
             encoding="utf-8",
         )
         xdg.chmod(0o755)
+        flatpak = self.bin / "flatpak"
+        flatpak.write_text(
+            "#!/bin/sh\nprintf 'flatpak %s\\n' \"$*\" >>\"$FIRST_LOGIN_CALLS\"\n",
+            encoding="utf-8",
+        )
+        flatpak.chmod(0o755)
         core_engine = self.home / ".local" / "share" / "znertia" / "theme-system" / "bin" / "theme-engine.py"
         core_engine.parent.mkdir(parents=True)
         core_engine.write_text(
@@ -144,7 +162,7 @@ class FirstLoginRunTests(unittest.TestCase):
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertEqual(
             self.call_lines(),
-            ["xdg-user-dirs-update", "theme-engine set nord"],
+            ["xdg-user-dirs-update", FLATPAK_REMOTE_CALL, "theme-engine set nord"],
         )
         self.assertIn("text/html=firefox-esr.desktop", (self.config / "mimeapps.list").read_text())
         self.assertTrue((self.home / "Downloads").is_dir())
@@ -161,7 +179,12 @@ class FirstLoginRunTests(unittest.TestCase):
         self.assertIn("already complete", second.stdout)
         self.assertEqual(
             self.call_lines(),
-            ["xdg-user-dirs-update", "theme-engine set nord"],
+            [
+                "xdg-user-dirs-update",
+                FLATPAK_REMOTE_CALL,
+                "theme-engine set nord",
+                FLATPAK_REMOTE_CALL,
+            ],
         )
 
     def test_completed_first_login_still_adds_new_image_defaults(self) -> None:
@@ -182,7 +205,10 @@ class FirstLoginRunTests(unittest.TestCase):
         for image_mime in ("image/avif", "image/gif", "image/svg+xml", "image/webp"):
             with self.subTest(image_mime=image_mime):
                 self.assertIn(f"{image_mime}=imv.desktop", text)
-        self.assertEqual(self.call_lines(), ["xdg-user-dirs-update"])
+        self.assertEqual(
+            self.call_lines(),
+            ["xdg-user-dirs-update", FLATPAK_REMOTE_CALL],
+        )
 
     def test_existing_theme_is_never_replaced(self) -> None:
         state = self.state / "znertia" / "theme" / "state"
@@ -191,10 +217,85 @@ class FirstLoginRunTests(unittest.TestCase):
 
         result = self.run_first_login()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.call_lines(), ["xdg-user-dirs-update"])
+        self.assertEqual(
+            self.call_lines(),
+            ["xdg-user-dirs-update", FLATPAK_REMOTE_CALL],
+        )
         self.assertEqual((state / "current-theme").read_text(), "everforest\n")
         marker = json.loads((self.state / "znertia" / "first-login.json").read_text())
         self.assertFalse(marker["theme_applied"])
+
+
+class FlathubRemoteSetupTests(unittest.TestCase):
+    def make_flatpak(self, root: Path, script_body: str) -> tuple[Path, Path]:
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        calls = root / "calls"
+        flatpak = bin_dir / "flatpak"
+        flatpak.write_text(script_body, encoding="utf-8")
+        flatpak.chmod(0o755)
+        return bin_dir, calls
+
+    def test_uses_vendored_flatpakrepo_file_and_is_idempotent(self) -> None:
+        module = load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo_file = root / "flathub.flatpakrepo"
+            repo_file.write_text("[Flatpak Repo]\n", encoding="utf-8")
+            bin_dir, calls = self.make_flatpak(
+                root,
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$FIRST_LOGIN_CALLS\"\n",
+            )
+            with mock.patch.object(module, "FLATHUB_REPO_FILE", repo_file), mock.patch.dict(
+                os.environ,
+                {"PATH": str(bin_dir), "FIRST_LOGIN_CALLS": str(calls)},
+            ):
+                self.assertTrue(module.ensure_flathub_remote())
+                self.assertTrue(module.ensure_flathub_remote())
+            expected = f"remote-add --user --if-not-exists flathub {repo_file}"
+            self.assertEqual(
+                calls.read_text(encoding="utf-8").splitlines(),
+                [expected, expected],
+            )
+
+    def test_falls_back_to_flathub_url_when_bundled_file_is_missing(self) -> None:
+        module = load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir, calls = self.make_flatpak(
+                root,
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$FIRST_LOGIN_CALLS\"\n",
+            )
+            with mock.patch.object(
+                module, "FLATHUB_REPO_FILE", root / "missing.flatpakrepo"
+            ), mock.patch.dict(
+                os.environ,
+                {"PATH": str(bin_dir), "FIRST_LOGIN_CALLS": str(calls)},
+            ):
+                self.assertTrue(module.ensure_flathub_remote())
+            self.assertEqual(
+                calls.read_text(encoding="utf-8").splitlines(),
+                [
+                    "remote-add --user --if-not-exists flathub "
+                    "https://dl.flathub.org/repo/flathub.flatpakrepo"
+                ],
+            )
+
+    def test_failure_is_reported_without_raising(self) -> None:
+        module = load_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir, _calls = self.make_flatpak(
+                root,
+                "#!/bin/sh\necho 'remote unavailable' >&2\nexit 1\n",
+            )
+            stderr = io.StringIO()
+            with mock.patch.dict(os.environ, {"PATH": str(bin_dir)}), contextlib.redirect_stderr(
+                stderr
+            ):
+                self.assertFalse(module.ensure_flathub_remote())
+            self.assertIn("could not add Flathub remote", stderr.getvalue())
+            self.assertIn("remote unavailable", stderr.getvalue())
 
 
 class InstallerBaselineTests(unittest.TestCase):
@@ -227,6 +328,7 @@ class InstallerBaselineTests(unittest.TestCase):
             "evince",
             "file-roller",
             "firefox-esr",
+            "flatpak",
             "gnome-calculator",
             "imv-wayland",
             "iotas",

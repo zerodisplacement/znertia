@@ -265,7 +265,8 @@ for required in \
     "$REPO_ROOT/src/fastfetch/config.jsonc" \
     "$REPO_ROOT/src/btop/btop.conf" \
     "$REPO_ROOT/src/znertia-installer/bin/znertia-installer-window" \
-    "$REPO_ROOT/system/gtkgreet/gtkgreet-znertia"
+    "$REPO_ROOT/system/gtkgreet/gtkgreet-znertia" \
+    "$REPO_ROOT/system/flatpak/flathub.flatpakrepo"
 do
     [ -f "$required" ] || die "missing required source file: $required" 1
 done
@@ -300,6 +301,12 @@ FETCH_PID=$!
 
 echo "$PROGRAM: staging live-build configuration"
 cp -a "$REPO_ROOT/iso/live/config/." "$LB_TREE/config/"
+# Preconfigure Flathub as a system remote in the live image so Flatpak works
+# out of the box (the same file is installed into targets by the system-layer
+# manifest and shipped under /usr/share/znertia for offline user-scope setup).
+install -d -m 0755 "$LB_TREE/config/includes.chroot/etc/flatpak/remotes.d"
+install -m 0644 "$REPO_ROOT/system/flatpak/flathub.flatpakrepo" \
+    "$LB_TREE/config/includes.chroot/etc/flatpak/remotes.d/flathub.flatpakrepo"
 # Never ship Python bytecode or editor residue from the source checkout.
 find "$LB_TREE/config" -type d -name '__pycache__' -prune -exec rm -rf {} +
 find "$LB_TREE/config" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete

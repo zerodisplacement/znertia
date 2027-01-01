@@ -77,6 +77,13 @@ source = "system/znertia-update-policy.conf"
 strategy = "override"
 mode = "0644"
 
+[[files]]
+component = "flatpak"
+live = "/etc/flatpak/remotes.d/flathub.flatpakrepo"
+source = "system/flatpak/flathub.flatpakrepo"
+strategy = "override"
+mode = "0644"
+
 [[trees]]
 component = "update"
 live = "/usr/share/znertia"

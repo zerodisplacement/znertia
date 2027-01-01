@@ -73,6 +73,9 @@
 **/keyrings/
 **/Trash/
 **/flatpak/
+# Tracked source: vendored Flathub remote definition for the system layer.
+!system/flatpak/
+!system/flatpak/**
 **/NetworkManager/
 **/system-connections/
 **/*.nmconnection

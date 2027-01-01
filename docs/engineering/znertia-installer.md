@@ -173,6 +173,11 @@ executed on selection alone.
 
 ### Flatpak
 
+- Flathub is preconfigured: the system layer installs the vendored
+  `/etc/flatpak/remotes.d/flathub.flatpakrepo` for system scope, and
+  `znertia-first-login` idempotently registers the same remote for the user
+  installation with `flatpak remote-add --user --if-not-exists`, preferring
+  the vendored file so setup also works offline.
 - Flathub catalogue from `flatpak remote-ls`; user scope is preferred. The
   same remote present in both user and system installations is indexed once.
 - AppStream metadata (name, summary, description, developer, license,
